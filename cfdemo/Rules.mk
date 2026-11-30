@@ -25,7 +25,7 @@ products2l.file: qddssrc/products2l.lf | productsp.file
 
 # Message file and menu
 menu.msgf: menu.msgf
-menu.menu: menu.msgf | menu.file
+menu.menu: menu.file menu.msgf
 
 # Simple program
 hellor.pgm: qrpglesrc/hellor.rpgle qddssrc/hellod.dspf | hellod.file
@@ -58,3 +58,7 @@ wrkcust1eo.file: qddssrc/wrkcust1eo.json
 # EJS RPGOA Programs
 wrkcusteo.pgm: qrpglesrc/wrkcusteo.rpgle qddssrc/wrkcusteo.json qrpglesrc/custr_pr.rpgle custr.srvpgm | wrkcusteo.file cust.bnddir
 wrkcust1eo.pgm: qrpglesrc/wrkcust1eo.rpgle qddssrc/wrkcust1eo.json qrpglesrc/custr_pr.rpgle custr.srvpgm | wrkcust1eo.file cust.bnddir
+
+# Printer file and report program: product listing by category (menu option 4)
+prodrpt.file: qddssrc/prodrpt.prtf
+prodrptr.pgm: qrpglesrc/prodrptr.sqlrpgle qddssrc/prodrpt.prtf | prodrpt.file productsp.file categp.file
