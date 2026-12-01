@@ -1,0 +1,432 @@
+       Identification division.
+       Program-ID.    WRKORDL is initial.
+      *----------------------------------------------------------------
+      *  Work with Orders: Customer List (menu option 10)
+      *
+      *  Lists customers like Work with Customers, with "find by
+      *  number" and a name/email/phone filter. Option 5 drills into
+      *  the customer's orders (WRKORD1L). F3 on any of the order
+      *  screens ends the whole application.
+      *
+      *  ILE COBOL with embedded SQL. Display file WRKORDD (INDARA).
+      *  The display records are declared below, generated from the
+      *  compiled file by tools/cobol-dsp-layout/gen_layout.py, because
+      *  codermake 4.8.0 cannot build COPY DDS-ALL-FORMATS.
+      *----------------------------------------------------------------
+
+       Environment division.
+       Input-output section.
+       File-control.
+           Select Display-file
+               assign to workstation-WRKORDD-si
+               organization is transaction
+               access mode is dynamic
+               relative key is Sfl-rrn.
+
+       Data division.
+       File section.
+       FD  Display-file.
+       01  Display-record          pic x(149).
+
+       Working-storage section.
+
+      * BEGIN GENERATED LAYOUT WRKORDD
+      *  Record layouts of display file WRKORDD, generated from DSPFFD
+      *  by tools/cobol-dsp-layout/gen_layout.py. Do not edit by hand:
+      *  rerun the generator after changing the DDS.
+      *  Format CUSTSFL
+       01  CUSTSFL-O.
+           05  SOPT                 pic x(2).
+           05  SCUSTNO              pic 9(6).
+           05  SNAME                pic x(20).
+           05  SEMAIL               pic x(25).
+           05  SPHONE               pic x(15).
+           05  SADDR                pic x(64).
+       01  CUSTSFL-I.
+           05  SOPT                 pic x(2).
+      *  Format CUSTCTL
+       01  CUSTCTL-O.
+           05  SRUNLANG             pic x(18).
+           05  SFNDCUSTNO           pic s9(6).
+           05  SFILTER              pic x(48).
+           05  SOPTDESC             pic x(77).
+       01  CUSTCTL-I.
+           05  SFNDCUSTNO           pic s9(6).
+           05  SFILTER              pic x(48).
+      *  Format CUSTFOOT
+       01  CUSTFOOT-O.
+           05  SFKEYS               pic x(77).
+      *  Format CUSTMSGSFL
+       01  CUSTMSGSFL-O.
+           05  SMSGKEY              pic x(4).
+           05  SPGMQ                pic x(10).
+       01  CUSTMSGSFL-I.
+           05  SMSGKEY              pic x(4).
+           05  SPGMQ                pic x(10).
+      *  Longest format: 149 bytes (size of the FD record).
+      * END GENERATED LAYOUT WRKORDD
+
+           exec sql include SQLCA end-exec.
+
+      *  Display file indicators (INDARA). 03 = F3, 30 = show subfile,
+      *  31 = clear subfile, 40/41 = message subfile show/clear,
+      *  50 = highlight option, 51 = keep record "changed".
+       01  Indicator-area.
+           05  Ind                 occurs 99 times pic 1 indicator 1.
+
+       01  Sfl-rrn                 pic 9(5)  value zero.
+       01  Save-rrn                pic 9(5)  value zero.
+       01  Msg-rrn                 pic 9(5)  value zero.
+       01  Num-customers           pic 9(5)  value zero.
+
+      *  Each subfile row as written, so a row can be rewritten in
+      *  full: reading a subfile record returns only the option field.
+       01  Saved-rows.
+           05  Saved-row           occurs 9999 times pic x(132).
+
+       01  Flags.
+           05  Exit-flag           pic x     value "0".
+               88  Exit-app                  value "1".
+           05  Reload-flag         pic x     value "1".
+               88  Reload-list               value "1".
+           05  Eof-flag            pic x     value "0".
+               88  No-more-records           value "1".
+
+      *  Current find/filter, compared with what the user typed.
+       01  Find-cust               pic s9(6) value zero.
+       01  Filter                  pic x(48) value spaces.
+
+      *  Selection made in the subfile.
+       01  Sel-rrn                 pic 9(5)  value zero.
+       01  Sel-opt                 pic x(2)  value spaces.
+       01  Sel-custno              pic s9(6) comp-3 value zero.
+
+      *  Parameter returned by WRKORD1L: "1" = F3, end the application.
+       01  Call-exit               pic x     value "0".
+
+      *  SQL host variables.
+       01  Sql-find                pic s9(6) comp-3 value zero.
+       01  Sql-filter              pic x(48) value spaces.
+       01  Cust-row.
+           05  Row-custno          pic s9(6) comp-3.
+           05  Row-name            pic x(40).
+           05  Row-email           pic x(60).
+           05  Row-phone           pic x(15).
+           05  Row-addr            pic x(64).
+
+      *  QMHSNDPM parameters (message subfile).
+       01  Msg-text                pic x(80) value spaces.
+       01  Msg-work                pic x(80) value spaces.
+       01  Msg-sqlcode             pic -(9)9.
+       01  Msg-id                  pic x(7)  value "CPF9897".
+       01  Msg-file                pic x(20) value "QCPFMSG   QSYS".
+       01  Msg-data-len            pic s9(9) binary value 80.
+       01  Msg-type                pic x(10) value "*INFO".
+       01  Msg-stack               pic x(10) value "*".
+       01  Msg-counter             pic s9(9) binary value zero.
+       01  Msg-key                 pic x(4).
+       01  Msg-error               pic x(8)  value low-values.
+
+       Procedure division.
+       000-Main.
+           exec sql
+               set option commit = *none, closqlcsr = *endmod
+           end-exec
+
+           open i-o Display-file
+           initialize CUSTSFL-O CUSTCTL-O CUSTFOOT-O CUSTMSGSFL-O
+           move all "0" to Indicator-area
+      *    Runtime label on line 1: which language is running.
+           move "Running: ILE COBOL" to SRUNLANG of CUSTCTL-O
+
+           perform until Exit-app
+               if Reload-list
+                   perform 100-Clear-msgsfl
+                   perform 200-Load-customers
+               end-if
+               set Reload-list to true
+
+               perform 300-Display-screen
+
+               evaluate true
+                   when Ind (03) = b"1"
+                       set Exit-app to true
+                   when SFNDCUSTNO of CUSTCTL-I not = Find-cust
+                       move SFNDCUSTNO of CUSTCTL-I to Find-cust
+                       move spaces to Filter
+                   when SFILTER of CUSTCTL-I not = Filter
+                       move SFILTER of CUSTCTL-I to Filter
+                       move zero to Find-cust
+                   when Ind (30) = b"1"
+                       perform 400-Process-options
+               end-evaluate
+           end-perform
+
+           close Display-file
+           goback.
+
+      *----------------------------------------------------------------
+      *  Clears the subfile and loads it with the customers that match
+      *  the find number or the filter.
+      *----------------------------------------------------------------
+       200-Load-customers.
+           move b"1" to Ind (31)
+           write Display-record
+               from           CUSTCTL-O
+               format     is  "CUSTCTL"
+               indicators are Indicator-area
+           end-write
+           move b"0" to Ind (31)
+           move zero to Sfl-rrn
+           move zero to Num-customers
+
+           move Find-cust to Sql-find
+           move Filter    to Sql-filter
+
+           exec sql
+               declare CustCursor cursor for
+               select custno, cname, cemail, cphone,
+                      left(trim(caddr1) concat " " concat trim(caddr2)
+                           concat " " concat trim(ccity) concat ", "
+                           concat cstate concat " " concat czip, 64)
+                 from custp
+                where (:Sql-find <> 0 and custno = :Sql-find)
+                   or (:Sql-find = 0 and
+                       (:Sql-filter = " "
+                        or upper(cname) like
+                           "%" concat upper(rtrim(:Sql-filter))
+                           concat "%"
+                        or upper(cemail) like
+                           "%" concat upper(rtrim(:Sql-filter))
+                           concat "%"
+                        or cphone like
+                           rtrim(:Sql-filter) concat "%"))
+                order by custno
+           end-exec
+
+           exec sql open CustCursor end-exec
+           if sqlcode < 0
+               move "Error retrieving customer list." to Msg-text
+               perform 910-Send-sql-error
+           else
+               move "0" to Eof-flag
+               perform 210-Fetch-customer
+               perform until No-more-records or Num-customers >= 9999
+                   perform 220-Write-customer
+                   perform 210-Fetch-customer
+               end-perform
+               exec sql close CustCursor end-exec
+           end-if.
+
+       210-Fetch-customer.
+           exec sql fetch CustCursor into :Cust-row end-exec
+           if sqlcode = 100
+               set No-more-records to true
+           else
+               if sqlcode < 0
+                   set No-more-records to true
+                   move "Error reading customer list." to Msg-text
+                   perform 910-Send-sql-error
+               end-if
+           end-if.
+
+       220-Write-customer.
+           initialize CUSTSFL-O
+           move b"0"       to Ind (50) Ind (51)
+           move spaces     to SOPT    of CUSTSFL-O
+           move Row-custno to SCUSTNO of CUSTSFL-O
+           move Row-name   to SNAME   of CUSTSFL-O
+           move Row-email  to SEMAIL  of CUSTSFL-O
+           move Row-phone  to SPHONE  of CUSTSFL-O
+           move Row-addr   to SADDR   of CUSTSFL-O
+           add 1 to Num-customers
+           move Num-customers to Sfl-rrn
+           move CUSTSFL-O to Saved-row (Sfl-rrn)
+           write subfile Display-record
+               from           CUSTSFL-O
+               format     is  "CUSTSFL"
+               indicators are Indicator-area
+           end-write.
+
+      *----------------------------------------------------------------
+      *  Writes the footer, the "no customers" text and messages, then
+      *  displays the subfile control record and reads it back.
+      *----------------------------------------------------------------
+       300-Display-screen.
+           if Num-customers = zero
+               move "F3=Exit" to SFKEYS of CUSTFOOT-O
+           else
+               move "F3=Exit  F11=Fold/Unfold"
+                 to SFKEYS of CUSTFOOT-O
+           end-if
+           write Display-record
+               from           CUSTFOOT-O
+               format     is  "CUSTFOOT"
+               indicators are Indicator-area
+           end-write
+
+           if Num-customers = zero
+               move b"0"   to Ind (30)
+               move spaces to SOPTDESC of CUSTCTL-O
+               write Display-record
+                   format     is  "CUSTNONE"
+                   indicators are Indicator-area
+               end-write
+           else
+               move b"1"   to Ind (30)
+               move "5=Work with orders" to SOPTDESC of CUSTCTL-O
+           end-if
+
+           perform 120-Show-msgsfl
+
+           move Find-cust to SFNDCUSTNO of CUSTCTL-O
+           move Filter    to SFILTER    of CUSTCTL-O
+           move b"0"      to Ind (03)
+           write Display-record
+               from           CUSTCTL-O
+               format     is  "CUSTCTL"
+               indicators are Indicator-area
+           end-write
+           read Display-file
+               into           CUSTCTL-I
+               format     is  "CUSTCTL"
+               indicators are Indicator-area
+           end-read.
+
+      *----------------------------------------------------------------
+      *  Reads the options typed in the subfile. The first one typed
+      *  is used (others are cleared); 5 opens the customer's orders,
+      *  anything else is highlighted and reported.
+      *----------------------------------------------------------------
+       400-Process-options.
+           move zero   to Sel-rrn
+           move spaces to Sel-opt
+           move "0"    to Eof-flag
+           perform until No-more-records
+               read subfile Display-file next modified record
+                   into           CUSTSFL-I
+                   format     is  "CUSTSFL"
+                   indicators are Indicator-area
+                   at end
+                       set No-more-records to true
+                   not at end
+                       perform 410-Note-option
+               end-read
+           end-perform
+
+           if Sel-rrn not = zero
+               move Saved-row (Sel-rrn) to CUSTSFL-O
+               if Sel-opt = "5" or Sel-opt = " 5"
+                   move SCUSTNO of CUSTSFL-O to Sel-custno
+                   move "0" to Call-exit
+                   call "WRKORD1L" using by content   Sel-custno
+                                         by reference Call-exit
+                   end-call
+                   if Call-exit = "1"
+                       set Exit-app to true
+                   end-if
+               else
+                   perform 420-Reject-option
+               end-if
+           end-if.
+
+      *  Remembers the first option typed; clears any others.
+       410-Note-option.
+           if SOPT of CUSTSFL-I not = spaces
+               if Sel-rrn = zero
+                   move Sfl-rrn             to Sel-rrn
+                   move SOPT of CUSTSFL-I   to Sel-opt
+               else
+                   move Saved-row (Sfl-rrn) to CUSTSFL-O
+                   move b"0" to Ind (50) Ind (51)
+                   rewrite subfile Display-record
+                       from           CUSTSFL-O
+                       format     is  "CUSTSFL"
+                       indicators are Indicator-area
+                   end-rewrite
+               end-if
+           end-if.
+
+      *  Shows the invalid option highlighted and keeps the same list.
+       420-Reject-option.
+           perform 100-Clear-msgsfl
+           string "Invalid option: " delimited by size
+                  Sel-opt            delimited by size
+                  into Msg-text
+           end-string
+           perform 900-Send-message
+
+      *    A subfile record can only be rewritten straight after it
+      *    has been read, so read it again by its record number.
+           move Sel-rrn to Sfl-rrn
+           read subfile Display-file record
+               into           CUSTSFL-I
+               format     is  "CUSTSFL"
+               indicators are Indicator-area
+           end-read
+           move Sel-opt to SOPT of CUSTSFL-O
+           move b"1" to Ind (50) Ind (51)
+           rewrite subfile Display-record
+               from           CUSTSFL-O
+               format     is  "CUSTSFL"
+               indicators are Indicator-area
+           end-rewrite
+           move b"0" to Ind (50) Ind (51)
+           move "0" to Reload-flag.
+
+      *----------------------------------------------------------------
+      *  Message subfile handling.
+      *----------------------------------------------------------------
+       100-Clear-msgsfl.
+           move zero to Msg-rrn
+           move b"1" to Ind (41)
+           write Display-record
+               format     is  "CUSTMSGCTL"
+               indicators are Indicator-area
+           end-write
+           move b"0" to Ind (41).
+
+       120-Show-msgsfl.
+           if Msg-rrn = zero
+               move b"0" to Ind (40)
+           else
+               move b"1" to Ind (40)
+               write Display-record
+                   format     is  "CUSTMSGCTL"
+                   indicators are Indicator-area
+               end-write
+           end-if.
+
+      *  Sends Msg-text to this program's message queue and adds it to
+      *  the message subfile.
+       900-Send-message.
+           call "QMHSNDPM" using Msg-id Msg-file Msg-text
+                                 Msg-data-len Msg-type Msg-stack
+                                 Msg-counter Msg-key Msg-error
+           end-call
+           move Msg-key   to SMSGKEY of CUSTMSGSFL-O
+           move "WRKORDL" to SPGMQ   of CUSTMSGSFL-O
+           add 1 to Msg-rrn
+           move Sfl-rrn to Save-rrn
+           move Msg-rrn to Sfl-rrn
+           write subfile Display-record
+               from           CUSTMSGSFL-O
+               format     is  "CUSTMSGSFL"
+               indicators are Indicator-area
+           end-write
+           move Save-rrn to Sfl-rrn
+           move spaces to Msg-text.
+
+      *  Appends SQLCODE and SQLSTATE to Msg-text and sends it.
+       910-Send-sql-error.
+           move sqlcode  to Msg-sqlcode
+           move Msg-text to Msg-work
+           move spaces   to Msg-text
+           string Msg-work      delimited by "  "
+                  " SQLCODE = " delimited by size
+                  Msg-sqlcode   delimited by size
+                  ", SQLSTATE = " delimited by size
+                  sqlstate      delimited by size
+                  into Msg-text
+           end-string
+           perform 900-Send-message.

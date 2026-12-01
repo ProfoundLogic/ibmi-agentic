@@ -1,0 +1,85 @@
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      INDARA
+     A          R ORDSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B 10  2
+     A  50                                  DSPATR(RI)
+     A  50                                  DSPATR(PC)
+     A            SORDNO         8S 0O 10  6
+     A            SORDDATE      10A  O 10 15
+     A            SSTATUS        9A  O 10 26
+     A            SSHIPDATE     10A  O 10 36
+     A            SSHIPVIA      10A  O 10 47
+     A            SLINES         3Y 0O 10 59EDTCDE(3)
+     A            SORDTOTAL     11Y 2O 10 65EDTCDE(1)
+     A                                 11  6'PO number:'
+     A                                      COLOR(WHT)
+     A            SPONUMBER     20A  O 11 17
+     A                                 11 39'Salesperson:'
+     A                                      COLOR(WHT)
+     A            SSLSPERSON     6A  O 11 52
+     A                                 11 60'Backorders:'
+     A                                      COLOR(WHT)
+     A            SBACKORD       3Y 0O 11 72EDTCDE(3)
+     A          R ORDCTL                    SFLCTL(ORDSFL)
+     A                                      SFLSIZ(0100)
+     A                                      SFLPAG(0006)
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND
+     A N31 30                               SFLDROP(CF11)
+     A                                  1 33'Work with Orders'
+     A                                      COLOR(WHT)
+     A            SRUNLANG      18A  O  1 62COLOR(YLW)
+     A                                  3  2'Customer . . . . :'
+     A            SCUSTNO        6S 0O  3 21COLOR(WHT)
+     A            SCNAME        40A  O  3 28COLOR(WHT)
+     A                                  4  2'Credit limit . . :'
+     A            SCLIMIT       11Y 2O  4 21EDTCDE(J)
+     A                                  4 42'Balance due  . . :'
+     A            SCBALANCE     11Y 2O  4 61EDTCDE(J)
+     A                                  5  2'Orders . . . . . :'
+     A            SORDCNT        5Y 0O  5 21EDTCDE(3)
+     A                                  5 42'Pending orders . :'
+     A            SOPENCNT       5Y 0O  5 61EDTCDE(3)
+     A                                  6  2'Value of orders  :'
+     A            SORDVALUE     11Y 2O  6 21EDTCDE(1)
+     A                                  6 42'Last order . . . :'
+     A            SLASTORD      10A  O  6 61
+     A            SOPTDESC      77   O  8  2COLOR(BLU)
+     A                                  9  2'Opt'
+     A                                      COLOR(WHT)
+     A                                  9  6'Order #'
+     A                                      COLOR(WHT)
+     A                                  9 15'Ordered'
+     A                                      COLOR(WHT)
+     A                                  9 26'Status'
+     A                                      COLOR(WHT)
+     A                                  9 36'Shipped'
+     A                                      COLOR(WHT)
+     A                                  9 47'Ship via'
+     A                                      COLOR(WHT)
+     A                                  9 57'Lines'
+     A                                      COLOR(WHT)
+     A                                  9 68'Order total'
+     A                                      COLOR(WHT)
+     A          R ORDFOOT
+     A            SFKEYS        77A  O 23  2COLOR(BLU)
+     A          R ORDNONE
+     A                                      OVERLAY
+     A                                 12 23'** No orders for this customer **'
+     A          R ORDMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R ORDMSGCTL                 SFLCTL(ORDMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)

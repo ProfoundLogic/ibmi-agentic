@@ -1,0 +1,458 @@
+<%
+  /* ---- Work with Orders (EJS): orders for one customer ---------------
+     Charts and insights are computed in the browser from the ORDCTL fields
+     and the ORDSFL rows the program sent. */
+  var T = {};
+  T.s = function (v) { return String(v == null ? "" : v).trim(); };
+  T.n = function (v) { var x = parseFloat(T.s(v).replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
+  T.money = function (v, dp) {
+    if (dp == null) { dp = 2; }
+    return (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  };
+  T.mdy = function (v) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(T.s(v));
+    return m ? new Date(+m[3], +m[1] - 1, +m[2]) : null;
+  };
+  T.fmt = function (d) { return d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  T.short = function (d) { return d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""; };
+  T.days = function (a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); };
+  T.ago = function (d) {
+    if (!d) { return "Never"; }
+    var days = T.days(d, new Date());
+    if (days < 1) { return "Today"; }
+    if (days < 45) { return days + (days === 1 ? " day ago" : " days ago"); }
+    var months = Math.round(days / 30.44);
+    if (months < 18) { return months + " months ago"; }
+    return (days / 365.25).toFixed(1).replace(/\.0$/, "") + " years ago";
+  };
+  T.initials = function (name) {
+    var p = T.s(name).replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+    return p.length ? (p[0].charAt(0) + (p.length > 1 ? p[1].charAt(0) : "")).toUpperCase() : "?";
+  };
+  T.plural = function (n, one, many) { return n + " " + (n === 1 ? one : many); };
+
+  var rows = (typeof ordsfl !== "undefined" && ordsfl) ? ordsfl : [];
+  var hasMsg = (typeof msg !== "undefined") && T.s(msg) !== "";
+  var cust = {
+    no: T.s(scustno), name: T.s(scname), limit: T.n(sclimit), bal: T.n(scbalance),
+    count: T.n(sordcnt), pending: T.n(sopencnt), value: T.n(sordvalue), last: T.mdy(slastord)
+  };
+  cust.util = cust.limit > 0 ? cust.bal / cust.limit : 0;
+  cust.avail = cust.limit - cust.bal;
+  /* Ship-via names the program sends, mapped to the logo classes in tf-theme.css */
+  var CARRIER_CODE = { "UPS": "UP", "FedEx": "FX", "DHL": "DH", "USPS": "US" };
+  var STATUS_COLOR = { pending: "#C77700", shipped: "#1F57B5", completed: "#1B6E45", cancelled: "#8A8A98" };
+
+  var orders = rows.map(function (r) {
+    var o = {
+      rrn: r._rrn, no: T.s(r.sordno), date: T.mdy(r.sorddate), status: T.s(r.sstatus), ship: T.mdy(r.sshipdate),
+      via: T.s(r.sshipvia), lines: T.n(r.slines), total: T.n(r.sordtotal), po: T.s(r.sponumber),
+      sls: T.s(r.sslsperson), bo: T.n(r.sbackord), opt: T.s(r.sopt)
+    };
+    o.key = o.status.toLowerCase();
+    if (!STATUS_COLOR[o.key]) { o.key = "other"; }
+    o.lead = (o.date && o.ship) ? T.days(o.date, o.ship) : null;
+    o.waiting = (o.date && !o.ship && o.key === "pending") ? T.days(o.date, new Date()) : null;
+    return o;
+  });
+
+  /* Status mix */
+  var mix = [
+    { key: "pending", label: "Pending", n: 0 }, { key: "shipped", label: "Shipped", n: 0 },
+    { key: "completed", label: "Completed", n: 0 }, { key: "cancelled", label: "Cancelled", n: 0 }
+  ];
+  orders.forEach(function (o) { mix.forEach(function (m) { if (m.key === o.key) { m.n++; } }); });
+  var C = 2 * Math.PI * 52;
+  var acc = 0;
+  var mixTotal = orders.length || 1;
+  mix.forEach(function (m) { m.len = m.n / mixTotal * C; m.off = -acc; acc += m.len; });
+
+  /* KPIs */
+  var live = orders.filter(function (o) { return o.key !== "cancelled"; });
+  var avgOrder = live.length ? live.reduce(function (a, o) { return a + o.total; }, 0) / live.length : 0;
+  var shippedOrders = orders.filter(function (o) { return o.lead !== null; });
+  var avgLead = shippedOrders.length ? shippedOrders.reduce(function (a, o) { return a + o.lead; }, 0) / shippedOrders.length : null;
+  var fastest = shippedOrders.length ? Math.min.apply(null, shippedOrders.map(function (o) { return o.lead; })) : null;
+  var boLines = orders.reduce(function (a, o) { return a + o.bo; }, 0);
+
+  /* Credit gauge: 240 degree arc */
+  var G = { r: 62, cx: 80, cy: 80 };
+  G.len = 2 * Math.PI * G.r * (240 / 360);
+  G.full = 2 * Math.PI * G.r;
+  G.pct = Math.max(0, Math.min(cust.util, 1));
+  G.color = cust.util > 1 ? "#CA0003" : (cust.util >= 0.8 ? "#C77700" : "#1B6E45");
+
+  /* Timeline: order date to ship date for every order */
+  var dated = orders.filter(function (o) { return o.date; });
+  var TL = { w: 760, h: 200, left: 30, right: 30, base: 152 };
+  if (dated.length) {
+    var tMin = Math.min.apply(null, dated.map(function (o) { return o.date.getTime(); }));
+    var tMax = Math.max.apply(null, dated.map(function (o) { return (o.ship || o.date).getTime(); }));
+    var pad = Math.max((tMax - tMin) * 0.12, 4 * 86400000);
+    TL.t0 = tMin - pad; TL.t1 = tMax + pad;
+    TL.x = function (d) { return TL.left + (d.getTime() - TL.t0) / (TL.t1 - TL.t0) * (TL.w - TL.left - TL.right); };
+    var maxTotal = Math.max.apply(null, dated.map(function (o) { return o.total; }).concat([1]));
+    dated.forEach(function (o) { o.r = 9 + 25 * Math.sqrt(Math.max(o.total, 0) / maxTotal); o.cx = TL.x(o.date); });
+    /* Month ticks */
+    TL.ticks = [];
+    var d0 = new Date(TL.t0);
+    var d1 = new Date(TL.t1);
+    var spanDays = (TL.t1 - TL.t0) / 86400000;
+    var step = spanDays > 900 ? 6 : (spanDays > 400 ? 3 : 1);
+    var tick = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+    while (tick <= d1 && TL.ticks.length < 24) {
+      if (tick.getMonth() % step === 0) { TL.ticks.push({ x: TL.x(tick), label: tick.toLocaleDateString("en-US", { month: "short", year: "2-digit" }) }); }
+      tick = new Date(tick.getFullYear(), tick.getMonth() + 1, 1);
+    }
+    if (spanDays < 70) {
+      TL.ticks = [];
+      var wk = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+      while (wk <= d1) {
+        if (wk.getDay() === 1) { TL.ticks.push({ x: TL.x(wk), label: T.short(wk) }); }
+        wk = new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 1);
+      }
+    }
+  }
+
+  /* Long histories: monthly order value for the last 24 months instead of
+     one bubble per order */
+  var MANY = dated.length > 20;
+  var MON = { w: 760, h: 200, left: 30, right: 14, base: 160, months: [] };
+  if (MANY) {
+    var now = new Date();
+    for (var mi = 23; mi >= 0; mi--) {
+      var md = new Date(now.getFullYear(), now.getMonth() - mi, 1);
+      MON.months.push({ y: md.getFullYear(), m: md.getMonth(), v: 0, n: 0, label: md.toLocaleDateString("en-US", { month: "short" }), year: md.getFullYear() });
+    }
+    live.forEach(function (o) {
+      if (!o.date) { return; }
+      MON.months.forEach(function (b) { if (b.y === o.date.getFullYear() && b.m === o.date.getMonth()) { b.v += o.total; b.n++; } });
+    });
+    MON.max = Math.max.apply(null, MON.months.map(function (b) { return b.v; }).concat([1]));
+    MON.step = (MON.w - MON.left - MON.right) / MON.months.length;
+    MON.bw = MON.step * 0.62;
+    MON.months.forEach(function (b, i) {
+      b.x = MON.left + i * MON.step + (MON.step - MON.bw) / 2;
+      b.hgt = b.v / MON.max * (MON.base - 26);
+      var win = MON.months.slice(Math.max(0, i - 2), i + 1);
+      b.avg = win.reduce(function (a, w) { return a + w.v; }, 0) / win.length;
+    });
+    MON.line = MON.months.map(function (b) { return (b.x + MON.bw / 2).toFixed(1) + "," + (MON.base - b.avg / MON.max * (MON.base - 26)).toFixed(1); }).join(" ");
+    MON.peak = MON.months.reduce(function (a, b) { return b.v > a.v ? b : a; }, MON.months[0]);
+  }
+  var nowMs = Date.now();
+  var last12 = live.filter(function (o) { return o.date && nowMs - o.date.getTime() <= 365 * 86400000; });
+  var prior12 = live.filter(function (o) { return o.date && nowMs - o.date.getTime() > 365 * 86400000 && nowMs - o.date.getTime() <= 730 * 86400000; });
+  var v12 = last12.reduce(function (a, o) { return a + o.total; }, 0);
+  var vPrior = prior12.reduce(function (a, o) { return a + o.total; }, 0);
+
+  /* Insights */
+  var ins = [];
+  orders.filter(function (o) { return o.key === "pending"; }).slice(0, 2).forEach(function (o) {
+    ins.push({ cls: "tf-warn", ico: "clock", t: "Order " + o.no + " is still pending",
+      d: (o.waiting !== null ? "Waiting " + T.plural(o.waiting, "day", "days") + " since " + T.fmt(o.date) + ". " : "") +
+         (o.bo ? T.plural(o.bo, "line is", "lines are") + " on backorder." : "No lines on backorder.") });
+  });
+  if (cust.avail < 0) {
+    ins.push({ cls: "", ico: "alert", t: "Account is over its credit limit", d: T.money(-cust.avail) + " above the " + T.money(cust.limit, 0) + " limit. New orders need approval." });
+  } else if (avgOrder > 0 && cust.limit > 0) {
+    var room = Math.floor(cust.avail / avgOrder);
+    ins.push({ cls: room < 1 ? "tf-warn" : (cust.util >= 0.8 ? "tf-warn" : "tf-good"), ico: "card", t: T.money(cust.avail, 0) + " of credit available",
+      d: room < 1 ? "Less than one average order (" + T.money(avgOrder) + "); the next order will need a credit review."
+                  : "Room for about " + T.plural(room, "more order", "more orders") + " of the average size (" + T.money(avgOrder) + ")." });
+  }
+  if (avgLead !== null) {
+    ins.push({ cls: "tf-good", ico: "truck", t: "Ships in " + (Math.round(avgLead * 10) / 10) + " days on average",
+      d: "Across " + T.plural(shippedOrders.length, "shipped order", "shipped orders") + "; fastest " + T.plural(fastest, "day", "days") + "." });
+  }
+  if (vPrior > 0 && last12.length) {
+    var yoy = (v12 - vPrior) / vPrior * 100;
+    ins.push({ cls: yoy >= 0 ? "tf-good" : "tf-warn", ico: "trend",
+      t: "Spending " + (yoy >= 0 ? "up " : "down ") + Math.abs(Math.round(yoy)) + "% on the prior year",
+      d: T.money(v12, 0) + " in the last 12 months (" + T.plural(last12.length, "order", "orders") + ") vs " + T.money(vPrior, 0) + " the 12 months before." });
+  } else if (last12.length && !prior12.length && live.length === last12.length) {
+    ins.push({ cls: "tf-good", ico: "trend", t: "New account this year", d: T.money(v12, 0) + " across " + T.plural(last12.length, "order", "orders") + " so far." });
+  }
+  if (live.length >= 2 && cust.value > 0) {
+    var big = live.slice().sort(function (a, b) { return b.total - a.total; })[0];
+    if (live.length > 8) {
+      ins.push({ cls: "tf-info", ico: "pie", t: "Largest order: " + T.money(big.total, 0),
+        d: "Order " + big.no + " on " + T.fmt(big.date) + ", " + (big.total / avgOrder).toFixed(1) + "x the average order." });
+    } else {
+      ins.push({ cls: "tf-info", ico: "pie", t: "Order " + big.no + " is " + Math.round(big.total / cust.value * 100) + "% of lifetime value",
+        d: T.money(big.total) + " of " + T.money(cust.value) + "." });
+    }
+  }
+  if (dated.length >= 2) {
+    var sorted = dated.slice().sort(function (a, b) { return a.date - b.date; });
+    var gaps = 0;
+    for (var gi = 1; gi < sorted.length; gi++) { gaps += T.days(sorted[gi - 1].date, sorted[gi].date); }
+    ins.push({ cls: "tf-info", ico: "repeat", t: "Orders every " + Math.round(gaps / (sorted.length - 1)) + " days",
+      d: "Average gap between consecutive orders, " + T.fmt(sorted[0].date) + " to " + T.fmt(sorted[sorted.length - 1].date) + "." });
+  }
+  var carriers = {};
+  orders.forEach(function (o) { if (o.via) { carriers[o.via] = (carriers[o.via] || 0) + 1; } });
+  var carrierList = Object.keys(carriers).sort(function (a, b) { return carriers[b] - carriers[a]; });
+  if (carrierList.length) {
+    ins.push({ cls: "tf-info", ico: "box", t: "Preferred carrier: " + carrierList[0],
+      d: "Used for " + carriers[carrierList[0]] + " of " + T.plural(carrierList.reduce(function (a, c) { return a + carriers[c]; }, 0), "shipment", "shipments") + (carrierList.length > 1 ? "; also " + carrierList.slice(1).join(", ") + "." : ".") });
+  }
+  ins = ins.slice(0, 6);
+%>
+<div class="tfo tfo-orders">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="tfi-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+      <symbol id="tfi-back" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+      <symbol id="tfi-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="tfi-bag" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+      <symbol id="tfi-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></symbol>
+      <symbol id="tfi-truck" viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></symbol>
+      <symbol id="tfi-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+      <symbol id="tfi-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="tfi-card" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></symbol>
+      <symbol id="tfi-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+      <symbol id="tfi-repeat" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+      <symbol id="tfi-box" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></symbol>
+      <symbol id="tfi-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+      <symbol id="tfi-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+      <symbol id="tfi-arrow" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+      <symbol id="tfi-trend" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol>
+      <symbol id="tfi-timeline" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="12" r="3"/></symbol>
+      <symbol id="tfi-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
+      <symbol id="tfi-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="tf-band">
+    <div class="tf-band-in">
+      <span class="tf-logo" role="img" aria-label="Task Force Group"></span>
+      <span class="tf-sep"></span>
+      <div class="tf-app">
+        <span class="tf-eyebrow">IBM i Order Desk</span>
+        <nav class="tf-crumbs" aria-label="Breadcrumb">
+          <button type="button" class="tf-crumb-link" onclick="tfo.act('CANCEL')">Customers</button>
+          <span class="tf-crumb-sep">/</span>
+          <span class="tf-crumb-here"><%= cust.name %></span>
+        </nav>
+      </div>
+      <div class="tf-band-actions">
+        <button type="button" class="tf-btn tf-btn-band" onclick="tfo.act('CANCEL')" data-fkey="F12"><svg class="tf-ico"><use href="#tfi-back"/></svg>Back <span class="tf-kbd">F12</span></button>
+        <button type="button" class="tf-btn tf-btn-band" onclick="tfo.act('EXIT')" data-fkey="F3"><svg class="tf-ico"><use href="#tfi-exit"/></svg>Exit <span class="tf-kbd">F3</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="tf-main">
+    <section class="tfo-hero tf-rise" style="--i:0">
+      <div class="tfo-who">
+        <span class="tf-avatar tfo-avatar"><%= T.initials(cust.name) %></span>
+        <div>
+          <span class="tfo-who-eyebrow">Customer #<%= cust.no %></span>
+          <h1><%= cust.name %></h1>
+          <p><%= T.plural(cust.count, "order", "orders") %> on file &middot; last ordered <b><%= T.ago(cust.last) %></b><% if (cust.last) { %> (<%= T.fmt(cust.last) %>)<% } %></p>
+        </div>
+      </div>
+      <div class="tfo-gauge-card">
+        <svg class="tfo-gauge" viewBox="0 0 160 130" role="img" aria-label="Credit used <%= Math.round(cust.util * 100) %> percent">
+          <circle cx="80" cy="80" r="62" fill="none" stroke="#F0ECEC" stroke-width="13" stroke-linecap="round"
+                  stroke-dasharray="<%= G.len.toFixed(2) %> <%= G.full.toFixed(2) %>" transform="rotate(150 80 80)"/>
+          <circle class="tfo-gauge-arc" cx="80" cy="80" r="62" fill="none" stroke="<%= G.color %>" stroke-width="13" stroke-linecap="round"
+                  stroke-dasharray="<%= (G.len * G.pct).toFixed(2) %> <%= G.full.toFixed(2) %>" transform="rotate(150 80 80)"/>
+          <text class="tfo-gauge-pct" x="80" y="80" text-anchor="middle"><%= Math.round(cust.util * 100) %>%</text>
+          <text class="tfo-gauge-sub" x="80" y="98" text-anchor="middle">credit used</text>
+        </svg>
+        <dl class="tfo-credit">
+          <div><dt>Balance due</dt><dd><%= T.money(cust.bal) %></dd></div>
+          <div><dt>Credit limit</dt><dd><%= T.money(cust.limit, 0) %></dd></div>
+          <div><dt><%= cust.avail < 0 ? "Over limit by" : "Available" %></dt><dd class="<%= cust.avail < 0 ? 'is-over' : 'is-ok' %>"><%= T.money(Math.abs(cust.avail)) %></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <% if (hasMsg) { %>
+      <div class="tf-msg" role="alert"><svg class="tf-ico"><use href="#tfi-alert"/></svg><span><%= msg %></span></div>
+    <% } %>
+
+    <section class="tf-kpis" aria-label="Order summary">
+      <div class="tf-kpi tf-rise" style="--i:1">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-bag"/></svg>Orders</span>
+        <span class="tf-kpi-value" data-count="<%= cust.count %>"><%= cust.count %></span>
+        <span class="tf-kpi-foot"><% mix.forEach(function (m, i) { if (m.n) { %><b><%= m.n %></b> <%= m.label.toLowerCase() %> <% } }); %></span>
+      </div>
+      <div class="tf-kpi tf-rise" style="--i:2">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-coins"/></svg>Lifetime value</span>
+        <span class="tf-kpi-value" data-count="<%= cust.value.toFixed(2) %>" data-fmt="money" data-dp="2"><%= T.money(cust.value) %></span>
+        <span class="tf-kpi-foot">Average order <b><%= T.money(avgOrder) %></b></span>
+      </div>
+      <div class="tf-kpi tf-rise" style="--i:3">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-truck"/></svg>Order to ship</span>
+        <span class="tf-kpi-value"><%= avgLead === null ? "n/a" : (Math.round(avgLead * 10) / 10) + " days" %></span>
+        <span class="tf-kpi-foot"><%= avgLead === null ? "Nothing shipped yet" : "Average over " + T.plural(shippedOrders.length, "shipment", "shipments") %></span>
+      </div>
+      <div class="tf-kpi tf-rise<%= (cust.pending || boLines) ? ' tf-kpi-alert' : '' %>" style="--i:4">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-clock"/></svg>Open work</span>
+        <span class="tf-kpi-value" data-count="<%= cust.pending %>"><%= cust.pending %></span>
+        <span class="tf-kpi-foot">pending <%= cust.pending === 1 ? "order" : "orders" %> &middot; <b><%= boLines %></b> backordered <%= boLines === 1 ? "line" : "lines" %></span>
+      </div>
+    </section>
+
+    <% if (orders.length) { %>
+    <section class="tf-grid tf-grid-2">
+      <div class="tf-card tf-rise" style="--i:5">
+        <% if (MANY) { %>
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-trend"/></svg>Monthly order value</h2><span class="tf-note">last 24 months &middot; line = 3-month average</span></div>
+        <div class="tf-card-b">
+          <svg class="tfo-tl" viewBox="0 0 <%= MON.w %> <%= MON.h %>" role="img" aria-label="Order value per month, last 24 months">
+            <line class="tfo-tl-axis" x1="<%= MON.left %>" y1="<%= MON.base %>" x2="<%= MON.w - MON.right %>" y2="<%= MON.base %>"/>
+            <% MON.months.forEach(function (b, i) { var cur = i === MON.months.length - 1; %>
+              <rect class="tfo-mon<%= cur ? ' is-current' : '' %><%= b === MON.peak ? ' is-peak' : '' %>" x="<%= b.x.toFixed(1) %>" y="<%= (MON.base - b.hgt).toFixed(1) %>" width="<%= MON.bw.toFixed(1) %>" height="<%= Math.max(b.hgt, b.v > 0 ? 2 : 0).toFixed(1) %>" rx="3" style="--i:<%= Math.min(i, 23) %>"><title><%= b.label %> <%= b.year %>: <%= T.money(b.v) %>, <%= T.plural(b.n, "order", "orders") %><%= cur ? " (month to date)" : "" %></title></rect>
+              <% if (i % 3 === 0 || cur) { %><text class="tfo-tl-tlabel" x="<%= (b.x + MON.bw / 2).toFixed(1) %>" y="<%= MON.base + 18 %>" text-anchor="middle"><%= b.label %><%= (b.m === 0 || i === 0) ? " " + String(b.year).slice(2) : "" %></text><% } %>
+            <% }); %>
+            <polyline class="tfo-mon-avg" points="<%= MON.line %>"/>
+            <text class="tfo-tl-amt" x="<%= (MON.peak.x + MON.bw / 2).toFixed(1) %>" y="<%= (MON.base - MON.peak.hgt - 8).toFixed(1) %>" text-anchor="middle"><%= T.money(MON.peak.v, 0) %></text>
+          </svg>
+          <ul class="tfo-tl-legend">
+            <li><span class="tf-sw tfo-sw-bar"></span>Order value per month</li>
+            <li><span class="tfo-sw-line"></span>3-month average</li>
+            <li><span class="tf-sw tfo-sw-cur"></span>This month so far</li>
+            <li><span>Peak: <b><%= MON.peak.label %> <%= MON.peak.year %></b> (<%= T.plural(MON.peak.n, "order", "orders") %>)</span></li>
+          </ul>
+        </div>
+        <% } else { %>
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-timeline"/></svg>Order timeline</h2><span class="tf-note">bubble size = order value &middot; line = order to ship</span></div>
+        <div class="tf-card-b">
+          <% if (dated.length) { %>
+          <svg class="tfo-tl" viewBox="0 0 <%= TL.w %> <%= TL.h %>" role="img" aria-label="Orders over time">
+            <line class="tfo-tl-axis" x1="<%= TL.left %>" y1="<%= TL.base %>" x2="<%= TL.w - TL.right %>" y2="<%= TL.base %>"/>
+            <% TL.ticks.forEach(function (t) { %>
+              <line class="tfo-tl-tick" x1="<%= t.x.toFixed(1) %>" y1="<%= TL.base %>" x2="<%= t.x.toFixed(1) %>" y2="<%= TL.base + 6 %>"/>
+              <text class="tfo-tl-tlabel" x="<%= t.x.toFixed(1) %>" y="<%= TL.base + 22 %>" text-anchor="middle"><%= t.label %></text>
+            <% }); %>
+            <% dated.forEach(function (o, i) { var cy = TL.base - 18 - o.r; var col = STATUS_COLOR[o.key] || "#8A8A98"; %>
+              <g class="tfo-tl-ord" style="--i:<%= Math.min(i, 12) %>">
+                <% if (o.ship) { var sx = TL.x(o.ship); %>
+                  <line class="tfo-tl-lead" x1="<%= o.cx.toFixed(1) %>" y1="<%= TL.base %>" x2="<%= sx.toFixed(1) %>" y2="<%= TL.base %>" stroke="<%= col %>"/>
+                  <rect class="tfo-tl-ship" x="<%= (sx - 5).toFixed(1) %>" y="<%= TL.base - 5 %>" width="10" height="10" transform="rotate(45 <%= sx.toFixed(1) %> <%= TL.base %>)" fill="<%= col %>"><title>Shipped <%= T.fmt(o.ship) %></title></rect>
+                <% } %>
+                <line class="tfo-tl-stem" x1="<%= o.cx.toFixed(1) %>" y1="<%= (cy + o.r).toFixed(1) %>" x2="<%= o.cx.toFixed(1) %>" y2="<%= TL.base %>" stroke="<%= col %>"/>
+                <circle class="tfo-tl-dot" cx="<%= o.cx.toFixed(1) %>" cy="<%= cy.toFixed(1) %>" r="<%= o.r.toFixed(1) %>" fill="<%= col %>"><title>Order <%= o.no %> &middot; <%= T.fmt(o.date) %> &middot; <%= T.money(o.total) %> &middot; <%= o.status %></title></circle>
+                <text class="tfo-tl-amt" x="<%= o.cx.toFixed(1) %>" y="<%= (cy - o.r - 8).toFixed(1) %>" text-anchor="middle"><%= T.money(o.total, 0) %></text>
+                <text class="tfo-tl-no" x="<%= o.cx.toFixed(1) %>" y="<%= (cy + 4).toFixed(1) %>" text-anchor="middle"><%= o.no.slice(-3) %></text>
+              </g>
+            <% }); %>
+          </svg>
+          <% } %>
+          <ul class="tfo-tl-legend">
+            <% mix.forEach(function (m) { if (m.n) { %><li><span class="tf-sw" style="background:<%= STATUS_COLOR[m.key] %>"></span><%= m.label %></li><% } }); %>
+            <li><span class="tfo-diamond"></span>Ship date</li>
+          </ul>
+        </div>
+        <% } %>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:6">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-pie"/></svg>Order status</h2><span class="tf-note"><%= T.plural(orders.length, "order", "orders") %></span></div>
+        <div class="tf-card-b tfo-donut-wrap">
+          <svg class="tf-donut" viewBox="0 0 140 140" role="img" aria-label="Orders by status">
+            <circle class="tf-track" cx="70" cy="70" r="52"/>
+            <g transform="rotate(-90 70 70)">
+              <% mix.forEach(function (m, i) { if (m.n) { %>
+                <circle class="tf-seg" cx="70" cy="70" r="52" stroke="<%= STATUS_COLOR[m.key] %>" stroke-dasharray="<%= m.len.toFixed(2) %> <%= (C - m.len + 0.01).toFixed(2) %>" stroke-dashoffset="<%= m.off.toFixed(2) %>" style="--i:<%= i %>"/>
+              <% } }); %>
+            </g>
+            <text class="tf-donut-mid" x="70" y="73" text-anchor="middle"><%= orders.length %></text>
+            <text class="tf-donut-sub" x="70" y="90" text-anchor="middle">orders</text>
+          </svg>
+          <ul class="tf-legend">
+            <% mix.forEach(function (m) { %>
+              <li class="<%= m.n ? '' : 'is-zero' %>"><span class="tf-sw" style="background:<%= STATUS_COLOR[m.key] %>"></span><span><%= m.label %></span><span class="tf-lv"><%= m.n %></span></li>
+            <% }); %>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="tf-card tf-rise tfo-insight-card" style="--i:7">
+      <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-spark"/></svg>Insights for <%= cust.name %></h2><span class="tf-ai-badge"><svg class="tf-ico"><use href="#tfi-spark"/></svg>Calculated from your data</span></div>
+      <div class="tf-card-b">
+        <ul class="tf-insights tfo-insights">
+          <% ins.forEach(function (x, i) { %>
+            <li class="tf-insight <%= x.cls %>" style="--i:<%= i %>">
+              <span class="tf-insight-ico"><svg class="tf-ico"><use href="#tfi-<%= x.ico %>"/></svg></span>
+              <span><span class="tf-insight-t"><%= x.t %></span><span class="tf-insight-d"><%= x.d %></span></span>
+            </li>
+          <% }); %>
+        </ul>
+      </div>
+    </section>
+    <% } %>
+
+    <section class="tf-card tfo-browser tf-rise" style="--i:8">
+      <div class="tfo-toolbar">
+        <h2><svg class="tf-ico"><use href="#tfi-doc"/></svg>Orders</h2>
+        <% if (orders.length) { %>
+        <span class="tfc-chips" role="group" aria-label="Filter by status">
+          <button type="button" class="tf-chip is-on" data-chip="all" aria-pressed="true" onclick="tfo.chip(this)">All <%= orders.length %></button>
+          <% mix.forEach(function (m) { if (m.n) { %>
+            <button type="button" class="tf-chip" data-chip="<%= m.key %>" aria-pressed="false" onclick="tfo.chip(this)"><%= m.label %> <%= m.n %></button>
+          <% } }); %>
+        </span>
+        <label class="tfo-sort"><span>Sort</span>
+          <select aria-label="Sort orders" onchange="tfo.sort(this)">
+            <option value="date">Newest first</option>
+            <option value="value">Highest value</option>
+            <option value="lines">Most lines</option>
+          </select>
+        </label>
+        <% } %>
+      </div>
+
+      <% if (!orders.length) { %>
+        <div class="tf-empty">
+          <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="18" width="76" height="56" rx="8" fill="#F7F1F1" stroke="#E7D3D3"/><path d="M22 34h76" stroke="#E7D3D3"/><path d="M48 18v16M72 18v16" stroke="#E7D3D3"/><circle cx="60" cy="54" r="11" fill="none" stroke="#CA0003" stroke-width="3"/><path d="M55 54h10" stroke="#CA0003" stroke-width="3" stroke-linecap="round"/></svg>
+          <b>No orders yet for this customer</b>When <%= cust.name %> places an order it will appear here.
+        </div>
+      <% } else { %>
+        <div class="tfo-list" data-list data-limit="15">
+          <% orders.forEach(function (o, i) { var col = STATUS_COLOR[o.key] || "#8A8A98"; %>
+            <article class="tfo-ord tf-rise<%= (o.opt && o.opt !== '5') ? ' is-invalid' : '' %><%= i >= 15 ? ' tf-more' : '' %>" data-rec role="button" tabindex="0" style="--i:<%= Math.min(i, 12) + 9 %>;--sc:<%= col %>"
+                     aria-label="Open order <%= o.no %>" data-tags="<%= o.key %>" data-hay="<%= o.no %> <%= o.po %>"
+                     data-s-date="<%= o.date ? o.date.getTime() : 0 %>" data-s-value="<%= o.total.toFixed(2) %>" data-s-lines="<%= o.lines %>"
+                     onclick="tfo.open(this, 'ordsfl', <%= o.rrn %>)" onkeydown="tfo.key(this, event, 'ordsfl', <%= o.rrn %>)">
+              <input type="hidden" name="ordsfl.sopt.<%= o.rrn %>" value="<%= o.opt %>" data-opt>
+              <div class="tfo-ord-id">
+                <span class="tfo-ord-no">#<%= o.no %></span>
+                <span class="tfo-ord-date"><svg class="tf-ico"><use href="#tfi-cal"/></svg><%= T.fmt(o.date) %></span>
+                <span class="tf-pill tf-pill-<%= o.key %>"><%= o.status %></span>
+                <% if (o.opt && o.opt !== '5') { %><span class="tf-pill tf-pill-over">Option <%= o.opt %> is not valid</span><% } %>
+              </div>
+              <ol class="tfo-track" aria-label="Fulfilment">
+                <li class="is-done"><span class="tfo-step"><svg class="tf-ico"><use href="#tfi-check"/></svg></span><span class="tfo-step-l">Ordered</span><span class="tfo-step-d"><%= T.short(o.date) %></span></li>
+                <li class="<%= o.ship ? 'is-done' : (o.key === 'pending' ? 'is-now' : '') %>"><span class="tfo-step"><% if (o.ship) { %><svg class="tf-ico"><use href="#tfi-check"/></svg><% } else { %><svg class="tf-ico"><use href="#tfi-truck"/></svg><% } %></span><span class="tfo-step-l">Shipped</span><span class="tfo-step-d"><%= o.ship ? T.short(o.ship) : (o.waiting !== null ? o.waiting + "d waiting" : "Awaiting") %></span></li>
+                <li class="<%= o.key === 'completed' ? 'is-done' : (o.key === 'shipped' ? 'is-now' : '') %>"><span class="tfo-step"><% if (o.key === 'completed') { %><svg class="tf-ico"><use href="#tfi-check"/></svg><% } else { %><svg class="tf-ico"><use href="#tfi-box"/></svg><% } %></span><span class="tfo-step-l"><%= o.key === 'cancelled' ? 'Cancelled' : 'Completed' %></span><span class="tfo-step-d"><%= o.lead !== null ? T.plural(o.lead, "day", "days") + " to ship" : "" %></span></li>
+              </ol>
+              <dl class="tfo-ord-facts">
+                <div><dt>Ship via</dt><dd class="tfo-via"><% if (CARRIER_CODE[o.via]) { %><span class="tf-carrier tf-carrier-<%= CARRIER_CODE[o.via] %> tfo-via-logo" aria-hidden="true"></span><% } %><%= o.via || "Not assigned" %></dd></div>
+                <div><dt>Lines</dt><dd><%= o.lines %><% if (o.bo) { %> <span class="tfo-bo"><%= o.bo %> B/O</span><% } %></dd></div>
+                <div><dt>PO number</dt><dd><%= o.po || "None" %></dd></div>
+                <div><dt>Salesperson</dt><dd><%= o.sls %></dd></div>
+              </dl>
+              <div class="tfo-ord-total"><span>Order total</span><b><%= T.money(o.total) %></b></div>
+              <span class="tfo-ord-go"><svg class="tf-ico"><use href="#tfi-arrow"/></svg></span>
+            </article>
+          <% }); %>
+        </div>
+        <% if (orders.length > 15) { %>
+          <button type="button" class="tf-btn tf-btn-ghost tf-showall" data-showall onclick="this.closest('.tfo').querySelector('[data-list]').classList.add('is-all'); this.hidden = true;">Show all <%= orders.length %> orders</button>
+        <% } %>
+        <div class="tf-empty" data-nomatch hidden><b>No orders with this status</b>Pick another chip to see more.</div>
+      <% } %>
+    </section>
+  </main>
+
+  <footer class="tf-foot">
+    <span><b>Task Force Group</b> &middot; Ihre Task Force f&uuml;r IBM Power i</span>
+    <span>Click an order to open it &middot; F12 back to customers &middot; F3 exits</span>
+  </footer>
+</div>

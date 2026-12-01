@@ -1,0 +1,368 @@
+<%
+  /* ---- Work with Orders (EJS): one order -----------------------------
+     Charts and insights are computed in the browser from the LINCTL fields
+     and the LINSFL rows the program sent. */
+  var T = {};
+  T.s = function (v) { return String(v == null ? "" : v).trim(); };
+  T.n = function (v) { var x = parseFloat(T.s(v).replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
+  T.money = function (v, dp) {
+    if (dp == null) { dp = 2; }
+    return (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  };
+  T.qty = function (v) { return v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
+  T.mdy = function (v) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(T.s(v));
+    return m ? new Date(+m[3], +m[1] - 1, +m[2]) : null;
+  };
+  T.fmt = function (d) { return d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : ""; };
+  T.days = function (a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); };
+  T.plural = function (n, one, many) { return n + " " + (n === 1 ? one : many); };
+  T.split = function (v) { var s = T.s(v), i = s.indexOf(" - "); return i < 0 ? { code: s, text: s } : { code: s.slice(0, i), text: s.slice(i + 3) }; };
+
+  var rows = (typeof linsfl !== "undefined" && linsfl) ? linsfl : [];
+  var hasMsg = (typeof msg !== "undefined") && T.s(msg) !== "";
+  var st = T.split(sstatus);
+  var via = T.split(sshipvia);
+  /* SHIPVIA codes with a logo in tf-theme.css (.tf-carrier-XX) */
+  var CARRIER_LOGO = { UP: true, FX: true, DH: true, US: true };
+  var o = {
+    no: T.s(sordno), date: T.mdy(sorddate), cust: T.s(scustno), name: T.s(scname), sls: T.s(sslsperson), po: T.s(sponumber),
+    entered: T.s(sentered), ship: T.mdy(sshipdate), shipTxt: T.s(sshipdate), shipTo: T.s(sshipto),
+    lineTot: T.n(slinetot), tax: T.n(staxtot), total: T.n(sordtotal), freight: T.n(sshiptot),
+    uShip: T.n(sunitshp), uOrd: T.n(sunitord), due: T.n(stotaldue)
+  };
+  o.found = o.no !== "" && o.no !== "0" && st.code !== "";
+  o.key = ({ P: "pending", S: "shipped", C: "completed", X: "cancelled" })[st.code] || "other";
+  o.statusText = st.text || "Unknown";
+  o.viaAssigned = via.code !== "" && via.code.toLowerCase() !== "not assigned";
+  o.lead = (o.date && o.ship) ? T.days(o.date, o.ship) : null;
+  o.waiting = (o.date && !o.ship && o.key === "pending") ? T.days(o.date, new Date()) : null;
+  o.enteredTime = o.entered.length >= 19 ? o.entered.slice(11) : "";
+  o.fill = o.uOrd > 0 ? o.uShip / o.uOrd : 0;
+
+  var lines = rows.map(function (r) {
+    var l = {
+      no: T.n(r.slineno), item: T.s(r.sitemno), qty: T.n(r.sqtyord), shipped: T.n(r.sqtyship), price: T.n(r.sunitprc),
+      disc: T.n(r.sdiscount), ext: T.n(r.sextprice), bo: T.s(r.sbackorder) === "Y", desc: T.s(r.sitemdesc), cat: T.s(r.scategory)
+    };
+    l.list = l.qty * l.price;
+    l.saved = Math.max(l.list - l.ext, 0);
+    l.fill = l.qty > 0 ? Math.min(l.shipped / l.qty, 1) : 0;
+    return l;
+  });
+  var listTotal = lines.reduce(function (a, l) { return a + l.list; }, 0);
+  var saved = lines.reduce(function (a, l) { return a + l.saved; }, 0);
+  var maxExt = Math.max.apply(null, lines.map(function (l) { return l.ext; }).concat([1]));
+  lines.forEach(function (l) { l.share = o.lineTot > 0 ? l.ext / o.lineTot : 0; l.w = l.ext / maxExt; });
+  var boLines = lines.filter(function (l) { return l.bo; });
+  var variance = Math.round((o.total - o.lineTot) * 100) / 100;
+
+  /* Category mix */
+  var PALETTE = ["#A50004", "#07071A", "#E0464A", "#6B6B78", "#720000", "#C77700", "#1F57B5"];
+  var cats = {};
+  lines.forEach(function (l) { var c = l.cat || "Other"; cats[c] = (cats[c] || 0) + l.ext; });
+  var catList = Object.keys(cats).map(function (c) { return { label: c, v: cats[c] }; }).sort(function (a, b) { return b.v - a.v; });
+  var CC = 2 * Math.PI * 52;
+  var acc = 0;
+  var catTotal = catList.reduce(function (a, c) { return a + c.v; }, 0) || 1;
+  catList.forEach(function (c, i) { c.color = PALETTE[i % PALETTE.length]; c.len = c.v / catTotal * CC; c.off = -acc; acc += c.len; c.pct = Math.round(c.v / catTotal * 100); });
+
+  /* Units ring */
+  var RR = 2 * Math.PI * 46;
+
+  /* Money breakdown */
+  var parts = [
+    { label: "Order total", v: o.total, color: "#A50004" },
+    { label: "Tax", v: o.tax, color: "#E0464A" },
+    { label: "Shipping", v: o.freight, color: "#07071A" }
+  ];
+  var partsTotal = parts.reduce(function (a, p) { return a + Math.max(p.v, 0); }, 0) || 1;
+  parts.forEach(function (p) { p.pct = Math.max(p.v, 0) / partsTotal * 100; });
+  var taxRate = o.total > 0 ? o.tax / o.total * 100 : 0;
+
+  /* Steps */
+  var steps = [
+    { label: "Ordered", done: true, d: o.date ? T.fmt(o.date) : "", sub: o.enteredTime ? "Entered " + o.enteredTime : "" },
+    { label: "Shipped", done: !!o.ship, now: !o.ship && o.key === "pending",
+      d: o.ship ? T.fmt(o.ship) : (o.waiting !== null ? "Waiting " + T.plural(o.waiting, "day", "days") : "Not shipped"),
+      sub: o.ship ? (o.viaAssigned ? "via " + via.text : "") + (o.lead !== null ? " · " + T.plural(o.lead, "day", "days") + " after order" : "") : (o.viaAssigned ? "via " + via.text : "Carrier not assigned") },
+    { label: o.key === "cancelled" ? "Cancelled" : "Completed", done: o.key === "completed" || o.key === "cancelled", now: o.key === "shipped",
+      d: o.key === "completed" ? "Closed" : (o.key === "shipped" ? "In transit" : (o.key === "cancelled" ? "Cancelled" : "Open")), sub: "" }
+  ];
+  var progress = o.key === "completed" || o.key === "cancelled" ? 100 : (o.ship ? 50 : 0);
+
+  /* Insights */
+  var ins = [];
+  if (variance !== 0 && lines.length) {
+    ins.push({ cls: "tf-warn", ico: "scale", t: "Line items do not add up to the order total",
+      d: "Lines sum to " + T.money(o.lineTot) + "; the order header records " + T.money(o.total) + " (" + (variance > 0 ? "+" : "") + T.money(variance) + "). Worth checking before invoicing." });
+  }
+  if (boLines.length) {
+    ins.push({ cls: "", ico: "alert", t: T.plural(boLines.length, "line", "lines") + " of " + lines.length + " on backorder",
+      d: T.qty(o.uOrd - o.uShip) + ((o.uOrd - o.uShip) === 1 ? " unit" : " units") + " still to ship" + (o.waiting !== null ? ", waiting " + T.plural(o.waiting, "day", "days") + " since the order date." : ".") });
+  } else if (lines.length && o.ship) {
+    ins.push({ cls: "tf-good", ico: "check", t: "Shipped complete" + (o.lead !== null ? " in " + T.plural(o.lead, "day", "days") : ""),
+      d: "All " + T.qty(o.uOrd) + " units on " + T.plural(lines.length, "line", "lines") + " left" + (o.viaAssigned ? " with " + via.text : "") + "." });
+  }
+  if (saved > 0.005) {
+    ins.push({ cls: "tf-info", ico: "tag", t: "Discounts saved the customer " + T.money(saved),
+      d: (listTotal > 0 ? (saved / listTotal * 100).toFixed(1) + "% off list value of " + T.money(listTotal) : "") + "." });
+  }
+  if (lines.length >= 2 && o.lineTot > 0) {
+    var top = lines.slice().sort(function (a, b) { return b.ext - a.ext; })[0];
+    ins.push({ cls: "tf-info", ico: "pie", t: top.item + " is " + Math.round(top.share * 100) + "% of the line value",
+      d: top.desc + ", line " + top.no + ", " + T.money(top.ext) + "." });
+  }
+  if (o.total > 0 && o.tax > 0) {
+    ins.push({ cls: "tf-info", ico: "percent", t: "Tax charged at " + taxRate.toFixed(1) + "%",
+      d: T.money(o.tax) + " on " + T.money(o.total) + "; shipping adds " + T.money(o.freight) + " (" + (o.due > 0 ? (o.freight / o.due * 100).toFixed(1) : "0") + "% of the total due)." });
+  }
+  ins = ins.slice(0, 6);
+%>
+<div class="tfo tfo-order">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="tfi-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+      <symbol id="tfi-back" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+      <symbol id="tfi-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="tfi-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+      <symbol id="tfi-truck" viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></symbol>
+      <symbol id="tfi-box" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></symbol>
+      <symbol id="tfi-cart" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></symbol>
+      <symbol id="tfi-pin" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+      <symbol id="tfi-map" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></symbol>
+      <symbol id="tfi-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></symbol>
+      <symbol id="tfi-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+      <symbol id="tfi-scale" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 7a4 4 0 0 0 6 0z"/><path d="M19 7l-3 7a4 4 0 0 0 6 0z"/></symbol>
+      <symbol id="tfi-tag" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></symbol>
+      <symbol id="tfi-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+      <symbol id="tfi-percent" viewBox="0 0 24 24"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol>
+      <symbol id="tfi-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+      <symbol id="tfi-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+      <symbol id="tfi-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
+      <symbol id="tfi-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+      <symbol id="tfi-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="tf-band">
+    <div class="tf-band-in">
+      <span class="tf-logo" role="img" aria-label="Task Force Group"></span>
+      <span class="tf-sep"></span>
+      <div class="tf-app">
+        <span class="tf-eyebrow">IBM i Order Desk</span>
+        <nav class="tf-crumbs" aria-label="Breadcrumb">
+          <span class="tf-crumb-sep">Customers /</span>
+          <button type="button" class="tf-crumb-link" onclick="tfo.act('CANCEL')"><%= o.name || "Customer" %></button>
+          <span class="tf-crumb-sep">/</span>
+          <span class="tf-crumb-here">Order <%= o.no %></span>
+        </nav>
+      </div>
+      <div class="tf-band-actions">
+        <button type="button" class="tf-btn tf-btn-band" onclick="tfo.act('CANCEL')" data-fkey="F12"><svg class="tf-ico"><use href="#tfi-back"/></svg>Back <span class="tf-kbd">F12</span></button>
+        <button type="button" class="tf-btn tf-btn-band" onclick="tfo.act('EXIT')" data-fkey="F3"><svg class="tf-ico"><use href="#tfi-exit"/></svg>Exit <span class="tf-kbd">F3</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="tf-main">
+    <% if (hasMsg) { %>
+      <div class="tf-msg" role="alert"><svg class="tf-ico"><use href="#tfi-alert"/></svg><span><%= msg %></span></div>
+    <% } %>
+
+    <% if (o.found) { %>
+    <section class="tfd-hero tf-rise" style="--i:0">
+      <div class="tfd-hero-main">
+        <span class="tfd-eyebrow">Order</span>
+        <h1>#<%= o.no %> <span class="tf-pill tf-pill-<%= o.key %>"><%= o.statusText %></span></h1>
+        <ul class="tfd-meta">
+          <li><svg class="tf-ico"><use href="#tfi-cal"/></svg>Placed <b><%= T.fmt(o.date) %></b></li>
+          <li><svg class="tf-ico"><use href="#tfi-user"/></svg><b><%= o.name %></b> #<%= o.cust %></li>
+          <li><svg class="tf-ico"><use href="#tfi-doc"/></svg>PO <b><%= o.po || "none" %></b></li>
+          <li><svg class="tf-ico"><use href="#tfi-tag"/></svg>Salesperson <b><%= o.sls %></b></li>
+        </ul>
+      </div>
+      <div class="tfd-due">
+        <span class="tfd-due-l">Total due</span>
+        <span class="tfd-due-v" data-count="<%= o.due.toFixed(2) %>" data-fmt="money" data-dp="2"><%= T.money(o.due) %></span>
+        <span class="tfd-due-s">incl. <%= T.money(o.tax) %> tax &middot; <%= T.money(o.freight) %> shipping</span>
+      </div>
+    </section>
+
+    <section class="tf-card tfd-steps-card tf-rise" style="--i:1">
+      <div class="tfd-steps-wrap" style="--p:<%= progress %>%">
+      <span class="tfd-steps-rail" aria-hidden="true"><span class="tfd-steps-fill"></span></span>
+      <ol class="tfd-steps">
+        <% steps.forEach(function (s, i) { %>
+          <li class="<%= s.done ? 'is-done' : (s.now ? 'is-now' : '') %>" style="--i:<%= i %>">
+            <span class="tfd-step-dot"><svg class="tf-ico"><use href="#tfi-<%= s.done ? 'check' : (i === 1 ? 'truck' : 'box') %>"/></svg></span>
+            <span class="tfd-step-l"><%= s.label %></span>
+            <span class="tfd-step-d"><%= s.d %></span>
+            <span class="tfd-step-s"><%= s.sub %></span>
+          </li>
+        <% }); %>
+      </ol>
+      </div>
+    </section>
+
+    <section class="tf-grid tf-grid-3">
+      <div class="tf-card tf-rise" style="--i:2">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-truck"/></svg>Delivery</h2><span class="tf-note"><%= o.lead !== null ? T.plural(o.lead, "day", "days") + " to ship" : "" %></span></div>
+        <div class="tf-card-b tfd-delivery">
+          <div class="tfd-carrier">
+            <% if (o.viaAssigned && CARRIER_LOGO[via.code]) { %>
+              <span class="tfd-carrier-logo"><span class="tf-carrier tf-carrier-<%= via.code %>" role="img" aria-label="<%= via.text %>"></span></span>
+            <% } else { %>
+              <span class="tfd-carrier-badge<%= o.viaAssigned ? '' : ' is-none' %>"><%= o.viaAssigned ? via.code : "?" %></span>
+            <% } %>
+            <span><b><%= o.viaAssigned ? via.text : "Carrier not assigned" %></b><span class="tfd-sub"><%= o.ship ? "Shipped " + T.fmt(o.ship) : "Not shipped yet" %></span></span>
+          </div>
+          <div class="tfd-shipto">
+            <span class="tfd-shipto-l"><svg class="tf-ico"><use href="#tfi-pin"/></svg>Ship to</span>
+            <b><%= o.name %></b>
+            <span><%= o.shipTo %></span>
+            <% if (o.shipTo) { %>
+              <a class="tfd-map" href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(o.shipTo) %>" target="_blank" rel="noopener"><svg class="tf-ico"><use href="#tfi-map"/></svg>Open in Maps</a>
+            <% } %>
+          </div>
+        </div>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:3">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-box"/></svg>Fulfilment</h2><span class="tf-note"><%= T.plural(lines.length, "line", "lines") %></span></div>
+        <div class="tf-card-b tfd-fill">
+          <svg class="tfd-ring" viewBox="0 0 120 120" role="img" aria-label="<%= Math.round(o.fill * 100) %> percent of units shipped">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#F0ECEC" stroke-width="12"/>
+            <% if (o.fill > 0) { %><circle class="tfd-ring-arc" cx="60" cy="60" r="46" fill="none" stroke="<%= o.fill >= 1 ? '#1B6E45' : (o.fill > 0 ? '#C77700' : '#CA0003') %>" stroke-width="12" stroke-linecap="round"
+                    stroke-dasharray="<%= (RR * Math.min(o.fill, 1)).toFixed(2) %> <%= RR.toFixed(2) %>" transform="rotate(-90 60 60)"/><% } %>
+            <text class="tfd-ring-pct" x="60" y="62" text-anchor="middle"><%= Math.round(o.fill * 100) %>%</text>
+            <text class="tfd-ring-sub" x="60" y="78" text-anchor="middle">shipped</text>
+          </svg>
+          <dl class="tfd-fill-facts">
+            <div><dt>Units shipped</dt><dd><%= T.qty(o.uShip) %> <span>of <%= T.qty(o.uOrd) %></span></dd></div>
+            <div><dt>Lines in full</dt><dd><%= lines.length - boLines.length %> <span>of <%= lines.length %></span></dd></div>
+            <div><dt>Backordered</dt><dd class="<%= boLines.length ? 'is-bad' : 'is-ok' %>"><%= boLines.length ? T.plural(boLines.length, "line", "lines") : "None" %></dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:4">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-coins"/></svg>Order value</h2><span class="tf-note">tax <%= taxRate.toFixed(1) %>%</span></div>
+        <div class="tf-card-b">
+          <div class="tfd-stack" role="img" aria-label="Order total, tax and shipping">
+            <% parts.forEach(function (p, i) { if (p.pct > 0) { %><span class="tfd-stack-seg" style="--w:<%= p.pct.toFixed(2) %>%;background:<%= p.color %>;--i:<%= i %>" title="<%= p.label %> <%= T.money(p.v) %>"></span><% } }); %>
+          </div>
+          <ul class="tfd-money">
+            <% parts.forEach(function (p) { %>
+              <li><span class="tf-sw" style="background:<%= p.color %>"></span><span><%= p.label %></span><b><%= T.money(p.v) %></b></li>
+            <% }); %>
+            <li class="tfd-money-total"><span></span><span>Total due</span><b><%= T.money(o.due) %></b></li>
+          </ul>
+          <p class="tfd-check <%= variance === 0 ? 'is-ok' : 'is-warn' %>">
+            <svg class="tf-ico"><use href="#tfi-<%= variance === 0 ? 'check' : 'scale' %>"/></svg>
+            <span><% if (variance === 0) { %>Lines add up to the order total<% } else { %>Lines total <b><%= T.money(o.lineTot) %></b> is <%= T.money(Math.abs(variance)) %> <%= variance > 0 ? "below" : "above" %> the order total<% } %></span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <% if (ins.length) { %>
+    <section class="tf-card tf-rise tfd-insight-card" style="--i:5">
+      <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-spark"/></svg>Insights for this order</h2><span class="tf-ai-badge"><svg class="tf-ico"><use href="#tfi-spark"/></svg>Calculated from your data</span></div>
+      <div class="tf-card-b">
+        <ul class="tf-insights tfd-insights">
+          <% ins.forEach(function (x, i) { %>
+            <li class="tf-insight <%= x.cls %>" style="--i:<%= i %>">
+              <span class="tf-insight-ico"><svg class="tf-ico"><use href="#tfi-<%= x.ico %>"/></svg></span>
+              <span><span class="tf-insight-t"><%= x.t %></span><span class="tf-insight-d"><%= x.d %></span></span>
+            </li>
+          <% }); %>
+        </ul>
+      </div>
+    </section>
+    <% } %>
+
+    <section class="tf-grid tfd-grid-lines">
+      <div class="tf-card tf-rise" style="--i:6">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-list"/></svg>Order lines</h2><span class="tf-note"><%= T.plural(lines.length, "line", "lines") %> &middot; <%= T.qty(o.uOrd) %> units</span></div>
+        <div class="tf-card-b">
+          <% if (!lines.length) { %>
+            <div class="tf-empty"><b>No lines on this order</b>The order header exists but has no detail lines.</div>
+          <% } else { %>
+          <table class="tfd-lines">
+            <thead>
+              <tr><th class="tfd-c-no">Ln</th><th>Item</th><th class="tfd-num">Ordered</th><th>Shipped</th><th class="tfd-num">Unit price</th><th class="tfd-num">Disc.</th><th class="tfd-num">Extended</th><th class="tfd-c-share">Share of order</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <% lines.forEach(function (l, i) { %>
+                <tr class="tfd-line<%= l.bo ? ' is-bo' : '' %>" style="--i:<%= Math.min(i, 14) %>">
+                  <td class="tfd-c-no"><%= l.no %></td>
+                  <td class="tfd-c-item">
+                    <span class="tfd-item"><%= l.item %></span>
+                    <span class="tfd-desc"><%= l.desc %></span>
+                    <% if (l.cat) { %><span class="tf-tag"><%= l.cat %></span><% } %>
+                  </td>
+                  <td class="tfd-num"><%= T.qty(l.qty) %></td>
+                  <td class="tfd-c-ship">
+                    <span class="tfd-ship-n"><%= T.qty(l.shipped) %></span>
+                    <span class="tf-bar"><span class="tf-bar-fill <%= l.fill >= 1 ? 'tf-ok' : 'tf-warn' %>" style="--w:<%= (l.fill * 100).toFixed(1) %>%;--i:<%= i %>"></span></span>
+                  </td>
+                  <td class="tfd-num"><%= T.money(l.price) %></td>
+                  <td class="tfd-num"><% if (l.disc > 0) { %><span class="tfd-disc">-<%= T.qty(l.disc) %>%</span><% } else { %><span class="tfd-muted">&ndash;</span><% } %></td>
+                  <td class="tfd-num tfd-ext"><%= T.money(l.ext) %></td>
+                  <td class="tfd-c-share">
+                    <span class="tfd-share"><span class="tf-bar"><span class="tf-bar-fill" style="--w:<%= (l.w * 100).toFixed(1) %>%;--i:<%= i %>"></span></span><span class="tfd-share-n"><%= Math.round(l.share * 100) %>%</span></span>
+                  </td>
+                  <td><% if (l.bo) { %><span class="tf-pill tf-pill-over">Backordered</span><% } else { %><span class="tf-pill tf-pill-completed">In full</span><% } %></td>
+                </tr>
+              <% }); %>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td></td><td>Line items</td>
+                <td class="tfd-num"><%= T.qty(o.uOrd) %></td>
+                <td><%= T.qty(o.uShip) %></td>
+                <td></td>
+                <td class="tfd-num"><% if (saved > 0.005) { %><span class="tfd-disc">-<%= T.money(saved) %></span><% } %></td>
+                <td class="tfd-num tfd-ext"><%= T.money(o.lineTot) %></td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:7">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-pie"/></svg>Category mix</h2><span class="tf-note">by line value</span></div>
+        <div class="tf-card-b tfd-cat">
+          <svg class="tf-donut" viewBox="0 0 140 140" role="img" aria-label="Line value by product category">
+            <circle class="tf-track" cx="70" cy="70" r="52"/>
+            <g transform="rotate(-90 70 70)">
+              <% catList.forEach(function (c, i) { %>
+                <circle class="tf-seg" cx="70" cy="70" r="52" stroke="<%= c.color %>" stroke-dasharray="<%= c.len.toFixed(2) %> <%= (CC - c.len + 0.01).toFixed(2) %>" stroke-dashoffset="<%= c.off.toFixed(2) %>" style="--i:<%= i %>"/>
+              <% }); %>
+            </g>
+            <text class="tf-donut-mid" x="70" y="73" text-anchor="middle"><%= catList.length %></text>
+            <text class="tf-donut-sub" x="70" y="90" text-anchor="middle"><%= catList.length === 1 ? "category" : "categories" %></text>
+          </svg>
+          <ul class="tf-legend">
+            <% catList.forEach(function (c) { %>
+              <li><span class="tf-sw" style="background:<%= c.color %>"></span><span><%= c.label %></span><span class="tf-lv"><%= c.pct %>%</span></li>
+            <% }); %>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <% } else { %>
+      <section class="tf-card tf-rise" style="--i:0">
+        <div class="tf-empty"><b>Order <%= o.no %> was not found</b>It may have been removed. Press F12 to go back to the order list.</div>
+      </section>
+    <% } %>
+  </main>
+
+  <footer class="tf-foot">
+    <span><b>Task Force Group</b> &middot; Ihre Task Force f&uuml;r IBM Power i</span>
+    <span>F12 back to orders &middot; F3 exits</span>
+  </footer>
+</div>

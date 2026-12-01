@@ -1,0 +1,392 @@
+<%
+  /* ---- Work with Orders (EJS): customer list -------------------------
+     Everything below is computed in the browser from the CUSTSFL rows the
+     program sent. No field outside the display file is referenced. */
+  var T = {};
+  T.s = function (v) { return String(v == null ? "" : v).trim(); };
+  T.n = function (v) { var x = parseFloat(T.s(v).replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
+  T.money = function (v, dp) {
+    if (dp == null) { dp = 2; }
+    return (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  };
+  T.ymd = function (v) {
+    var s = String(Math.round(T.n(v)));
+    if (s.length !== 8) { return null; }
+    var d = new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+    return isNaN(d.getTime()) ? null : d;
+  };
+  T.fmtDate = function (d) { return d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  T.ago = function (d) {
+    if (!d) { return "No orders yet"; }
+    var days = Math.round((Date.now() - d.getTime()) / 86400000);
+    if (days < 1) { return "Today"; }
+    if (days < 45) { return days + (days === 1 ? " day ago" : " days ago"); }
+    var months = Math.round(days / 30.44);
+    if (months < 18) { return months + " months ago"; }
+    return (days / 365.25).toFixed(1).replace(/\.0$/, "") + " years ago";
+  };
+  T.initials = function (name) {
+    var p = T.s(name).replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+    return p.length ? (p[0].charAt(0) + (p.length > 1 ? p[1].charAt(0) : "")).toUpperCase() : "?";
+  };
+  T.tone = function (name) { var s = T.s(name), h = 0; for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) % 997; } return h % 6; };
+
+  var rows = (typeof custsfl !== "undefined" && custsfl) ? custsfl : [];
+  var hasMsg = (typeof msg !== "undefined") && T.s(msg) !== "";
+  var findVal = (typeof sfndcustno !== "undefined" && T.n(sfndcustno) > 0) ? String(T.n(sfndcustno)) : "";
+  var filterVal = (typeof sfilter !== "undefined") ? T.s(sfilter) : "";
+  var STATUS = { A: "Active", I: "Inactive", S: "Suspended" };
+  var TYPE = { B: "Business", R: "Residential" };
+
+  /* Per-customer derived values */
+  var custs = rows.map(function (r) {
+    var c = {
+      rrn: r._rrn, no: T.s(r.scustno), name: T.s(r.sname), email: T.s(r.semail), phone: T.s(r.sphone),
+      addr: T.s(r.saddr), city: T.s(r.sccity), state: T.s(r.scstate),
+      status: T.s(r.scstatus), type: T.s(r.sctype), opt: T.s(r.sopt),
+      limit: T.n(r.sclimit), bal: T.n(r.scbalance), last: T.ymd(r.sclastord), since: T.ymd(r.sccreated)
+    };
+    c.util = c.limit > 0 ? c.bal / c.limit : (c.bal > 0 ? 9.99 : 0);
+    c.utilPct = Math.round(c.util * 1000) / 10;
+    c.over = c.bal > c.limit && c.limit > 0;
+    c.days = c.last ? Math.round((Date.now() - c.last.getTime()) / 86400000) : null;
+    c.statusText = STATUS[c.status] || (c.status || "Unknown");
+    c.typeText = TYPE[c.type] || c.type;
+    var tags = ["s-" + c.status.toLowerCase(), "t-" + c.type.toLowerCase()];
+    if (c.over || c.util >= 0.8 || c.status === "S") { tags.push("attention"); }
+    c.tags = tags.join(" ");
+    c.band = c.over ? "tf-hot" : (c.util >= 0.8 ? "tf-warn" : "tf-ok");
+    return c;
+  });
+
+  /* Portfolio KPIs */
+  var k = { count: custs.length, active: 0, suspended: 0, inactive: 0, credit: 0, bal: 0, avail: 0, over: 0, near: 0, biz: 0, res: 0, bizBal: 0, resBal: 0 };
+  custs.forEach(function (c) {
+    if (c.status === "A") { k.active++; } else if (c.status === "S") { k.suspended++; } else if (c.status === "I") { k.inactive++; }
+    k.credit += c.limit; k.bal += c.bal; k.avail += Math.max(c.limit - c.bal, 0);
+    if (c.over) { k.over++; } else if (c.util >= 0.8 && c.status !== "S") { k.near++; }
+    if (c.type === "B") { k.biz++; k.bizBal += c.bal; } else { k.res++; k.resBal += c.bal; }
+  });
+  k.util = k.credit > 0 ? k.bal / k.credit * 100 : 0;
+
+  /* Credit utilisation ranking (highest first) */
+  var ranked = custs.slice().sort(function (a, b) { return b.util - a.util; }).slice(0, 8);
+
+  /* Order recency buckets (seven, so a large book does not pile into one bar) */
+  var buckets = [
+    { label: "< 30 d", lo: 0, hi: 30 }, { label: "1-3 mo", lo: 30, hi: 91 }, { label: "3-6 mo", lo: 91, hi: 183 },
+    { label: "6-12 mo", lo: 183, hi: 366 }, { label: "1-2 yrs", lo: 366, hi: 731 }, { label: "2+ yrs", lo: 731, hi: 1e9 },
+    { label: "Never", never: true }
+  ];
+  buckets.forEach(function (b) {
+    b.n = custs.filter(function (c) { return b.never ? c.days === null : (c.days !== null && c.days >= b.lo && c.days < b.hi); }).length;
+  });
+  var bucketMax = Math.max.apply(null, buckets.map(function (b) { return b.n; }).concat([1]));
+
+  /* Balance by US region (Census regions); falls back to segment for a tiny book */
+  var REGION = {};
+  ["CT","ME","MA","NH","RI","VT","NJ","NY","PA"].forEach(function (x) { REGION[x] = "Northeast"; });
+  ["IL","IN","MI","OH","WI","IA","KS","MN","MO","NE","ND","SD"].forEach(function (x) { REGION[x] = "Midwest"; });
+  ["DE","FL","GA","MD","NC","SC","VA","DC","WV","AL","KY","MS","TN","AR","LA","OK","TX"].forEach(function (x) { REGION[x] = "South"; });
+  ["AZ","CO","ID","MT","NV","NM","UT","WY","AK","CA","HI","OR","WA"].forEach(function (x) { REGION[x] = "West"; });
+  var C = 2 * Math.PI * 52;
+  var SEG_COLORS = ["#A50004", "#07071A", "#E0464A", "#6B6B78", "#720000"];
+  var segMap = {};
+  custs.forEach(function (c) {
+    var r = REGION[c.state] || "Other";
+    if (!segMap[r]) { segMap[r] = { label: r, v: 0, n: 0 }; }
+    segMap[r].v += c.bal; segMap[r].n++;
+  });
+  var segs = Object.keys(segMap).map(function (key) { return segMap[key]; }).sort(function (a, b) { return b.v - a.v; });
+  segs.forEach(function (s, i) { s.color = SEG_COLORS[i % SEG_COLORS.length]; });
+  var segTotal = segs.reduce(function (a, s) { return a + s.v; }, 0) || 1;
+  var acc = 0;
+  segs.forEach(function (s) { s.len = s.v / segTotal * C; s.off = -acc; acc += s.len; s.pct = Math.round(s.v / segTotal * 100); });
+
+  /* Rule-based insights: grouped, so a big book still gets the portfolio view */
+  var ins = [];
+  var names = function (list, n) {
+    return list.slice(0, n).map(function (c) { return c.name; }).join(", ") + (list.length > n ? " and " + (list.length - n) + " more" : "") + ".";
+  };
+  var overList = custs.filter(function (c) { return c.over && c.status !== "S"; }).sort(function (a, b) { return b.util - a.util; });
+  if (overList.length === 1) {
+    var oc = overList[0];
+    ins.push({ cls: "", ico: "alert", t: oc.name + " is over its credit limit",
+      d: T.money(oc.bal - oc.limit) + " above the " + T.money(oc.limit, 0) + " limit (" + oc.utilPct.toFixed(0) + "% used)." });
+  } else if (overList.length) {
+    ins.push({ cls: "", ico: "alert", t: overList.length + " accounts are over their credit limit",
+      d: T.money(overList.reduce(function (a, c) { return a + c.bal - c.limit; }, 0)) + " over in total: " + names(overList, 3) });
+  }
+  var suspended = custs.filter(function (c) { return c.status === "S" && c.bal > 0; }).sort(function (a, b) { return b.bal - a.bal; });
+  if (suspended.length) {
+    ins.push({ cls: "tf-warn", ico: "pause", t: suspended.length === 1 ? suspended[0].name + " is suspended" : suspended.length + " suspended accounts still owe money",
+      d: T.money(suspended.reduce(function (a, c) { return a + c.bal; }, 0)) + " outstanding. " + (suspended.length === 1 ? "Review before taking new orders." : "Largest: " + names(suspended, 2)) });
+  }
+  var near = custs.filter(function (c) { return !c.over && c.util >= 0.8 && c.status !== "S"; }).sort(function (a, b) { return b.util - a.util; });
+  if (near.length) {
+    ins.push({ cls: "tf-warn", ico: "gauge", t: near.length + (near.length === 1 ? " account is" : " accounts are") + " above 80% of credit",
+      d: near.slice(0, 3).map(function (c) { return c.name + " (" + c.utilPct.toFixed(0) + "%)"; }).join(", ") + (near.length > 3 ? " and " + (near.length - 3) + " more." : ".") });
+  }
+  if (segs.length > 1 && k.bal > 0) {
+    ins.push({ cls: "tf-info", ico: "pie", t: segs[0].label + " carries " + segs[0].pct + "% of the balance",
+      d: T.money(segs[0].v, 0) + " across " + segs[0].n + " customers; next is " + segs[1].label + " at " + segs[1].pct + "%." });
+  }
+  var fresh = custs.filter(function (c) { return c.since && (Date.now() - c.since.getTime()) / 86400000 <= 90; });
+  if (fresh.length) {
+    ins.push({ cls: "tf-good", ico: "users", t: fresh.length + " new " + (fresh.length === 1 ? "customer" : "customers") + " in the last 90 days",
+      d: names(fresh, 3) });
+  }
+  var dormant = custs.filter(function (c) { return c.days === null || c.days > 365; });
+  if (dormant.length) {
+    ins.push({ cls: "tf-info", ico: "clock", t: dormant.length + " of " + custs.length + " customers have not ordered in a year",
+      d: "A re-engagement call list: " + names(dormant, 3) });
+  }
+  if (k.avail > 0) {
+    ins.push({ cls: "tf-good", ico: "check", t: T.money(k.avail, 0) + " of credit headroom", d: "Unused credit across all accounts, ready for new orders." });
+  }
+  ins = ins.slice(0, 6);
+%>
+<div class="tfo tfo-cust">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="tfi-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+      <symbol id="tfi-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="tfi-card" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></symbol>
+      <symbol id="tfi-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></symbol>
+      <symbol id="tfi-gauge" viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+      <symbol id="tfi-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="tfi-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></symbol>
+      <symbol id="tfi-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+      <symbol id="tfi-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="tfi-check" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+      <symbol id="tfi-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+      <symbol id="tfi-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+      <symbol id="tfi-hash" viewBox="0 0 24 24"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></symbol>
+      <symbol id="tfi-arrow" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+      <symbol id="tfi-pin" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+      <symbol id="tfi-mail" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
+      <symbol id="tfi-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+      <symbol id="tfi-bars" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="tf-band">
+    <div class="tf-band-in">
+      <span class="tf-logo" role="img" aria-label="Task Force Group"></span>
+      <span class="tf-sep"></span>
+      <div class="tf-app">
+        <span class="tf-eyebrow">IBM i Order Desk</span>
+        <nav class="tf-crumbs" aria-label="Breadcrumb"><span class="tf-crumb-here">Customers</span></nav>
+      </div>
+      <div class="tf-band-actions">
+        <button type="button" class="tf-btn tf-btn-band" onclick="tfo.act('EXIT')" data-fkey="F3">
+          <svg class="tf-ico"><use href="#tfi-exit"/></svg>Exit <span class="tf-kbd">F3</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="tf-main">
+    <section class="tf-hero tf-rise" style="--i:0">
+      <div>
+        <h1>Pick a customer, <span class="tf-accent">see every order.</span></h1>
+        <p>Every customer on file with their credit position and how recently they bought. Pick one to see their orders, deliveries and order lines.</p>
+      </div>
+      <span class="tf-live"><span class="tf-live-dot"></span>Live from IBM i &middot; CUSTP</span>
+    </section>
+
+    <% if (hasMsg) { %>
+      <div class="tf-msg" role="alert"><svg class="tf-ico"><use href="#tfi-alert"/></svg><span><%= msg %></span></div>
+    <% } %>
+
+    <section class="tf-kpis" aria-label="Portfolio summary">
+      <div class="tf-kpi tf-rise" style="--i:1">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-users"/></svg>Customers</span>
+        <span class="tf-kpi-value" data-count="<%= k.count %>" data-fmt="num"><%= k.count %></span>
+        <span class="tf-kpi-foot"><b><%= k.active %></b> active<% if (k.suspended) { %> &middot; <b><%= k.suspended %></b> suspended<% } %><% if (k.inactive) { %> &middot; <b><%= k.inactive %></b> inactive<% } %></span>
+      </div>
+      <div class="tf-kpi tf-rise" style="--i:2">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-card"/></svg>Credit extended</span>
+        <span class="tf-kpi-value" data-count="<%= k.credit.toFixed(0) %>" data-fmt="money"><%= T.money(k.credit, 0) %></span>
+        <span class="tf-kpi-foot"><b><%= T.money(k.avail, 0) %></b> still available</span>
+      </div>
+      <div class="tf-kpi tf-rise" style="--i:3">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-coins"/></svg>Balance outstanding</span>
+        <span class="tf-kpi-value" data-count="<%= k.bal.toFixed(2) %>" data-fmt="money" data-dp="2"><%= T.money(k.bal) %></span>
+        <span class="tf-kpi-foot"><b><%= k.util.toFixed(1) %>%</b> of all credit in use</span>
+      </div>
+      <div class="tf-kpi tf-rise<%= (k.over || k.near || k.suspended) ? ' tf-kpi-alert' : '' %>" style="--i:4">
+        <span class="tf-kpi-label"><svg class="tf-ico"><use href="#tfi-alert"/></svg>Need attention</span>
+        <span class="tf-kpi-value" data-count="<%= k.over + k.near + k.suspended %>" data-fmt="num"><%= k.over + k.near + k.suspended %></span>
+        <span class="tf-kpi-foot"><b><%= k.over %></b> over limit &middot; <b><%= k.near %></b> above 80% &middot; <b><%= k.suspended %></b> suspended</span>
+      </div>
+    </section>
+
+    <% if (custs.length) { %>
+    <section class="tf-grid tf-grid-3">
+      <div class="tf-card tf-rise" style="--i:5">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-gauge"/></svg>Credit utilisation</h2><span class="tf-note">balance / limit</span></div>
+        <div class="tf-card-b">
+          <ul class="tfc-rank">
+            <% ranked.forEach(function (c, i) { var w = Math.min(c.util, 1.15) / 1.15 * 100; %>
+              <li class="tfc-rank-row">
+                <span class="tfc-rank-name" title="<%= c.name %>"><%= c.name %></span>
+                <span class="tfc-rank-track">
+                  <span class="tf-bar-fill <%= c.band %>" style="--w:<%= w.toFixed(1) %>%;--i:<%= i %>"></span>
+                  <span class="tfc-mark tfc-mark-80" title="80%"></span>
+                  <span class="tfc-mark tfc-mark-100" title="100% of limit"></span>
+                </span>
+                <span class="tfc-rank-val<%= c.over ? ' is-over' : '' %>"><%= c.utilPct.toFixed(0) %>%</span>
+              </li>
+            <% }); %>
+          </ul>
+          <p class="tfc-scale" aria-hidden="true"><span></span><span class="tfc-scale-track"><span class="tfc-scale-0">0%</span><span class="tfc-scale-80">80%</span><span class="tfc-scale-100">limit</span></span><span></span></p>
+        </div>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:6">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-pie"/></svg>Balance by region</h2><span class="tf-note"><%= k.biz %> business &middot; <%= k.res %> residential</span></div>
+        <div class="tf-card-b tfc-donut-wrap">
+          <svg class="tf-donut" viewBox="0 0 140 140" role="img" aria-label="Outstanding balance by US region">
+            <circle class="tf-track" cx="70" cy="70" r="52"/>
+            <g transform="rotate(-90 70 70)">
+              <% segs.forEach(function (s, i) { if (s.len > 0) { %>
+                <circle class="tf-seg" cx="70" cy="70" r="52" stroke="<%= s.color %>" stroke-dasharray="<%= s.len.toFixed(2) %> <%= (C - s.len + 0.01).toFixed(2) %>" stroke-dashoffset="<%= s.off.toFixed(2) %>" style="--i:<%= i %>"/>
+              <% } }); %>
+            </g>
+            <text class="tf-donut-mid" x="70" y="72" text-anchor="middle">$<%= Math.round(k.bal / 1000).toLocaleString("en-US") %>k</text>
+            <text class="tf-donut-sub" x="70" y="89" text-anchor="middle">owed</text>
+          </svg>
+          <ul class="tf-legend">
+            <% segs.forEach(function (s) { %>
+              <li><span class="tf-sw" style="background:<%= s.color %>"></span><span><%= s.label %></span><span class="tf-lv"><%= s.pct %>%</span></li>
+              <li class="tfc-legend-sub"><span></span><span><%= T.money(s.v, 0) %> &middot; <%= s.n %> <%= s.n === 1 ? "customer" : "customers" %></span><span></span></li>
+            <% }); %>
+          </ul>
+        </div>
+      </div>
+
+      <div class="tf-card tf-rise" style="--i:7">
+        <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-bars"/></svg>Last order recency</h2><span class="tf-note">customers</span></div>
+        <div class="tf-card-b">
+          <div class="tfc-hist" role="img" aria-label="Customers by time since last order">
+            <% buckets.forEach(function (b, i) { var h = b.n / bucketMax * 100; %>
+              <span class="tfc-col">
+                <span class="tfc-col-n"><%= b.n %></span>
+                <span class="tfc-col-bar<%= i >= 2 ? ' is-cold' : '' %>" style="--h:<%= h.toFixed(1) %>%;--i:<%= i %>"></span>
+                <span class="tfc-col-l"><%= b.label %></span>
+              </span>
+            <% }); %>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tf-card tf-rise tfc-insight-card" style="--i:8">
+      <div class="tf-card-h"><h2><svg class="tf-ico"><use href="#tfi-spark"/></svg>Insights</h2><span class="tf-ai-badge"><svg class="tf-ico"><use href="#tfi-spark"/></svg>Calculated from your data</span></div>
+      <div class="tf-card-b">
+        <ul class="tf-insights tfc-insights">
+          <% ins.forEach(function (x, i) { %>
+            <li class="tf-insight <%= x.cls %>" style="--i:<%= i %>">
+              <span class="tf-insight-ico"><svg class="tf-ico"><use href="#tfi-<%= x.ico %>"/></svg></span>
+              <span><span class="tf-insight-t"><%= x.t %></span><span class="tf-insight-d"><%= x.d %></span></span>
+            </li>
+          <% }); %>
+        </ul>
+      </div>
+    </section>
+    <% } %>
+
+    <section class="tf-card tfc-browser tf-rise" style="--i:9">
+      <div class="tfc-toolbar">
+        <label class="tfc-search">
+          <svg class="tf-ico"><use href="#tfi-search"/></svg>
+          <input type="text" name="sfilter" value="<%= filterVal %>" data-orig="<%= filterVal %>" data-quick maxlength="48" autocomplete="off"
+                 placeholder="Filter by name, email or phone (Enter searches IBM i)" aria-label="Filter customers"
+                 oninput="tfo.quick(this)" onkeydown="tfo.searchKey(this, event)">
+        </label>
+        <label class="tfc-find">
+          <svg class="tf-ico"><use href="#tfi-hash"/></svg>
+          <input type="text" name="sfndcustno" value="<%= findVal %>" data-orig="<%= findVal %>" maxlength="6" inputmode="numeric" autocomplete="off"
+                 placeholder="Customer #" aria-label="Find customer by number" onkeydown="tfo.searchKey(this, event)">
+        </label>
+        <button type="button" class="tf-btn tf-btn-primary" onclick="tfo.act('SEARCH')"><svg class="tf-ico"><use href="#tfi-search"/></svg>Search</button>
+        <span class="tfc-chips" role="group" aria-label="Quick filters">
+          <button type="button" class="tf-chip is-on" data-chip="all" aria-pressed="true" onclick="tfo.chip(this)">All</button>
+          <button type="button" class="tf-chip" data-chip="attention" aria-pressed="false" onclick="tfo.chip(this)">Needs attention</button>
+          <button type="button" class="tf-chip" data-chip="t-b" aria-pressed="false" onclick="tfo.chip(this)">Business</button>
+          <button type="button" class="tf-chip" data-chip="t-r" aria-pressed="false" onclick="tfo.chip(this)">Residential</button>
+        </span>
+        <label class="tfc-sort"><span>Sort</span>
+          <select aria-label="Sort customers" onchange="tfo.sort(this)">
+            <option value="no">Customer #</option>
+            <option value="util">Credit used</option>
+            <option value="bal">Balance</option>
+            <option value="recent">Most recent order</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
+      <p class="tfc-count"><b data-shown><%= custs.length %></b> of <%= custs.length %> customers<% if (filterVal) { %> matching <b>&ldquo;<%= filterVal %>&rdquo;</b><% } %><% if (findVal) { %> &middot; customer <b>#<%= findVal %></b><% } %></p>
+
+      <% if (!custs.length) { %>
+        <div class="tf-empty">
+          <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="14" y="14" width="92" height="62" rx="10" fill="#F7F1F1" stroke="#E7D3D3"/><circle cx="48" cy="40" r="10" fill="none" stroke="#CA0003" stroke-width="3"/><line x1="55" y1="47" x2="66" y2="58" stroke="#CA0003" stroke-width="3" stroke-linecap="round"/><line x1="72" y1="34" x2="94" y2="34" stroke="#D8C6C6" stroke-width="3" stroke-linecap="round"/><line x1="72" y1="44" x2="88" y2="44" stroke="#D8C6C6" stroke-width="3" stroke-linecap="round"/></svg>
+          <b>No customers found</b>Try another name or customer number, or clear the search.
+        </div>
+      <% } else { %>
+        <div class="tfc-grid" data-list data-limit="24">
+          <% custs.forEach(function (c, i) { %>
+            <article class="tfc-cust tf-rise<%= (c.opt && c.opt !== '5') ? ' is-invalid' : '' %><%= i >= 24 ? ' tf-more' : '' %>" data-rec role="button" tabindex="0" style="--i:<%= Math.min(i, 12) + 10 %>"
+                     aria-label="Open orders for <%= c.name %>"
+                     data-tags="<%= c.tags %>" data-hay="<%= [c.no, c.name, c.email, c.phone, c.city, c.state].join(' ') %>"
+                     data-s-no="<%= 1000000 - Number(c.no) %>" data-s-util="<%= c.util.toFixed(4) %>" data-s-bal="<%= c.bal.toFixed(2) %>"
+                     data-s-recent="<%= c.last ? c.last.getTime() : 0 %>" data-s-name="<%= c.name.toLowerCase() %>"
+                     onclick="tfo.open(this, 'custsfl', <%= c.rrn %>)" onkeydown="tfo.key(this, event, 'custsfl', <%= c.rrn %>)">
+              <input type="hidden" name="custsfl.sopt.<%= c.rrn %>" value="<%= c.opt %>" data-opt>
+              <header class="tfc-cust-h">
+                <span class="tf-avatar tf-t<%= T.tone(c.name) %>"><%= T.initials(c.name) %></span>
+                <span class="tfc-cust-id">
+                  <span class="tfc-cust-name"><%= c.name %></span>
+                  <span class="tfc-cust-sub">#<%= c.no %> &middot; <svg class="tf-ico"><use href="#tfi-pin"/></svg><%= c.city %><%= c.state ? ', ' + c.state : '' %></span>
+                </span>
+              </header>
+              <p class="tfc-cust-tags">
+                <span class="tf-pill tf-pill-<%= c.statusText.toLowerCase() %>"><%= c.statusText %></span>
+                <span class="tf-tag"><%= c.typeText %></span>
+                <% if (c.over) { %><span class="tf-pill tf-pill-over">Over limit</span><% } %>
+                <% if (c.opt && c.opt !== '5') { %><span class="tf-pill tf-pill-over">Option <%= c.opt %> is not valid</span><% } %>
+              </p>
+              <div class="tfc-credit">
+                <span class="tfc-credit-top">
+                  <span>Credit used</span>
+                  <span class="tfc-credit-pct<%= c.over ? ' is-over' : '' %>"><%= c.utilPct.toFixed(0) %>%</span>
+                </span>
+                <span class="tf-bar"><span class="tf-bar-fill <%= c.band %>" style="--w:<%= Math.min(c.utilPct, 100).toFixed(1) %>%;--i:<%= Math.min(i, 12) %>"></span></span>
+                <span class="tfc-credit-nums"><b><%= T.money(c.bal) %></b> of <%= T.money(c.limit, 0) %></span>
+              </div>
+              <dl class="tfc-facts">
+                <div><dt>Last order</dt><dd title="<%= T.fmtDate(c.last) %>"><%= T.ago(c.last) %></dd></div>
+                <div><dt>Customer since</dt><dd><%= c.since ? c.since.getFullYear() : '' %></dd></div>
+              </dl>
+              <p class="tfc-contact">
+                <span><svg class="tf-ico"><use href="#tfi-mail"/></svg><span class="tfc-ell"><%= c.email %></span></span>
+                <span><svg class="tf-ico"><use href="#tfi-phone"/></svg><span class="tfc-ell"><%= c.phone %></span></span>
+              </p>
+              <footer class="tfc-cust-f"><span>View orders</span><svg class="tf-ico"><use href="#tfi-arrow"/></svg></footer>
+            </article>
+          <% }); %>
+        </div>
+        <% if (custs.length > 24) { %>
+          <button type="button" class="tf-btn tf-btn-ghost tf-showall" data-showall onclick="this.closest('.tfo').querySelector('[data-list]').classList.add('is-all'); this.hidden = true;">Show all <%= custs.length %> customers</button>
+        <% } %>
+        <div class="tf-empty" data-nomatch hidden><b>No customers match these filters</b>Clear the filter box or pick another chip.</div>
+      <% } %>
+    </section>
+  </main>
+
+  <footer class="tf-foot">
+    <span><b>Task Force Group</b> &middot; Ihre Task Force f&uuml;r IBM Power i</span>
+    <span>Click a customer or press Enter on it to open its orders &middot; F3 exits</span>
+  </footer>
+</div>
