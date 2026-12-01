@@ -1,0 +1,39 @@
+     A* IVATPRD - F4 selection window for the attribute engine screens.
+     A* Used by IVATPRR: attributes, sets, major or minor classes, items, or
+     A* the values of a LIST attribute.
+     A                                      DSPSIZ(24 80 *DS3)
+     A* Keep the calling screen visible underneath the window.
+     A          R PRMDUMMY                  ASSUME
+     A                                  1  2' '
+     A          R PRMSFL                    SFL
+     A            SOPT           1A  B  6  2
+     A  50                                  DSPATR(RI PC)
+     A  51                                  DSPATR(PR)
+     A            SCODE         30A  O  6  5
+     A            SDESC         20A  O  6 36
+     A          R PRMCTL                    SFLCTL(PRMSFL)
+     A                                      SFLSIZ(0011)
+     A                                      SFLPAG(0010)
+     A                                      WINDOW(3 10 17 57)
+     A                                      CA03(03 'Exit')
+     A                                      CF05(05 'Refresh')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A            STITLE        50A  O  1  2DSPATR(HI)
+     A                                  2  2'Position to  . .'
+     A            SPOSTO        20A  B  2 19
+     A                                  3  2'1=Select   F5=Refresh   F12=Cancel'
+     A                                      COLOR(BLU)
+     A                                  5  1'Opt'
+     A                                      DSPATR(HI)
+     A                                  5  5'Code'
+     A                                      DSPATR(HI)
+     A                                  5 36'Description'
+     A                                      DSPATR(HI)
+     A* The message line sits above the list: a window cannot have control
+     A* record fields below its subfile (CPD7812).
+     A            SERRMSG       55A  O  4  2COLOR(RED)

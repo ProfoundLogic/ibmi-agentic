@@ -1,0 +1,73 @@
+     A* IVABEFD - Effective attributes of an item (IVABEFR).
+     A* One subfile; F11 switches between the rules view and the values view,
+     A* which only changes the text built into SDETAIL and the heading EHEAD.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R EFFSFL                    SFL
+     A            SATTR         17A  O  9  2
+     A  55                                  COLOR(RED)
+     A            SMISS          1A  O  9 20
+     A  55                                  COLOR(RED)
+     A            SDETAIL       59A  O  9 22
+     A  55                                  COLOR(RED)
+     A  56                                  COLOR(WHT)
+     A          R EFFCTL                    SFLCTL(EFFSFL)
+     A                                      SFLSIZ(0014)
+     A                                      SFLPAG(0013)
+     A                                      CF04(04 'Prompt')
+     A                                      CF11(11 'View')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A                                  1  2'IVABEFR'
+     A                                  1 25'Effective Attributes of an Item'
+     A                                      DSPATR(HI)
+     A                                  3  2'Item . . . . . .'
+     A            EITEM         15A  B  3 20
+     A  71                                  DSPATR(RI PC)
+     A            EDESC         40A  O  3 37
+     A                                  4  2'Class  . . . . .'
+     A            ECLASS        17A  O  4 20
+     A                                  4 40'Target  . .'
+     A            ETARGET        4A  B  4 52
+     A  72                                  DSPATR(RI PC)
+     A                                  4 58'ITEM, LOT'
+     A                                      COLOR(BLU)
+     A                                  5  2'Missing  . . . .'
+     A            EMISS         59A  O  5 20
+     A  57                                  COLOR(RED)
+     A            ELEGEND       78A  O  6  2COLOR(BLU)
+     A                                  7  2'* = required value missing'
+     A                                      COLOR(BLU)
+     A                                  8  2'Attribute'
+     A                                      DSPATR(HI)
+     A                                  8 20'M'
+     A                                      DSPATR(HI)
+     A            EHEAD         59A  O  8 22DSPATR(HI)
+     A          R EFFNONE   
+     A                                      OVERLAY
+     A            ENONE         60A  O 10  6
+     A          R EFFFOOT   
+     A                                      OVERLAY
+     A            EKEYS         78A  O 23  2COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R EFFMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R EFFMSGCTL                 SFLCTL(EFFMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line: written when there is no message to show, so an
+     A* earlier message does not stay on row 24.
+     A          R EFFMSGCLR 
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2

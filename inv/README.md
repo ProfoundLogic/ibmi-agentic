@@ -13,14 +13,21 @@ parameter.
 
 ```
 inv/
-  Rules.mk                     codermake targets: 16 tables, 8 indexes, menu
+  Rules.mk                     codermake targets: tables, indexes, menu, attribute engine
   qsqlsrc/*.table.sql          one CREATE OR REPLACE TABLE per script
   qsqlsrc/*.index.sql          DROP INDEX IF EXISTS + CREATE INDEX per script
-  qddssrc/invmnu.dspf          INVMNU menu display file
+  qsqlsrc/ivitmatrf.udf.sql    ITEM_ATTRIBUTES table function (the resolver)
+  qrpglesrc/ivatrsv.sqlrpgle   IVATRSV attribute engine service program
+  qrpglesrc/ivatrsv_pr.rpgle   its prototypes, templates and API notes
+  qsrvsrc/ivatrsv.bnd          its export list (fixed signature)
+  inv.bnddir                   INV binding directory (IVATRSV)
+  qrpglesrc/*.sqlrpgle         attribute screen programs (IVATDR, IVASTR, ...)
+  qddssrc/*.dspf               their display files, and INVMNU's
   invmnu.msgf                  INVMNU menu message file (option -> command)
   data/NN_<table>.sql          generated demo data, INSERT INTO {LIB}.<table>
   tools/gen-inv-data.py        deterministic generator for data/
   tools/load-inv-data.py       empties and reloads the tables in a library
+  tools/test-attr-resolver.py  parity test: ITEM_ATTRIBUTES vs resolve_rules()
 ```
 
 ## Tables
@@ -128,6 +135,249 @@ item, per base unit of measure.
 `OVERRIDING SYSTEM VALUE`), so reloads produce the same ids and new bindings
 never collide with them.
 
+### The resolver: `ITEM_ATTRIBUTES`
+
+```sql
+SELECT * FROM TABLE(ITEM_ATTRIBUTES('10105', 'ITEM')) R;   -- target defaults to ITEM
+SELECT * FROM TABLE(ITEM_ATTRIBUTES('50002', 'LOT'))  R;
+```
+
+The rules above are implemented **once**, in the SQL table function
+`ITEM_ATTRIBUTES` (system name `IVITMATRF`, source
+`qsqlsrc/ivitmatrf.udf.sql`). The RPG service program `IVATRSV` selects
+from it, and so does everything else that needs an item's effective
+attributes: the screens, the save logic, the lock check on bindings, the
+system-value synchronisation and the parity test.
+
+**Why an SQL table function and not an RPG external UDTF.** The rules are
+set logic: gather every binding that reaches the item, expand sets into
+members, throw away what a lock blocks, then let the most specific
+contribution win. That is one query. The lock rule turns out to be a plain
+filter (a lock only ever discards whole lower scopes, so keep the
+contributions whose scope is at or above the first locked one), and the
+override fold is a recursive common table expression that walks the
+contributions in the same order as `resolve_rules()`, which makes the two
+easy to compare line by line. Written in SQL, the resolver is usable from
+any SQL client (queries, reports, ODBC/JDBC, the Portal) with no RPG, and
+the RPG side gets exactly the same rows. An external UDTF would put the
+rules in RPG but would need the SQL parameter style, call-type
+(open/fetch/close) handling and scratchpad state just to return rows, and
+SQL callers would then depend on a service program's activation. Its
+static SQL is bound at create time to the library it is built into, so it
+always reads that library's tables.
+
+Columns, one row per effective attribute:
+
+| Column | Meaning |
+|---|---|
+| `ATTR_CODE`, `LABEL`, `DATA_TYPE`, `MAX_LENGTH`, `DECIMALS`, `VALUE_UNIT` | the definition |
+| `MIN_VALUE`, `MAX_VALUE`, `PATTERN`, `MULTI_VALUE`, `SYSTEM_FLAG` | the definition (validation) |
+| `REQUIRED`, `DEFAULT_VALUE`, `DISPLAY_SEQ`, `DISPLAY_GROUP` | the resolved rule |
+| `GROUP_SEQ` | lowest sequence in the group, for ordering groups |
+| `LOCKED` | `Y` when a binding locked the rule |
+| `RULE_SCOPE`, `BINDING_ID` | scope (MAJOR/MINOR/ITEM) and id of the binding that last set the rule |
+| `LOCK_SCOPE`, `LOCK_BINDING_ID` | scope and id of the locking binding (blank/NULL when not locked) |
+| `VALUE_COUNT` | number of stored values |
+| `CURRENT_VALUE` | the stored value(s) as text |
+| `MISSING_REQUIRED` | `Y` when `REQUIRED = 'Y'` and there is no value |
+
+Rows come back ordered by display group (groups ordered by their lowest
+sequence, then name), then sequence, then attribute code.
+
+- **Multi-value attributes return one row with an aggregated display
+  string**: the values joined with `', '` in `value_seq` order (e.g.
+  `MILK, SOY`), and `VALUE_COUNT` says how many there are. One row per
+  attribute keeps the result at "one effective rule per row", which is
+  what the screens, the parity test and the missing-required check need.
+  The individual rows are in `item_attribute_value`.
+- Value text: NUM values show the attribute's decimals with a leading zero
+  (`0.5`, `-10.0`), DATE values are ISO (`2026-12-01`), CHAR/BOOL/LIST values
+  as stored.
+- Inactive attribute definitions and inactive sets contribute nothing, and
+  neither does an attribute defined for the other target.
+- For target `LOT` the value columns are empty and `MISSING_REQUIRED` is
+  `N`: lot values will have their own table. `IVIATR` handles ITEM only.
+
+**Qualifying the function.** A library can have a long SQL schema name
+that differs from its system name (task libraries here do: `AITSK00144`
+is the SQL schema `AITSK_8D08...`). Tables can be qualified with either
+name, but a function qualified with the system name is not found
+(`SQL0204 ... type *N`). Leave it unqualified so the library list finds
+it (as the RPG does), or qualify it with the SQL schema name from
+`QSYS2.SYSSCHEMAS` (as the parity test does).
+
+### The service program: `IVATRSV`
+
+Programs bind with `ctl-opt bnddir('INV');` and `/copy ivatrsv_pr.rpgle`.
+The prototype member documents every procedure; the export list has a
+fixed signature, so new exports must be appended at the end. Procedures
+that can fail return a `varchar(132)` message (`''` = success); record
+checks also return the logical name of the field in error, so screens can
+highlight it and put the cursor on it. Every write runs under commitment
+control (`COMMIT(*CHG)`) and ends with a checked `COMMIT` (a failed commit
+is rolled back and reported), or `ROLLBACK` on any error, and sets
+`changed_by`/`changed_at`.
+
+**Versions.** Every update, delete and activate/deactivate of a
+definition, list value, set, member or binding carries the `changed_at`
+the caller read (the record's `changedAt`, or an expected-version
+parameter on the toggles and deletes) and only changes that version of
+the row. If someone changed it in the meantime nothing is written, the
+error field is `VERSION`, and the screens show the current row again.
+Item values are written the same way: each row is updated or deleted only
+under the `changed_at` read in the same transaction, after checking that
+the stored value is still the one the operator was shown. Every value
+write first takes an exclusive lock on the item's `item_master` row until
+commit, so the comparison and all the inserts, updates and deletes after
+it are serialised per item: of two overlapping saves, the second waits,
+finds the value changed and is refused.
+
+| Export | Does |
+|---|---|
+| `IVAT_resolve(item : target : attrs : count)` | an item's effective attributes (`ivat_attr_t` array) from `ITEM_ATTRIBUTES` |
+| `IVAT_validate(attr : value : normalized)` | checks one value against its definition; returns the message or `''`, and the value in stored form |
+| `IVAT_getValues(item : values : count)` | the item's stored values, one entry per attribute, with `applies = 'N'` for values that no longer apply |
+| `IVAT_saveValues(item : entries : count : errors : errorCount)` | saves in one commit, all or nothing. Changed entries are validated (type, list); unchanged ones (still the value the operator was shown) are neither revalidated nor written. Every effective value is checked on the item as it will be: changed entries as sent, everything else as stored now (fresh, not screen text) under the current rules, and system attributes by their resolved default; a missing required value, a stored value a narrowed rule no longer allows, or an invalid or missing required system default rejects the save. A stored LIST selection whose value was deactivated since is the one exception while it is left unchanged. Writes are compare-and-write under each row's version; a value changed by someone else since it was shown is refused as a conflict. Then system values are re-synced |
+| `IVAT_countMissing(item)` | required effective attributes with no value (-1 if the item does not exist) |
+| `IVAT_removeValue(item : attr : expectedValue)` | deletes a value that no longer applies, only if it is still the value shown (refused while the attribute still applies) |
+| `IVAT_syncSystemValues(item)` | stored values of system attributes = their resolved defaults, for one item or all (blank) |
+| `IVAT_getDef`, `IVAT_checkDef`, `IVAT_saveDef`, `IVAT_setDefActive`, `IVAT_defUsage` | attribute definitions |
+| `IVAT_getListValues`, `IVAT_saveListValue`, `IVAT_setListValueActive`, `IVAT_renumberListValues`, `IVAT_listValueUsage` | values of LIST attributes |
+| `IVAT_saveSet`, `IVAT_setSetActive`, `IVAT_setUsage`, `IVAT_saveMember`, `IVAT_removeMember` | sets and their members |
+| `IVAT_getBinding`, `IVAT_checkBinding`, `IVAT_saveBinding`, `IVAT_deleteBinding` | bindings, including the lock warning |
+
+**Value validation** (`IVAT_validate`, used by every save, by set member
+defaults and by binding default overrides):
+
+| Type | Rule |
+|---|---|
+| CHAR | at most `max_length` characters; must match `pattern` when there is one. The pattern is a real regular expression tested with Db2 `REGEXP_LIKE` (GTIN: `^[0-9]{14}$`, reported as "14 digits"). |
+| NUM | a number (optional sign, one decimal point; thousands separators only between groups of three digits in the integer part, so `1,234` is accepted and `1,,2` or `12,34` are not); at most `max_length - decimals` digits before the point and `decimals` after; within `min_value`/`max_value` |
+| DATE | a valid date, `YYYY-MM-DD` (`MM/DD/YYYY` is also accepted); stored as a date |
+| BOOL | `Y` or `N` (`YES`/`NO` accepted) |
+| LIST | an **active** value of the attribute's list, no longer than the attribute's length. A multi-value attribute takes several, comma-separated, without duplicates, at most 50 values and 500 characters together, and `NONE` cannot be combined with other values. |
+
+A blank value is valid in itself; whether a value is required is a rule of
+the binding, enforced when values are saved. Values are stored in
+canonical form (codes upper case, numbers with the attribute's decimals,
+ISO dates); free text keeps its case. The same applies to set-member and
+binding defaults, so a COST_METHOD default typed as `avg` is stored and
+shown as `AVG`. `ITEM_ATTRIBUTES` also returns every LIST and BOOL
+default in canonical form, so a set binding whose default `avg` is shared
+with a CHAR member (stored as typed, BRAND keeps `avg`) still gives
+COST_METHOD `AVG`, also when the member joins the set later; a shared
+`yes`/`no` resolves to `Y`/`N` for a BOOL member and stays as typed for a
+text member. A binding default must fit the resolver's 50 characters once
+normalised (list values joined with `, ` grow), for every attribute it
+reaches, including members added to the set later. An item that
+holds a list value that has since been deactivated keeps it, and can still
+be saved while that value is left unchanged; the value can no longer be
+chosen. Any other stored value must still satisfy the current rules
+(after a narrowed min/max or pattern, the item cannot be saved until the
+value is corrected). A deactivated list value cannot be reactivated if it
+no longer fits the attribute's length.
+
+**System attributes.** `COST_METHOD` (`system_flag = Y`) is never typed in.
+Its value is the resolved default, and `IVAT_syncSystemValues` keeps the
+stored value in step: saving an item's values re-syncs that item (whatever
+its status), and saving or deleting a binding, saving or removing a set
+member, or activating/deactivating a set re-syncs every item that is not
+obsolete (the bulk run leaves status `O` items alone). The re-sync runs in
+the same transaction as the change that caused it. It works through the
+mismatches in batches of 500, repeating until none are left, for at most
+1,000 passes (500,000 changed values in one transaction); if more remain
+after the last pass, the bound is exceeded: it fails and the whole change
+is rolled back. When a system attribute
+resolves without a default its stored value is removed; when it resolves
+to a default that is not a valid value, the re-sync fails and the whole
+change is rolled back. System attribute
+definitions and their list values are display-only.
+
+**Definition changes.** Once values are stored, an attribute's data type,
+length and decimals cannot change (the stored values were written for
+them and would be reinterpreted or become invalid); multi-value cannot be
+turned off while an item holds several values; the target cannot change
+while bindings use the attribute, directly or through a set it belongs to,
+and that is checked again whenever a definition becomes active. A LIST
+attribute's length cannot shrink below one of its active values. Binding
+default overrides and set-member defaults must suit every attribute they
+reach: adding a member to a set, or changing or reactivating a definition
+or a set, is refused while one of them would be invalid, and a list value
+that is used as such a default cannot be deactivated. A set binding or a
+set-defaults check that would cover more than 100 active members is
+refused rather than checked in part. Attributes are deactivated, not
+deleted:
+an inactive attribute applies to no item and its stored values show as
+"no longer applies".
+
+**Lock warning.** `IVAT_checkBinding` reports when a lock at a higher scope
+means a MINOR- or ITEM-level binding will be ignored for some or all of its
+attributes, e.g. `MEAT locks COST_METHOD; this item-level override will have
+no effect.` The bindings screen shows it and saves only if the user
+confirms by pressing Enter again.
+
+### Screens
+
+| Program | Reached by | Does |
+|---|---|---|
+| `IVATDR` | INVMNU option 6 | attribute definitions: position-to, target and active filters; 2=Change, 4=Deactivate, 5=Display, 8=List values; F6=Add |
+| `IVATLVR` | `IVATDR` option 8 | values of a LIST attribute: add, change, resequence (sequence field or F9=Renumber), deactivate |
+| `IVASTR` | INVMNU option 7 | attribute sets: 2=Change, 4=Deactivate, 5=Display, 8=Members; F6=Add |
+| `IVASMR` | `IVASTR` option 8 | members of a set: attribute (F4), sequence, required, default (validated by the engine), display group |
+| `IVABNR` | INVMNU option 8 | bindings filtered by scope and key; add/change with F4 on every code field and the lock warning; F11=Effective view |
+| `IVABEFR` | `IVABNR` F11 | an item's fully resolved attribute list with the source scope, binding and lock of each rule |
+| `IVIATR` | `CALL IVIATR PARM('<item>')` | an item's attribute values (see below) |
+| `IVIAMSR` | `IVIATR` F4 | multi-select window for multi-value LIST attributes |
+| `IVIAEDR` | `IVIATR` F4 | full-length editor for CHAR values (two 50-character lines) |
+| `IVATPRR` | F4 on code fields | selection window for attributes, sets, classes, items and list values |
+
+`IVIATR` takes one parameter, the item number, `CHAR(15)` like
+`item_master.item_number`: `CALL IVIATR PARM('10105')`. It lists the
+item's effective attributes in display-group and sequence order with a
+value field, the unit, a required marker, the rule's source scope and lock,
+and highlights required values that are missing. System attributes are
+shown read-only with their resolved value. F4 on a LIST attribute prompts
+its values (a multi-select window for multi-value attributes such as
+`ALLERGENS`, shown comma-separated); F4 on a CHAR attribute opens the
+full-length editor. Enter validates everything through `IVATRSV` and
+saves in one commit. Only the values the operator changed are written,
+and a value someone else changed after the screen was loaded is reported
+as a conflict (F5 reloads) rather than overwritten. Values of attributes that no longer
+apply to the item (for example after a class change) are listed in a
+separate "no longer applies" section; they are kept until option 4 removes
+them. The value field shows 34 characters. A longer value is shown
+protected, so typing cannot cut it short; F4 edits the whole of it (CHAR
+in the editor, multi-value LIST in the multi-select window). Labels are
+cut to 24 characters on this screen.
+
+Every list has a position-to field (definitions and sets by code,
+members and list values by sequence, bindings by key within the
+scope/key/target filters: an exact displayed key such as `MEAT/BEEF` or
+`50002` wins in any scope, otherwise the list goes to the next key). Deactivating through 2=Change asks for the same
+confirmation as option 4.
+
+The bindings list filters on the key columns of the binding itself: the key
+`MEAT` lists MAJOR and MINOR bindings of MEAT; item-level bindings of meat
+items are listed with the item number as the key.
+
+Screens hold no business rules: every check and every write goes through
+`IVATRSV`. Each list lives in its own program and display file.
+
+### Parity test
+
+```bash
+python3 inv/tools/test-attr-resolver.py          # uses $IBMI_BUILD_LIBRARY
+```
+
+For all 77 demo items and both targets it compares `ITEM_ATTRIBUTES` with
+`resolve_rules()`: the set of effective attributes, required, default,
+sequence, locked and the scope that set the rule. It also checks the
+missing-required flag against the generated values (including the six
+deliberate gaps listed under Demo data) and that ribeye 50002 stays FIFO
+under the MEAT lock. It only reads, and expects the demo data as loaded:
+bindings or values keyed in by hand show up as differences, so reload
+first (`load-inv-data.py`) when you need a clean comparison.
+
 ## Building
 
 Name the targets. A bare `codermake` builds every other project in the
@@ -143,6 +393,21 @@ codermake inv/ivuom.file inv/ivmajcls.file inv/ivwhse.file inv/ivreason.file \
           inv/ivabnatr.file inv/ivabnset.file inv/iviavatr.file inv/ivatsatr.file \
           inv/invmnu.file inv/invmnu.msgf inv/invmnu.menu
 ```
+
+The attribute engine (table function, service program, binding directory
+and screens) builds on top of the tables:
+
+```bash
+codermake inv/ivitmatrf.srvpgm inv/ivatrsv.srvpgm inv/inv.bnddir \
+          inv/ivatprr.pgm inv/ivatdr.pgm inv/ivatlvr.pgm inv/ivastr.pgm \
+          inv/ivasmr.pgm inv/ivabnr.pgm inv/ivabefr.pgm inv/iviatr.pgm \
+          inv/iviamsr.pgm inv/iviaedr.pgm
+```
+
+A program that has the service program active keeps using the copy it
+activated until the job ends, so sign off and on again after rebuilding
+`IVATRSV`. A display file that a session has open cannot be replaced:
+leave the screen before rebuilding it.
 
 To check a script without building it, run the checker codermake itself
 uses: `dist/bin/check-sql.js`, shipped in the codermake package (find the
@@ -303,11 +568,10 @@ Obsolete items 20006 and 40204 have no attribute values at all.
 | 8 | `CALL IVABNR` - attribute bindings |
 | 90 | `SIGNOFF` |
 
-Options 1-5 are available. Options 1-3 are described under "Maintenance
-screens: items, classes, units" and options 4 and 5 under "Maintenance
-screens: warehouses, zones, bins, reason codes" below. Until the programs
-for options 6-8 exist, those options answer "Program ... in library *LIBL
-not found."
+All menu options are available. Options 1-3 are described under
+"Maintenance screens: items, classes, units", options 4 and 5 under
+"Maintenance screens: warehouses, zones, bins, reason codes" below, and
+options 6-8 under "Screens" in "The attribute engine" above.
 
 The scripted test sessions land on the shared demo menu, which has no
 command line. To reach `GO INVMNU` from one, build the cfdemo menu into your

@@ -1,0 +1,763 @@
+**free
+
+/////////////////////////////////////////////////////////////////////
+// IVABNR - Work with attribute bindings (INVMNU option 8)
+//
+// List filtered by scope, key (major, major/minor or item) and target;
+// position-to puts the cursor on the first row whose key is equal to or
+// after the value typed, in list order, without changing the filters.
+// 2=Change, 4=Delete, 5=Display, F6=Add, F11=Effective view (IVABEFR).
+// Validation, the lock check and the save are IVATRSV's: when a lock at
+// a higher scope means a binding would have no effect, IVAT_checkBinding
+// returns a warning and this program asks the user to press Enter again
+// before saving.  F4 prompts major, minor, item, set and attribute.
+/////////////////////////////////////////////////////////////////////
+
+ctl-opt dftactgrp(*no) actgrp(*new);
+ctl-opt bnddir('INV');
+
+dcl-f ivabnd workstn sfile(bndsfl : rrn) sfile(bndmsgsfl : msgrrn);
+
+exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
+
+/copy ivatrsv_pr.rpgle
+
+dcl-pr ivabefr extpgm('IVABEFR');
+  itemNumber char(15) const;
+end-pr;
+
+dcl-pr ivatprr extpgm('IVATPRR');
+  listType char(6) const;
+  filter char(20) const;
+  selected char(30);
+end-pr;
+
+dcl-ds pgmStatus psds qualified;
+  programName char(10) pos(334);
+end-ds;
+
+dcl-c MAX_ROWS 999;
+
+dcl-ds row likeds(ivat_bind_t);
+
+dcl-s rrn int(10);
+dcl-s msgrrn int(10);
+dcl-s numRows int(10);
+dcl-s fScope char(5);
+dcl-s fKey char(17);
+dcl-s fKeyMajor char(8);
+dcl-s fKeyMinor char(8);
+dcl-s fTarget char(4);
+dcl-s selCount int(10);
+dcl-s selId int(10) dim(MAX_ROWS);
+dcl-s selOpt char(2) dim(MAX_ROWS);
+dcl-s posTo char(17);
+dcl-s posRrn int(10);
+dcl-s exactRrn int(10);
+dcl-s nearRrn int(10);
+dcl-s nearKey varchar(30);
+dcl-s rowKey varchar(30);
+dcl-s badOpt ind;
+dcl-s i int(10);
+dcl-s p int(10);
+dcl-s needClear ind;
+dcl-s reload ind;
+dcl-s exitPgm ind;
+dcl-s mode char(1);
+dcl-s curId int(10);
+dcl-s msg varchar(132);
+dcl-s errField char(10);
+
+// Detail and confirmation work fields.
+dcl-ds bnd likeds(ivat_bind_t);
+dcl-s isAdd ind;
+dcl-s done ind;
+dcl-s warning varchar(256);
+dcl-s warnedKey varchar(200);
+dcl-s newId int(10);
+dcl-s seqNum int(10);
+dcl-s seqOk ind;
+dcl-s selected char(30);
+dcl-s keyId int(10);
+dcl-s crtBy varchar(18);
+dcl-s crtAt timestamp;
+dcl-s chgBy varchar(18);
+dcl-s chgAt timestamp;
+dcl-s whatLabel varchar(40);
+
+exitPgm = *off;
+needClear = *off;
+reload = *on;
+
+dow not exitPgm;
+  // Clear the screen before (re)loading the subfile, never after.
+  if needClear;
+    write bndclr;
+    needClear = *off;
+  endif;
+  if reload;
+    exsr loadList;
+    reload = *off;
+  endif;
+  write bndfoot;
+  if numRows = 0;
+    write bndnone;
+  endif;
+  exsr showMsgs;
+  sfscope = fScope;
+  sfkey = fKey;
+  sftarget = fTarget;
+  sposto = posTo;
+  srcdnbr = 1;
+  if posRrn > 0 and posRrn <= numRows;
+    srcdnbr = posRrn;
+  endif;
+  exfmt bndctl;
+  exsr clearMsgs;
+  *in52 = *off;
+  *in53 = *off;
+
+  if *in03 or *in12;
+    leave;
+  endif;
+  if *in06;
+    mode = 'A';
+    curId = 0;
+    exsr detail;
+    reload = *on;
+    iter;
+  endif;
+  if *in11;
+    ivabefr('');
+    needClear = *on;
+    reload = *on;
+    iter;
+  endif;
+
+  // Filters.
+  if *in05 or %upper(%trim(sfscope)) <> fScope or %upper(sfkey) <> fKey
+     or %upper(%trim(sftarget)) <> fTarget;
+    exsr applyFilters;
+    reload = *on;
+    iter;
+  endif;
+
+  // Position-to: only moves the cursor; the list and filters stay.
+  if %upper(%trim(sposto)) <> posTo;
+    posTo = %upper(%trim(sposto));
+    reload = *on;
+    iter;
+  endif;
+
+  // Options: check them all, then run them in list order.
+  exsr readOptions;
+  if badOpt;
+    iter;
+  endif;
+  // Everything needed was captured when the options were read: a detail
+  // or confirmation screen clears the display, so the subfile is not
+  // read again here.
+  for i = 1 to selCount;
+    curId = selId(i);
+    select;
+      when selOpt(i) = '2';
+        mode = 'C';
+        exsr detail;
+      when selOpt(i) = '5';
+        mode = 'D';
+        exsr detail;
+      when selOpt(i) = '4';
+        exsr delete;
+    endsl;
+    if exitPgm;
+      leave;
+    endif;
+  endfor;
+  if selCount > 0;
+    reload = *on;
+  endif;
+enddo;
+
+*inlr = *on;
+return;
+
+//===================================================================
+// List
+//===================================================================
+begsr applyFilters;
+  posTo = %upper(%trim(sposto));
+  fScope = %upper(%trim(sfscope));
+  fKey = %upper(%trim(sfkey));
+  fTarget = %upper(%trim(sftarget));
+  if fScope <> '' and fScope <> 'MAJOR' and fScope <> 'MINOR'
+     and fScope <> 'ITEM';
+    writeMsg('Scope must be MAJOR, MINOR, ITEM or blank.');
+    *in52 = *on;
+    fScope = '';
+  endif;
+  if fTarget <> '' and fTarget <> 'ITEM' and fTarget <> 'LOT';
+    writeMsg('Target must be ITEM, LOT or blank.');
+    *in53 = *on;
+    fTarget = '';
+  endif;
+endsr;
+
+begsr loadList;
+  rrn = 0;
+  numRows = 0;
+  posRrn = 0;
+  exactRrn = 0;
+  nearRrn = 0;
+  nearKey = '';
+  *in31 = *on;
+  write bndctl;
+  *in31 = *off;
+
+  // A key of the form MAJOR/MINOR selects that minor class.
+  fKeyMajor = '';
+  fKeyMinor = '';
+  p = %scan('/' : fKey);
+  if p > 1 and p < %len(%trim(fKey));
+    fKeyMajor = %subst(fKey : 1 : p - 1);
+    fKeyMinor = %trim(%subst(fKey : p + 1));
+  endif;
+
+  exec sql declare cBinds cursor for
+    select binding_id, scope, major_code, minor_code, item_number,
+           set_code, attr_code, override_required,
+           case when override_default is null then 'N' else 'Y' end,
+           coalesce(override_default, ''),
+           case when override_sequence is null then 'N' else 'Y' end,
+           coalesce(override_sequence, 0),
+           locked, target, changed_at
+      from attribute_binding
+     where (:fScope = '' or scope = :fScope)
+       and (:fTarget = '' or target = :fTarget)
+       and (:fKey = ''
+            or (:fKeyMajor <> '' and major_code = :fKeyMajor
+                                 and minor_code = :fKeyMinor)
+            or (:fKeyMajor = '' and (major_code = :fKey or minor_code = :fKey
+                                     or item_number = :fKey)))
+     order by case scope when 'MAJOR' then 0 when 'MINOR' then 1 else 2 end,
+              major_code, minor_code, item_number, binding_id;
+  exec sql open cBinds;
+  dow numRows < MAX_ROWS;
+    exec sql fetch next from cBinds into :row;
+    if sqlcode <> 0;
+      leave;
+    endif;
+    numRows += 1;
+    sopt = '';
+    sid = row.bindingId;
+    sscope = row.scope;
+    skey = keyText(row);
+    if row.setCode <> '';
+      swhat = 'S:' + %trim(row.setCode);
+    else;
+      swhat = 'A:' + %trim(row.attrCode);
+    endif;
+    sovr = ovrText(row);
+    slocked = row.locked;
+    starget = row.target;
+    *in50 = *off;
+    *in51 = *off;
+    rrn += 1;
+    write bndsfl;
+    // Position-to: the first row whose whole key is the value, in any of
+    // the scopes listed; failing that, the row with the smallest key after
+    // it.  The list is in scope order, so that row can come anywhere: the
+    // smallest following key is tracked over every row.
+    if posTo <> '';
+      rowKey = %upper(keyText(row));
+      if exactRrn = 0 and rowKey = %trim(posTo);
+        exactRrn = rrn;
+      endif;
+      if rowKey > %trim(posTo) and (nearRrn = 0 or rowKey < nearKey);
+        nearRrn = rrn;
+        nearKey = rowKey;
+      endif;
+    endif;
+  enddo;
+  if sqlcode < 0;
+    writeMsg('Could not read bindings (SQLCODE ' + %char(sqlcode) + ').');
+  endif;
+  exec sql close cBinds;
+  if posTo <> '' and numRows > 0;
+    select;
+      when exactRrn > 0;
+        posRrn = exactRrn;
+      when nearRrn > 0;
+        posRrn = nearRrn;
+        writeMsg('No binding has the key ' + %trim(posTo) +
+                 '; positioned at the next key.');
+      other;
+        posRrn = numRows;
+        writeMsg('No key at or after ' + %trim(posTo) +
+                 '; showing the last row.');
+    endsl;
+  endif;
+  *in30 = (numRows > 0);
+endsr;
+
+begsr readOptions;
+  selCount = 0;
+  badOpt = *off;
+  if numRows = 0;
+    leavesr;
+  endif;
+  readc bndsfl;
+  dow not %eof(ivabnd);
+    *in50 = *off;
+    *in51 = *off;
+    if sopt <> '';
+      if %trim(sopt) <> '2' and %trim(sopt) <> '4' and %trim(sopt) <> '5';
+        writeMsg('Option ' + %trim(sopt) + ' is not valid.');
+        badOpt = *on;
+        *in50 = *on;
+        *in51 = *on;
+      elseif selCount < MAX_ROWS;
+        selCount += 1;
+        selId(selCount) = sid;
+        selOpt(selCount) = %trim(sopt);
+      endif;
+    endif;
+    update bndsfl;
+    *in50 = *off;
+    *in51 = *off;
+    readc bndsfl;
+  enddo;
+  if badOpt;
+    selCount = 0;
+  endif;
+endsr;
+
+//===================================================================
+// Detail: add (A), change (C), display (D)
+//===================================================================
+begsr detail;
+  clear bnd;
+  isAdd = (mode = 'A');
+  warnedKey = '';
+  if isAdd;
+    bnd.scope = 'MAJOR';
+    if fScope <> '';
+      bnd.scope = fScope;
+    endif;
+    bnd.ovrReq = ' ';
+    bnd.hasOvrDft = 'N';
+    bnd.hasOvrSeq = 'N';
+    bnd.locked = 'N';
+    bnd.target = 'ITEM';
+  else;
+    msg = IVAT_getBinding(curId : bnd);
+    if msg <> '';
+      writeMsg(msg);
+      leavesr;
+    endif;
+  endif;
+
+  exsr fillDetail;
+
+  select;
+    when mode = 'A';
+      dtitle = 'Add Attribute Binding';
+      dkeys = 'Enter=Add   F3=Exit   F4=Prompt   F12=Cancel';
+    when mode = 'C';
+      dtitle = 'Change Attribute Binding';
+      dkeys = 'Enter=Save   F3=Exit   F4=Prompt   F12=Cancel';
+    other;
+      dtitle = 'Display Attribute Binding';
+      dkeys = 'Enter=Return   F3=Exit   F12=Cancel';
+  endsl;
+  *in60 = (mode = 'D');
+
+  write bndclr;
+  needClear = *on;
+  done = *off;
+  dow not done;
+    exsr showMsgs;
+    exfmt bnddtl;
+    exsr clearMsgs;
+    exsr clearErrInds;
+
+    if *in03;
+      exitPgm = *on;
+      leave;
+    endif;
+    if *in12 or mode = 'D';
+      leave;
+    endif;
+    if *in04;
+      exsr prompt;
+      exsr describeWhat;
+      write bndclr;
+      iter;
+    endif;
+
+    // Screen -> binding.  Only the sequence arrives as text and is
+    // turned into a number here; every rule is checked by IVATRSV.
+    bnd.scope = %upper(%trim(dscope));
+    bnd.majorCode = %upper(%trim(dmajor));
+    bnd.minorCode = %upper(%trim(dminor));
+    bnd.itemNumber = %upper(%trim(ditem));
+    bnd.setCode = %upper(%trim(dset));
+    bnd.attrCode = %upper(%trim(dattr));
+    bnd.ovrReq = %upper(dovrreq);
+    bnd.hasOvrDft = 'N';
+    bnd.ovrDft = '';
+    if %trim(dovrdft) <> '';
+      bnd.hasOvrDft = 'Y';
+      bnd.ovrDft = %trim(dovrdft);
+    endif;
+    bnd.hasOvrSeq = 'N';
+    bnd.ovrSeq = 0;
+    if %trim(dovrseq) <> '';
+      seqOk = *on;
+      monitor;
+        seqNum = %int(%trim(dovrseq));
+      on-error;
+        seqOk = *off;
+      endmon;
+      if not seqOk or seqNum < -32768 or seqNum > 32767;
+        writeMsg('Override sequence must be a whole number, or blank to inherit.');
+        *in79 = *on;
+        iter;
+      endif;
+      bnd.hasOvrSeq = 'Y';
+      bnd.ovrSeq = seqNum;
+    endif;
+    bnd.locked = %upper(dlocked);
+    bnd.target = %upper(%trim(dtarget));
+    exsr describeWhat;
+
+    msg = IVAT_checkBinding(bnd : errField : warning);
+    if msg <> '';
+      writeMsg(msg);
+      exsr setErrInd;
+      warnedKey = '';
+      iter;
+    endif;
+
+    // A lock at a higher scope would ignore this binding: say so, and
+    // save only when Enter is pressed again with nothing changed.
+    if warning <> '' and bindKey(bnd) <> warnedKey;
+      writeMsg(%subst(warning : 1 : %min(%len(warning) : 132)));
+      writeMsg('Press Enter again to save anyway, or change the binding.');
+      warnedKey = bindKey(bnd);
+      iter;
+    endif;
+
+    msg = IVAT_saveBinding(bnd : isAdd : errField : newId);
+    if msg <> '' and errField = 'VERSION';
+      // Changed or deleted by someone else since it was shown: show the
+      // current version instead of the edits; the user repeats the change.
+      writeMsg(msg);
+      warnedKey = '';
+      msg = IVAT_getBinding(curId : bnd);
+      if msg <> '';
+        writeMsg(msg);
+        leave;
+      endif;
+      exsr fillDetail;
+      write bndclr;
+      iter;
+    endif;
+    if msg <> '';
+      writeMsg(msg);
+      exsr setErrInd;
+      warnedKey = '';
+      iter;
+    endif;
+    if isAdd;
+      writeMsg('Binding ' + %char(newId) + ' added.');
+    else;
+      writeMsg('Binding ' + %char(newId) + ' changed.');
+    endif;
+    if warning <> '';
+      writeMsg('Saved despite the lock: ' +
+               %subst(warning : 1 : %min(%len(warning) : 100)));
+    endif;
+    done = *on;
+  enddo;
+  exsr clearErrInds;
+endsr;
+
+// Detail screen fields (and audit lines) from bnd.
+begsr fillDetail;
+  if isAdd;
+    dbindid = '(new)';
+  else;
+    dbindid = %char(bnd.bindingId);
+  endif;
+  dscope = bnd.scope;
+  dmajor = bnd.majorCode;
+  dminor = bnd.minorCode;
+  ditem = bnd.itemNumber;
+  dset = bnd.setCode;
+  dattr = bnd.attrCode;
+  dovrreq = bnd.ovrReq;
+  dovrdft = '';
+  if bnd.hasOvrDft = 'Y';
+    dovrdft = bnd.ovrDft;
+  endif;
+  dovrseq = '';
+  if bnd.hasOvrSeq = 'Y';
+    dovrseq = %char(bnd.ovrSeq);
+  endif;
+  dlocked = bnd.locked;
+  dtarget = bnd.target;
+  exsr describeWhat;
+
+  dcreated = '';
+  dchanged = '';
+  if not isAdd;
+    keyId = bnd.bindingId;
+    exec sql select created_by, created_at, changed_by, changed_at
+               into :crtBy, :crtAt, :chgBy, :chgAt
+               from attribute_binding where binding_id = :keyId;
+    if sqlcode = 0;
+      dcreated = %subst(%char(crtAt : *iso) : 1 : 16) + ' by ' + crtBy;
+      dchanged = %subst(%char(chgAt : *iso) : 1 : 16) + ' by ' + chgBy;
+    endif;
+  endif;
+
+endsr;
+
+// F4 on the field under the cursor.
+begsr prompt;
+  selected = '';
+  select;
+    when csrfld = 'DMAJOR';
+      ivatprr('MAJOR' : '' : selected);
+      if selected <> '';
+        dmajor = selected;
+      endif;
+    when csrfld = 'DMINOR';
+      ivatprr('MINOR' : %upper(dmajor) : selected);
+      if selected <> '';
+        dminor = selected;
+      endif;
+    when csrfld = 'DITEM';
+      ivatprr('ITEM' : '' : selected);
+      if selected <> '';
+        ditem = selected;
+      endif;
+    when csrfld = 'DSET';
+      ivatprr('SET' : '' : selected);
+      if selected <> '';
+        dset = selected;
+      endif;
+    when csrfld = 'DATTR';
+      ivatprr('ATTR' : %upper(%trim(dtarget)) : selected);
+      if selected <> '';
+        dattr = selected;
+      endif;
+    other;
+      writeMsg('F4 prompts major class, minor class, item, set and attribute.');
+  endsl;
+endsr;
+
+// The label of the chosen set or attribute, under the two fields.
+begsr describeWhat;
+  dwhat = '';
+  whatLabel = '';
+  if %trim(dset) <> '' and %trim(dattr) = '';
+    bnd.setCode = %upper(%trim(dset));
+    exec sql select description into :whatLabel from attribute_set
+              where set_code = :bnd.setCode;
+    if sqlcode = 0;
+      dwhat = 'Set: ' + whatLabel;
+    endif;
+  elseif %trim(dattr) <> '' and %trim(dset) = '';
+    bnd.attrCode = %upper(%trim(dattr));
+    exec sql select label into :whatLabel from attribute_def
+              where attr_code = :bnd.attrCode;
+    if sqlcode = 0;
+      dwhat = 'Attribute: ' + whatLabel;
+    endif;
+  endif;
+endsr;
+
+begsr clearErrInds;
+  *in71 = *off;
+  *in72 = *off;
+  *in73 = *off;
+  *in74 = *off;
+  *in75 = *off;
+  *in76 = *off;
+  *in77 = *off;
+  *in78 = *off;
+  *in79 = *off;
+  *in80 = *off;
+  *in81 = *off;
+endsr;
+
+// Highlight the field IVATRSV named and put the cursor on it.
+begsr setErrInd;
+  select;
+    when errField = 'SCOPE';
+      *in71 = *on;
+    when errField = 'MAJOR';
+      *in72 = *on;
+    when errField = 'MINOR';
+      *in73 = *on;
+    when errField = 'ITEM';
+      *in74 = *on;
+    when errField = 'SET';
+      *in75 = *on;
+    when errField = 'ATTR';
+      *in76 = *on;
+    when errField = 'OVRREQ';
+      *in77 = *on;
+    when errField = 'OVRDFT';
+      *in78 = *on;
+    when errField = 'OVRSEQ';
+      *in79 = *on;
+    when errField = 'LOCKED';
+      *in80 = *on;
+    when errField = 'TARGET';
+      *in81 = *on;
+  endsl;
+endsr;
+
+//===================================================================
+// Delete, after confirmation
+//===================================================================
+begsr delete;
+  msg = IVAT_getBinding(curId : bnd);
+  if msg <> '';
+    writeMsg(msg);
+    leavesr;
+  endif;
+  cbindid = %char(bnd.bindingId);
+  ckey = %trim(bnd.scope) + '  ' + keyText(bnd);
+  if bnd.setCode <> '';
+    cwhat = 'Set ' + %trim(bnd.setCode);
+  else;
+    cwhat = 'Attribute ' + %trim(bnd.attrCode);
+  endif;
+  covr = ovrText(bnd);
+  if covr = '';
+    covr = '(none)';
+  endif;
+  clocktgt = 'Locked ' + bnd.locked + ', ' + %trim(bnd.target);
+
+  write bndclr;
+  needClear = *on;
+  exsr showMsgs;
+  exfmt bndcfm;
+  exsr clearMsgs;
+  if *in03;
+    exitPgm = *on;
+    leavesr;
+  endif;
+  if *in12;
+    writeMsg('Deletion of binding ' + %char(bnd.bindingId) + ' cancelled.');
+    leavesr;
+  endif;
+  // Applies only to the version shown on the confirmation.
+  msg = IVAT_deleteBinding(bnd.bindingId : bnd.changedAt);
+  if msg <> '';
+    writeMsg(msg);
+  else;
+    writeMsg('Binding ' + %char(bnd.bindingId) + ' deleted.');
+  endif;
+endsr;
+
+//===================================================================
+// Message subfile
+//===================================================================
+begsr showMsgs;
+  if msgrrn > 0;
+    *in40 = *on;
+    write bndmsgctl;
+  else;
+    // Blank the message line so an earlier message does not linger.
+    write bndmsgclr;
+  endif;
+endsr;
+
+begsr clearMsgs;
+  msgrrn = 0;
+  *in41 = *on;
+  write bndmsgctl;
+  *in41 = *off;
+endsr;
+
+dcl-proc writeMsg;
+  dcl-pi *n;
+    msgText varchar(132) const;
+  end-pi;
+
+  dcl-pr QMHSNDPM extpgm('QMHSNDPM');
+    msgId char(7) const;
+    msgF char(20) const;
+    msgData char(132) const;
+    msgDataLen int(10) const;
+    msgType char(10) const;
+    stackEntry char(10) const;
+    stackCounter int(10) const;
+    msgKey char(4);
+    errorCode char(8) const;
+  end-pr;
+
+  QMHSNDPM('CPF9897' : 'QCPFMSG   *LIBL     ' : msgText : %len(msgText) :
+           '*INFO' : '*' : 1 : smsgkey : x'0000000000000000');
+  msgrrn += 1;
+  spgmq = pgmStatus.programName;
+  write bndmsgsfl;
+end-proc;
+
+// The scope key of a binding: major, major/minor or item.
+dcl-proc keyText;
+  dcl-pi *n varchar(30);
+    b likeds(ivat_bind_t) const;
+  end-pi;
+
+  select;
+    when b.scope = 'MAJOR';
+      return %trim(b.majorCode);
+    when b.scope = 'MINOR';
+      return %trim(b.majorCode) + '/' + %trim(b.minorCode);
+    other;
+      return %trim(b.itemNumber);
+  endsl;
+end-proc;
+
+// Overrides in short form: R=required D=default S=sequence.
+dcl-proc ovrText;
+  dcl-pi *n varchar(80);
+    b likeds(ivat_bind_t) const;
+  end-pi;
+
+  dcl-s t varchar(80);
+
+  if b.ovrReq <> ' ';
+    t = 'R=' + b.ovrReq;
+  endif;
+  if b.hasOvrDft = 'Y';
+    if t <> '';
+      t += ' ';
+    endif;
+    t += 'D=' + %trim(b.ovrDft);
+  endif;
+  if b.hasOvrSeq = 'Y';
+    if t <> '';
+      t += ' ';
+    endif;
+    t += 'S=' + %char(b.ovrSeq);
+  endif;
+  return t;
+end-proc;
+
+// Everything the user can change, as one string, to tell whether the
+// binding was changed after a lock warning.
+dcl-proc bindKey;
+  dcl-pi *n varchar(200);
+    b likeds(ivat_bind_t) const;
+  end-pi;
+
+  return b.scope + b.majorCode + b.minorCode + b.itemNumber + b.setCode +
+         b.attrCode + b.ovrReq + b.hasOvrDft + b.ovrDft + '|' +
+         b.hasOvrSeq + %char(b.ovrSeq) + b.locked + b.target;
+end-proc;

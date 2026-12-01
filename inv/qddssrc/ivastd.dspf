@@ -1,0 +1,145 @@
+     A* IVASTD - Work with attribute sets (IVASTR, menu option 7).
+     A* SETCTL/SETSFL list, SETDTL add/change/display, SETCFM deactivate.
+     A* Every format that is written or EXFMT'd has OVERLAY except SETCLR,
+     A* which is written only to clear the screen when switching between the
+     A* list and the detail.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R SETCLR    
+     A                                  1  2' '
+     A* ---------------------------------------------------------------- list
+     A          R SETSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B  9  2
+     A  50                                  DSPATR(RI PC)
+     A            SCODE         12A  O  9  6
+     A            SDESC         40A  O  9 20
+     A            SACTIVE        1A  O  9 62
+     A            SMEMB          3Y 0O  9 66EDTCDE(3)
+     A            SBIND          3Y 0O  9 72EDTCDE(3)
+     A          R SETCTL                    SFLCTL(SETSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A                                  1  2'IVASTR'
+     A                                  1 27'Work with Attribute Sets'
+     A                                      DSPATR(HI)
+     A                                  3  2'Position to set  . . . . . .'
+     A            SPOSTO        12A  B  3 32
+     A                                  4  2'Active (Y, N, blank) . . . .'
+     A            SFACTIVE       1A  B  4 32
+     A  53                                  DSPATR(RI PC)
+     A                                  6  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  7  2'2=Change  4=Deactivate  5=Display -
+     A                                       8=Members'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      DSPATR(HI)
+     A                                  8  6'Set'
+     A                                      DSPATR(HI)
+     A                                  8 20'Description'
+     A                                      DSPATR(HI)
+     A                                  8 61'Act'
+     A                                      DSPATR(HI)
+     A                                  8 65'Mbrs'
+     A                                      DSPATR(HI)
+     A                                  8 71'Bnds'
+     A                                      DSPATR(HI)
+     A          R SETFOOT   
+     A                                      OVERLAY
+     A                                 23  2'F3=Exit   F5=Refresh   F6=Add   F1-
+     A                                      2=Cancel'
+     A                                      COLOR(BLU)
+     A          R SETNONE   
+     A                                      OVERLAY
+     A                                 10  6'(No attribute sets match the filte-
+     A                                      rs.)'
+     A* ---------------------------------------------------------------- detail
+     A          R SETDTL    
+     A                                      OVERLAY
+     A                                      CHGINPDFT(UL)
+     A                                  1  2'IVASTR'
+     A            DTITLE        40A  O  1 27DSPATR(HI)
+     A                                  3  2'Set code . . . . . . . . .'
+     A            DCODE         12A  B  3 30
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  71                                  DSPATR(RI PC)
+     A                                  4  2'Description  . . . . . . .'
+     A            DDESC         40A  B  4 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  72                                  DSPATR(RI PC)
+     A                                  5  2'Active . . . . . . . . . .'
+     A            DACTIVE        1A  B  5 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  73                                  DSPATR(RI PC)
+     A                                  5 36'Y, N'
+     A                                      COLOR(BLU)
+     A                                  7  2'Used by  . . . . . . . . .'
+     A            DUSAGE        45A  O  7 30
+     A                                  8  2'Created  . . . . . . . . .'
+     A            DCREATED      45A  O  8 30
+     A                                  9  2'Changed  . . . . . . . . .'
+     A            DCHANGED      45A  O  9 30
+     A                                 11  2'An inactive set contributes nothin-
+     A                                      g: every binding of it'
+     A                                      COLOR(BLU)
+     A                                 12  2'stops applying until it is reactiv-
+     A                                      ated.'
+     A                                      COLOR(BLU)
+     A            DKEYS         78A  O 23  2COLOR(BLU)
+     A* ---------------------------------------------------------- deactivate
+     A          R SETCFM    
+     A                                      OVERLAY
+     A                                  1  2'IVASTR'
+     A                                  1 27'Deactivate Attribute Set'
+     A                                      DSPATR(HI)
+     A                                  3  2'Set code . . . . . . . . .'
+     A            CCODE         12A  O  3 30
+     A                                  4  2'Description  . . . . . . .'
+     A            CDESC         40A  O  4 30
+     A                                  6  2'Used by  . . . . . . . . .'
+     A            CUSAGE        45A  O  6 30
+     A                                  8  2'Deactivating the set stops every b-
+     A                                      inding of it from applying:'
+     A                                  9  2'its members no longer reach the cl-
+     A                                      asses and items it is bound'
+     A                                 10  2'to, unless another binding brings -
+     A                                      them.  Stored values are'
+     A                                 11  2'kept; they show as no longer apply-
+     A                                      ing.  System attribute values'
+     A                                 12  2'are brought back in step with the -
+     A                                      bindings.'
+     A                                 14  2'Press Enter to deactivate, F12 to -
+     A                                      cancel.'
+     A                                      COLOR(WHT)
+     A                                 23  2'F3=Exit   F12=Cancel'
+     A                                      COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R SETMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R SETMSGCTL                 SFLCTL(SETMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line, written instead of the message subfile when there
+     A* are no messages, so an old message does not stay on the screen.
+     A          R SETMSGCLR 
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2

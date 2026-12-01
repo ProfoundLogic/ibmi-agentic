@@ -16,6 +16,45 @@ ivatrdef.file:  qsqlsrc/ivatrdef.table.sql
 ivatrset.file:  qsqlsrc/ivatrset.table.sql
 ivatrbnd.file:  qsqlsrc/ivatrbnd.table.sql
 
+# Attributes engine and its screens
+# ITEM_ATTRIBUTES table function: the one implementation of the resolution
+# rules.  IVATRSV and every screen reach it through the service program.
+ivitmatrf.srvpgm: qsqlsrc/ivitmatrf.udf.sql | ivitem.file ivatrdef.file ivatrset.file ivatrstd.file ivatrbnd.file ivitmatr.file
+
+# IVATRSV service program and the INV binding directory that programs bind with
+ivatrsv.module:   qrpglesrc/ivatrsv.sqlrpgle qrpglesrc/ivatrsv_pr.rpgle | ivitmatrf.srvpgm ivatrval.file
+ivatrsv.srvpgm:   ivatrsv.module qsrvsrc/ivatrsv.bnd
+inv.bnddir:       inv.bnddir | ivatrsv.srvpgm
+
+# Screens.  Each list lives in its own program and display file.  They call
+# IVATRSV through the INV binding directory and hold no business rules.
+#   IVATPRR  F4 selection window (attributes, sets, classes, items, list values)
+#   IVATDR   attribute definitions (menu option 6) -> IVATLVR list values
+#   IVASTR   attribute sets (menu option 7)        -> IVASMR set members
+#   IVABNR   attribute bindings (menu option 8)    -> IVABEFR effective view
+#   IVIATR   item attribute values, CALL IVIATR PARM('<item>') -> IVIAMSR multi-select,
+#            IVIAEDR full-length CHAR editor
+ivatprd.file:     qddssrc/ivatprd.dspf
+ivatprr.pgm:      qrpglesrc/ivatprr.sqlrpgle qddssrc/ivatprd.dspf | ivatprd.file ivatrdef.file ivatrset.file ivmajcls.file ivmincls.file ivitem.file ivatrval.file
+ivatdd.file:      qddssrc/ivatdd.dspf
+ivatdr.pgm:       qrpglesrc/ivatdr.sqlrpgle qddssrc/ivatdd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivatdd.file inv.bnddir
+ivatlvd.file:     qddssrc/ivatlvd.dspf
+ivatlvr.pgm:      qrpglesrc/ivatlvr.sqlrpgle qddssrc/ivatlvd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivatlvd.file inv.bnddir
+ivastd.file:      qddssrc/ivastd.dspf
+ivastr.pgm:       qrpglesrc/ivastr.sqlrpgle qddssrc/ivastd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivastd.file inv.bnddir
+ivasmd.file:      qddssrc/ivasmd.dspf
+ivasmr.pgm:       qrpglesrc/ivasmr.sqlrpgle qddssrc/ivasmd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivasmd.file inv.bnddir
+ivabnd.file:      qddssrc/ivabnd.dspf
+ivabnr.pgm:       qrpglesrc/ivabnr.sqlrpgle qddssrc/ivabnd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivabnd.file inv.bnddir
+ivabefd.file:     qddssrc/ivabefd.dspf
+ivabefr.pgm:      qrpglesrc/ivabefr.sqlrpgle qddssrc/ivabefd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivabefd.file inv.bnddir
+iviatd.file:      qddssrc/iviatd.dspf
+iviatr.pgm:       qrpglesrc/iviatr.sqlrpgle qddssrc/iviatd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | iviatd.file inv.bnddir
+iviamsd.file:     qddssrc/iviamsd.dspf
+iviamsr.pgm:      qrpglesrc/iviamsr.sqlrpgle qddssrc/iviamsd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | iviamsd.file inv.bnddir
+iviaedd.file:     qddssrc/iviaedd.dspf
+iviaedr.pgm:      qrpglesrc/iviaedr.rpgle qddssrc/iviaedd.dspf | iviaedd.file
+
 # Dependent tables
 ivuomcnv.file:  qsqlsrc/ivuomcnv.table.sql | ivuom.file
 ivmincls.file:  qsqlsrc/ivmincls.table.sql | ivmajcls.file
