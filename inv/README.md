@@ -303,9 +303,11 @@ Obsolete items 20006 and 40204 have no attribute values at all.
 | 8 | `CALL IVABNR` - attribute bindings |
 | 90 | `SIGNOFF` |
 
-Options 1-3 are described under "Maintenance screens: items, classes,
-units" below. Programs that do not exist yet answer "Program ... in library
-*LIBL not found."
+Options 1-5 are available. Options 1-3 are described under "Maintenance
+screens: items, classes, units" and options 4 and 5 under "Maintenance
+screens: warehouses, zones, bins, reason codes" below. Until the programs
+for options 6-8 exist, those options answer "Program ... in library *LIBL
+not found."
 
 The scripted test sessions land on the shared demo menu, which has no
 command line. To reach `GO INVMNU` from one, build the cfdemo menu into your
@@ -423,3 +425,108 @@ codermake inv/ivitemr.pgm inv/ivclsr.pgm inv/ivuomr.pgm
 ```
 
 This also builds the display files and the prompt programs.
+
+## Maintenance screens: warehouses, zones, bins, reason codes
+
+5250 screens (DDS display files + free-form SQLRPGLE), reached from INVMNU
+options 4 and 5.
+
+| Object | Kind | What it does |
+|---|---|---|
+| `IVWHSR` / `IVWHSD` | program / display file | Work with Warehouses (option 4) |
+| `IVZONR` / `IVZOND` | program / display file | Zones of one warehouse (8=Zones) |
+| `IVLOCR` / `IVLOCD` | program / display file | Bins of one zone (8=Bins), F7 bin range window |
+| `IVLOCS` | service program (`qrpglesrc/ivlocs.sqlrpgle`, exports `qsrvsrc/ivlocs.bnd`, prototypes `qrpglesrc/ivlocs_pr.rpgle`) | Shared rules: valid zone and location types, zone/bin counts, warehouse-wide bin lookup, rack bin code format, bin range creation |
+| `IVLOCBD` | binding directory | Binds the three location programs to `IVLOCS` |
+| `IVRSNR` / `IVRSND` | program / display file | Work with Reason Codes (option 5) |
+
+Build them with named targets:
+
+```bash
+codermake inv/ivlocs.module inv/ivlocs.srvpgm inv/ivlocbd.bnddir \
+          inv/ivwhsd.file inv/ivzond.file inv/ivlocd.file inv/ivrsnd.file \
+          inv/ivwhsr.pgm inv/ivzonr.pgm inv/ivlocr.pgm inv/ivrsnr.pgm
+```
+
+**Common behaviour.** Each list screen has a position-to field, options
+2=Change, 4=Delete, 5=Display, 7=Deactivate, F3=Exit (leaves every level at
+once), F5=Refresh, F6=Add, F12=Cancel (one level back) and a message subfile
+on line 24. A list loads up to 9,999 rows (the subfile limit); when there
+are more, it shows "More..." on the last loaded page and Page Down past it
+loads the next batch, starting at the next code. Several rows can be selected at once; an invalid option is
+highlighted and nothing runs until it is corrected. One detail screen per
+level serves add, change, display and the delete/deactivate confirmations;
+the key is protected except on add. Validation is server-side: every error is
+listed in the message subfile, the fields in error are shown in reverse image
+and the cursor goes to the first. Coded fields are upper-cased in RPG. Every
+insert and update sets `changed_by = USER` and `changed_at = CURRENT
+TIMESTAMP`. A change, delete or deactivate acts only on the row exactly as
+it was displayed: the program keys it with the selected code (never with what
+came back in the protected key field) and its `changed_at`. If someone else
+changed or deleted the row in between, nothing is done and the message says
+so. Changing Active from Y to N on the change screen asks for confirmation
+first; F12 there goes back without saving. F4 prompts the field under the
+cursor (`RTNCSRLOC`): zone type, location type and reason direction get their
+code lists, and Y/N fields such as Allow negative, Active and the reason
+flags get a Y/N list. Other fields answer "F4 is not available for this
+field".
+
+**Warehouses** list code, name, city/state, allow negative, active and the
+zone and bin counts (up to 99,999 zones and 9,999,999 bins; the zone list
+and both detail screens show up to 9,999,999 bins too); the detail covers every `warehouse_master` column. A
+warehouse that has zones cannot be deleted: the delete screen says how many
+and offers F10 to deactivate it instead. If the zones disappear while that
+refusal is on screen, Enter turns it into the normal delete confirmation and
+a second Enter is needed to delete. If the zone count cannot be read (an
+SQL error), the delete screen says so and offers only Retry and F10; a failed
+count is never treated as "no zones". The list column shortens a long city so
+the state always shows.
+
+**Zones** list zone, description, type, active and bin count. A zone that
+has bins cannot be deleted (F10 deactivates it instead; the same re-confirm
+rule and the same handling of an unreadable count apply).
+
+**Bins** list bin code, location type, active and who changed it when.
+Bin codes are unique within the **warehouse** (the primary key is
+`warehouse_code, bin_code`), so adding `D01-01-A` in zone COOL is refused
+because zone DRY already holds it. A bin's zone is fixed by the zone it was
+created in, and the bin screens read and write only bins of their own zone. Bins can be deleted: nothing references them until stock exists.
+
+**F7=Create range** opens a window that generates rack bins in the demo
+data's aisle-bay-level format, `<prefix><aisle 2 digits>-<bay 2
+digits>-<level letter>` (prefix 1-3 letters or digits, default the first
+letter of the zone; e.g. `D05-03-B`):
+
+- Enter previews the range: first and last code, how many bins it spans,
+  how many already exist anywhere in the warehouse (skipped) and how many
+  will be created. F10 creates them, but only after the preview of exactly
+  those inputs has been shown (a first F10 just previews).
+- One run is capped at 500 bins (`IVLOC_MAX_RANGE`). A larger range, up to
+  the full 99 x 99 x 26 = 254,826 codes, is refused with its real size and
+  creates nothing.
+- The existence checks read committed data only (`WITH CS`), in the range
+  run and in the single-bin duplicate check (`ivloc_findBin`). A bin that
+  another job has inserted but not committed makes the check wait for that
+  job instead of being counted as existing; if that job rolls back, the code
+  is created. The zone check reports a failed lookup as an error, not as a
+  missing zone. A zone that another job has deleted but not committed cannot
+  be seen by any read on Db2 for i, so the refusal says the zone "does not
+  exist ..., or another job is deleting it"; nothing is written, and the
+  foreign key keeps bins out of a deleted zone.
+- Range errors use two 60-character lines in the window, so a full error
+  (bin code, SQLCODE and the rollback outcome) is shown.
+- `ivloc_binRange` in `IVLOCS` does the work under commitment control: all
+  inserts and one `COMMIT`, or `ROLLBACK` of the whole run on any error, so
+  a range is created completely or not at all. A code inserted by someone
+  else between the check and the insert (SQLCODE -803) is counted as skipped.
+  If the rollback itself fails, the message says the outcome is unknown
+  instead of claiming nothing was created.
+  The rest of the screens run with `COMMIT = *NONE`.
+
+**Reason codes** list code, description, direction, the adjust/count/hold
+flags, requires approval and active. The detail requires direction `+`, `-`
+or `B` (F4 lists them), Y/N for every flag, and at least one of the
+adjust/count/hold flags set to Y. Nothing references reason codes until
+transactions exist, so deleting is allowed after a confirmation screen;
+deactivate is also available.
+

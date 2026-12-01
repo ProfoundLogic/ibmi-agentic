@@ -27,6 +27,23 @@ ivatrval.file:  qsqlsrc/ivatrval.table.sql | ivatrdef.file
 ivatrstd.file:  qsqlsrc/ivatrstd.table.sql | ivatrset.file ivatrdef.file
 ivitmatr.file:  qsqlsrc/ivitmatr.table.sql | ivitem.file ivatrdef.file
 
+# Warehouse, zone, bin and reason code screens
+#   IVLOCS   service program: zone/location type rules, counts, bin lookup and
+#            bin range creation (one commit), reused by later programs
+#   IVWHSR   warehouses (menu option 4) -> IVZONR zones -> IVLOCR bins
+#   IVRSNR   reason codes (menu option 5)
+ivlocs.module:  qrpglesrc/ivlocs.sqlrpgle qrpglesrc/ivlocs_pr.rpgle | ivwhse.file ivzone.file ivloc.file
+ivlocs.srvpgm:  ivlocs.module qsrvsrc/ivlocs.bnd
+ivlocbd.bnddir: ivlocbd.bnddir
+ivwhsd.file:    qddssrc/ivwhsd.dspf
+ivzond.file:    qddssrc/ivzond.dspf
+ivlocd.file:    qddssrc/ivlocd.dspf
+ivrsnd.file:    qddssrc/ivrsnd.dspf
+ivwhsr.pgm:     qrpglesrc/ivwhsr.sqlrpgle qddssrc/ivwhsd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivwhsd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
+ivzonr.pgm:     qrpglesrc/ivzonr.sqlrpgle qddssrc/ivzond.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivzond.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
+ivlocr.pgm:     qrpglesrc/ivlocr.sqlrpgle qddssrc/ivlocd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivlocd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
+ivrsnr.pgm:     qrpglesrc/ivrsnr.sqlrpgle qddssrc/ivrsnd.dspf | ivrsnd.file ivreason.file
+
 # Indexes
 ivitmcls.file:  qsqlsrc/ivitmcls.index.sql ivitem.file
 ivitmdsc.file:  qsqlsrc/ivitmdsc.index.sql ivitem.file

@@ -1,0 +1,198 @@
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R LOCSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           1A  B  8  3DSPATR(UL)
+     A  50                                  DSPATR(RI PC)
+     A            SBIN          10A  O  8  6
+     A            SLTYPE         5A  O  8 19
+     A            SLTDESC       20A  O  8 26
+     A            SACTIVE        1A  O  8 49
+     A            SCHGBY        10A  O  8 53
+     A            SCHGAT        16A  O  8 64
+     A          R LOCCTL                    SFLCTL(LOCSFL)
+     A                                      SFLSIZ(0015)
+     A                                      SFLPAG(0014)
+     A                                      CA03(03 'Exit')
+     A                                      CA05(05 'Refresh')
+     A                                      CA06(06 'Add')
+     A                                      CA07(07 'Create range')
+     A                                      CA12(12 'Cancel')
+     A                                      ROLLUP(25)
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30 32                            SFLEND(*MORE)
+     A            SRCDNBR        4S 0H      SFLRCDNBR
+     A                                  1  2'INV'
+     A                                      COLOR(BLU)
+     A                                  1 29'Work with Bin Locations'
+     A                                      COLOR(WHT)
+     A                                  2  2'Warehouse / zone . . . . :'
+     A            HWHSE          5A  O  2 30COLOR(WHT)
+     A            HZONE          6A  O  2 37COLOR(WHT)
+     A            HZDESC        35A  O  2 45
+     A                                  3  2'Position to bin  . . . . .'
+     A            SPOSTO        10A  B  3 30DSPATR(UL)
+     A                                  5  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  6  4'2=Change  4=Delete  5=Display  7=D-
+     A                                      eactivate'
+     A                                      COLOR(BLU)
+     A                                  7  2'Opt Bin          Type   Descriptio-
+     A                                      n           Act  Changed by Changed-
+     A                                       at'
+     A                                      COLOR(WHT)
+     A          R LOCFOOT
+     A                                      OVERLAY
+     A            SFKEYS        77A  O 23  2COLOR(BLU)
+     A          R LOCNONE
+     A                                      OVERLAY
+     A                                 10 30'(No bins to display)'
+     A          R LOCDTL
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CF10(10 'Deactivate')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'INV'
+     A                                      COLOR(BLU)
+     A            DTITLE        40A  O  1 21COLOR(WHT)
+     A                                  3  2'Warehouse  . . . . . . :'
+     A            DWHSE          5A  O  3 28
+     A            DWHSNAME      40A  O  3 35
+     A                                  4  2'Zone . . . . . . . . . :'
+     A            DZONE          6A  O  4 28
+     A            DZDESC        40A  O  4 35
+     A                                  6  2'Bin code . . . . . . . :'
+     A            DBIN          10A  B  6 28
+     A N60                                  DSPATR(UL)
+     A  60                                  DSPATR(PR)
+     A  71                                  DSPATR(RI PC)
+     A                                  6 40'Unique within the warehouse'
+     A                                  7  2'Location type  . . . . :'
+     A            DLTYPE         5A  B  7 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  72                                  DSPATR(RI PC)
+     A                                  7 40'PICK, BULK, STAGE, DOCK, QUAR'
+     A                                  8 40'F4 for list'
+     A                                  9  2'Active . . . . . . . . :'
+     A            DACTIVE        1A  B  9 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  73                                  DSPATR(RI PC)
+     A                                  9 40'Y=Yes, N=No'
+     A                                 13  2'Created by . . . . . . :'
+     A            DCRTBY        18A  O 13 28
+     A                                 13 48'at'
+     A            DCRTAT        19A  O 13 52
+     A                                 14  2'Changed by . . . . . . :'
+     A            DCHGBY        18A  O 14 28
+     A                                 14 48'at'
+     A            DCHGAT        19A  O 14 52
+     A            DPROMPT       77A  O 20  2
+     A  65                                  COLOR(RED)
+     A N65                                  COLOR(WHT)
+     A            DPROMPT2      77A  O 21  2COLOR(WHT)
+     A            DKEYS         77A  O 23  2COLOR(BLU)
+     A          R RNGWIN
+     A                                      WINDOW(3 7 17 64)
+     A                                      CF04(04 'Prompt')
+     A                                      CF10(10 'Create')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A                                      WDWTITLE((*TEXT 'Create a range of -
+     A                                      bins'))
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'Warehouse / zone  :'
+     A            RWHSE          5A  O  1 22COLOR(WHT)
+     A            RZONE          6A  O  1 29COLOR(WHT)
+     A                                  3  2'Bin code prefix . .'
+     A            RPFX           3A  B  3 22DSPATR(UL)
+     A  81                                  DSPATR(RI PC)
+     A                                  3 31'Code = prefix + AA-BB-L'
+     A                                  4  2'Aisle from / to . .'
+     A            RAISF          2Y 0B  4 22EDTCDE(3)
+     A                                      DSPATR(UL)
+     A  82                                  DSPATR(RI PC)
+     A                                  4 25'to'
+     A            RAIST          2Y 0B  4 28EDTCDE(3)
+     A                                      DSPATR(UL)
+     A  83                                  DSPATR(RI PC)
+     A                                  4 31'1-99'
+     A                                  5  2'Bay from / to . . .'
+     A            RBAYF          2Y 0B  5 22EDTCDE(3)
+     A                                      DSPATR(UL)
+     A  84                                  DSPATR(RI PC)
+     A                                  5 25'to'
+     A            RBAYT          2Y 0B  5 28EDTCDE(3)
+     A                                      DSPATR(UL)
+     A  85                                  DSPATR(RI PC)
+     A                                  5 31'1-99'
+     A                                  6  2'Level from / to . .'
+     A            RLVLF          1A  B  6 22DSPATR(UL)
+     A  86                                  DSPATR(RI PC)
+     A                                  6 25'to'
+     A            RLVLT          1A  B  6 28DSPATR(UL)
+     A  87                                  DSPATR(RI PC)
+     A                                  6 31'A-Z'
+     A                                  7  2'Location type . . .'
+     A            RLTYPE         5A  B  7 22DSPATR(UL)
+     A  88                                  DSPATR(RI PC)
+     A                                  7 31'PICK BULK STAGE DOCK QUAR, F4'
+     A                                  9  2'Codes generated . :'
+     A            RFIRST        10A  O  9 22
+     A                                  9 33'to'
+     A            RLAST         10A  O  9 36
+     A                                 10  2'Bins in range . . :'
+     A            RTOTAL         6Y 0O 10 22EDTCDE(3)
+     A                                 10 31'Limit 500 per run'
+     A                                 11  2'Already exist . . :'
+     A            REXIST         6Y 0O 11 22EDTCDE(3)
+     A                                 11 31'Skipped'
+     A                                 12  2'Will be created . :'
+     A            RNEW           6Y 0O 12 22EDTCDE(3)
+     A            RMSG          60A  O 14  2
+     A  89                                  COLOR(RED)
+     A N89                                  COLOR(WHT)
+     A            RMSG2         60A  O 15  2
+     A  89                                  COLOR(RED)
+     A N89                                  COLOR(WHT)
+     A                                 16  2'Enter=Preview  F4=Prompt  F10=Crea-
+     A                                      te bins  F12=Cancel'
+     A                                      COLOR(BLU)
+     A          R PRMWIN
+     A                                      WINDOW(5 34 11 42)
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A            WTITLE        30A  O  1  2COLOR(WHT)
+     A            WLINE1        39A  O  3  2
+     A            WLINE2        39A  O  4  2
+     A            WLINE3        39A  O  5  2
+     A            WLINE4        39A  O  6  2
+     A            WLINE5        39A  O  7  2
+     A                                  9  2'Selection . .'
+     A            WSEL           1A  B  9 16DSPATR(UL)
+     A  70                                  DSPATR(RI PC)
+     A                                 10  2'F12=Cancel'
+     A                                      COLOR(BLU)
+     A          R MSGSFL                    SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R MSGCTL                    SFLCTL(MSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A          R MSGCLR
+     A                                      OVERLAY
+     A            SMSGCLR       78A  O 24  2

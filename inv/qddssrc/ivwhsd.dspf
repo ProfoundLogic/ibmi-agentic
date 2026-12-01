@@ -1,0 +1,158 @@
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R WHSSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           1A  B  8  3DSPATR(UL)
+     A  50                                  DSPATR(RI PC)
+     A            SWHSE          5A  O  8  6
+     A            SWHSNAME      25A  O  8 12
+     A            SCITYST       20A  O  8 38
+     A            SALWNEG        1A  O  8 59
+     A            SACTIVE        1A  O  8 63
+     A            SZONES         5Y 0O  8 66EDTCDE(3)
+     A            SBINS          7Y 0O  8 72EDTCDE(3)
+     A          R WHSCTL                    SFLCTL(WHSSFL)
+     A                                      SFLSIZ(0015)
+     A                                      SFLPAG(0014)
+     A                                      CA03(03 'Exit')
+     A                                      CA05(05 'Refresh')
+     A                                      CA06(06 'Add')
+     A                                      CA12(12 'Cancel')
+     A                                      ROLLUP(25)
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30 32                            SFLEND(*MORE)
+     A            SRCDNBR        4S 0H      SFLRCDNBR
+     A                                  1  2'INV'
+     A                                      COLOR(BLU)
+     A                                  1 30'Work with Warehouses'
+     A                                      COLOR(WHT)
+     A                                  3  2'Position to warehouse  . .'
+     A            SPOSTO         5A  B  3 30DSPATR(UL)
+     A                                  5  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  6  4'2=Change  4=Delete  5=Display  7=D-
+     A                                      eactivate  8=Zones'
+     A                                      COLOR(BLU)
+     A                                  7  2'Opt Whse  Name                    -
+     A                                        City/State          Neg Act Zones-
+     A                                          Bins'
+     A                                      COLOR(WHT)
+     A          R WHSFOOT
+     A                                      OVERLAY
+     A            SFKEYS        77A  O 23  2COLOR(BLU)
+     A          R WHSNONE
+     A                                      OVERLAY
+     A                                 10 27'(No warehouses to display)'
+     A          R WHSDTL
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CF10(10 'Deactivate')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'INV'
+     A                                      COLOR(BLU)
+     A            DTITLE        40A  O  1 21COLOR(WHT)
+     A                                  3  2'Warehouse code . . . . :'
+     A            DWHSE          5A  B  3 28
+     A N60                                  DSPATR(UL)
+     A  60                                  DSPATR(PR)
+     A  71                                  DSPATR(RI PC)
+     A                                  4  2'Name . . . . . . . . . :'
+     A            DNAME         40A  B  4 28CHECK(LC)
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  72                                  DSPATR(RI PC)
+     A                                  5  2'Address line 1 . . . . :'
+     A            DADDR1        40A  B  5 28CHECK(LC)
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  73                                  DSPATR(RI PC)
+     A                                  6  2'Address line 2 . . . . :'
+     A            DADDR2        40A  B  6 28CHECK(LC)
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  74                                  DSPATR(RI PC)
+     A                                  7  2'City . . . . . . . . . :'
+     A            DCITY         30A  B  7 28CHECK(LC)
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  75                                  DSPATR(RI PC)
+     A                                  8  2'State  . . . . . . . . :'
+     A            DSTATE         2A  B  8 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  76                                  DSPATR(RI PC)
+     A                                  9  2'Postal code  . . . . . :'
+     A            DPOSTAL       10A  B  9 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  77                                  DSPATR(RI PC)
+     A                                 10  2'Country  . . . . . . . :'
+     A            DCOUNTRY       2A  B 10 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  78                                  DSPATR(RI PC)
+     A                                 10 33'(ISO code, e.g. US)'
+     A                                 11  2'Allow negative on-hand :'
+     A            DALWNEG        1A  B 11 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  79                                  DSPATR(RI PC)
+     A                                 11 33'Y=Yes, N=No'
+     A                                 12  2'Active . . . . . . . . :'
+     A            DACTIVE        1A  B 12 28
+     A N61                                  DSPATR(UL)
+     A  61                                  DSPATR(PR)
+     A  80                                  DSPATR(RI PC)
+     A                                 12 33'Y=Yes, N=No'
+     A                                 14  2'Zones  . . . . . . . . :'
+     A            DZONES         5Y 0O 14 28EDTCDE(3)
+     A                                 15  2'Bins . . . . . . . . . :'
+     A            DBINS          7Y 0O 15 28EDTCDE(3)
+     A                                 17  2'Created by . . . . . . :'
+     A            DCRTBY        18A  O 17 28
+     A                                 17 48'at'
+     A            DCRTAT        19A  O 17 52
+     A                                 18  2'Changed by . . . . . . :'
+     A            DCHGBY        18A  O 18 28
+     A                                 18 48'at'
+     A            DCHGAT        19A  O 18 52
+     A            DPROMPT       77A  O 20  2
+     A  65                                  COLOR(RED)
+     A N65                                  COLOR(WHT)
+     A            DPROMPT2      77A  O 21  2COLOR(WHT)
+     A            DKEYS         77A  O 23  2COLOR(BLU)
+     A          R PRMWIN
+     A                                      WINDOW(5 34 11 42)
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A            WTITLE        30A  O  1  2COLOR(WHT)
+     A            WLINE1        39A  O  3  2
+     A            WLINE2        39A  O  4  2
+     A            WLINE3        39A  O  5  2
+     A            WLINE4        39A  O  6  2
+     A            WLINE5        39A  O  7  2
+     A                                  9  2'Selection . .'
+     A            WSEL           1A  B  9 16DSPATR(UL)
+     A  70                                  DSPATR(RI PC)
+     A                                 10  2'F12=Cancel'
+     A                                      COLOR(BLU)
+     A          R MSGSFL                    SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R MSGCTL                    SFLCTL(MSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A          R MSGCLR
+     A                                      OVERLAY
+     A            SMSGCLR       78A  O 24  2
