@@ -1,14 +1,25 @@
 --  Inventory control - ITEM_ATTRIBUTES table function (the attribute resolver)
 --
 --    SELECT * FROM TABLE(item_attributes('10101', 'ITEM'))
+--    SELECT * FROM TABLE(item_attributes('10101', 'ITEM', 'MEAT', 'BEEF'))
 --
 --  Returns one row per EFFECTIVE attribute of an item for a target (ITEM or
---  LOT): the attribute's definition, the resolved rule (required, default,
---  sequence, display group), whether the rule is locked and which binding set
---  it, plus the item's current value(s) and a missing-required flag.
+--  LOT), in the item's own class or, when p_major_code/p_minor_code are
+--  given, as if it were in that class (a class-change preview reads the
+--  proposed class this way and never touches item_master): the attribute's
+--  definition, the resolved rule (required, default, sequence, display
+--  group), whether the rule is locked and which binding set it, plus the
+--  item's current value(s) and a missing-required flag.
 --
 --  This is the only implementation of the binding resolution rules.  The
 --  IVATRSV service program selects from it; nothing else re-implements them.
+--  With a proposed class the item's ITEM-scope bindings and stored values
+--  are used as they are; only the class changes.  The class is optional
+--  (two trailing parameters, NULL = the item's own) rather than a second
+--  function that this one calls: routines here are created with system
+--  naming, so an unqualified function called from a function body is found
+--  through the job's library list at run time, which would break every
+--  client that qualifies ITEM_ATTRIBUTES by its schema.
 --  inv/tools/gen-inv-data.py resolve_rules() is the reference the parity test
 --  (inv/tools/test-attr-resolver.py) compares it with.
 --
@@ -47,10 +58,19 @@
 --                  with ', ' in value_seq order.  NUM shows the attribute's
 --                  decimals, DATE is ISO (YYYY-MM-DD).
 --    MISSING_REQUIRED  Y when the rule is required and there is no value.
+--  REQ_SCOPE / REQ_BINDING_ID name the binding that decided REQUIRED: the
+--  last contribution that set it (a set member's own rule, or a non-blank
+--  override_required).  It differs from RULE_SCOPE / BINDING_ID when a later
+--  binding only refined the default or sequence.
+--  DFT_SCOPE / DFT_BINDING_ID likewise name the binding that supplied
+--  DEFAULT_VALUE (a set member's own rule or a non-NULL override_default);
+--  a later binding that only changed the sequence or required flag keeps it.
 --  For target LOT the value columns are empty and MISSING_REQUIRED is N.
 CREATE OR REPLACE FUNCTION item_attributes (
     p_item_number  VARCHAR(15),
-    p_target       VARCHAR(4) DEFAULT 'ITEM')
+    p_target       VARCHAR(4) DEFAULT 'ITEM',
+    p_major_code   VARCHAR(8) DEFAULT NULL,
+    p_minor_code   VARCHAR(8) DEFAULT NULL)
   RETURNS TABLE (
     attr_code         CHAR(20),
     label             VARCHAR(40),
@@ -75,7 +95,11 @@ CREATE OR REPLACE FUNCTION item_attributes (
     lock_binding_id   INTEGER,
     value_count       SMALLINT,
     current_value     VARCHAR(500),
-    missing_required  CHAR(1))
+    missing_required  CHAR(1),
+    req_scope         CHAR(5),
+    req_binding_id    INTEGER,
+    dft_scope         CHAR(5),
+    dft_binding_id    INTEGER)
   LANGUAGE SQL
   SPECIFIC ivitmatrf
   NOT DETERMINISTIC
@@ -85,8 +109,12 @@ CREATE OR REPLACE FUNCTION item_attributes (
   SET OPTION COMMIT = *NONE, DATFMT = *ISO
 BEGIN
   FOR r AS c1 CURSOR FOR
+    -- The item in the class asked about: its own, or a proposed one (only
+    -- read here: item_master is never changed to ask).
     WITH itm AS (
-      SELECT item_number, major_code, minor_code
+      SELECT item_number,
+             CAST(COALESCE(UPPER(p_major_code), major_code) AS CHAR(8)) AS major_code,
+             CAST(COALESCE(UPPER(p_minor_code), minor_code) AS CHAR(8)) AS minor_code
         FROM item_master
        WHERE item_number = p_item_number),
     -- The bindings that reach this item, with their scope level and kind
@@ -137,13 +165,22 @@ BEGIN
         FROM ord o
        WHERE o.lvl <= COALESCE(o.lock_lvl, 9)),
     -- Fold the contributions in order, as the reference implementation does.
-    fold (attr_code, n, seq, req, dft, grp, scope, bid) AS (
+    -- rscope/rbid follow REQUIRED: they change exactly when req is set
+    -- (a set contribution, or a non-blank override_required).
+    -- dscope/dbid follow DEFAULT the same way (set contribution, or a
+    -- non-NULL override_default).
+    fold (attr_code, n, seq, req, dft, grp, scope, bid, rscope, rbid,
+          dscope, dbid) AS (
       SELECT e.attr_code, e.n,
              SMALLINT(COALESCE(e.override_sequence, e.base_seq)),
              CHAR(CASE WHEN e.override_required <> ' ' THEN e.override_required
                        ELSE e.base_req END, 1),
              VARCHAR(COALESCE(e.override_default, e.base_dft), 50),
              VARCHAR(e.base_grp, 20),
+             CHAR(e.scope, 5),
+             e.binding_id,
+             CHAR(e.scope, 5),
+             e.binding_id,
              CHAR(e.scope, 5),
              e.binding_id
         FROM eff e
@@ -161,7 +198,15 @@ BEGIN
                           ELSE f.dft END, 50),
              VARCHAR(CASE WHEN e.kind = 0 THEN e.base_grp ELSE f.grp END, 20),
              CHAR(e.scope, 5),
-             e.binding_id
+             e.binding_id,
+             CHAR(CASE WHEN e.override_required <> ' ' OR e.kind = 0
+                       THEN e.scope ELSE f.rscope END, 5),
+             CASE WHEN e.override_required <> ' ' OR e.kind = 0
+                  THEN e.binding_id ELSE f.rbid END,
+             CHAR(CASE WHEN e.override_default IS NOT NULL OR e.kind = 0
+                       THEN e.scope ELSE f.dscope END, 5),
+             CASE WHEN e.override_default IS NOT NULL OR e.kind = 0
+                  THEN e.binding_id ELSE f.dbid END
         FROM fold f
         JOIN eff e ON e.attr_code = f.attr_code AND e.n = f.n + 1),
     lst AS (
@@ -231,7 +276,9 @@ BEGIN
            COALESCE(k.scope, '') AS o_lscope, k.binding_id AS o_lbid,
            SMALLINT(COALESCE(v.cnt, 0)) AS o_cnt, COALESCE(v.txt, '') AS o_val,
            CASE WHEN f.req = 'Y' AND COALESCE(v.cnt, 0) = 0
-                 AND UPPER(p_target) = 'ITEM' THEN 'Y' ELSE 'N' END AS o_missing
+                 AND UPPER(p_target) = 'ITEM' THEN 'Y' ELSE 'N' END AS o_missing,
+           f.rscope AS o_rscope, f.rbid AS o_rbid,
+           f.dscope AS o_dscope, f.dbid AS o_dbid
       FROM fold f
       JOIN lst l           ON l.attr_code = f.attr_code AND l.n = f.n
       JOIN attribute_def d ON d.attr_code = f.attr_code
@@ -242,7 +289,8 @@ BEGIN
     PIPE (r.o_attr, r.o_label, r.o_type, r.o_len, r.o_dec, r.o_unit,
           r.o_min, r.o_max, r.o_pattern, r.o_multi, r.o_sys,
           r.o_req, r.o_dft, r.o_seq, r.o_grp, r.o_gseq, r.o_locked, r.o_scope, r.o_bid,
-          r.o_lscope, r.o_lbid, r.o_cnt, r.o_val, r.o_missing);
+          r.o_lscope, r.o_lbid, r.o_cnt, r.o_val, r.o_missing,
+          r.o_rscope, r.o_rbid, r.o_dscope, r.o_dbid);
   END FOR;
   RETURN;
 END;

@@ -13,12 +13,19 @@ attributes twice:
     demo values were generated with,
 
 and compares, per attribute: the set of effective attributes, required,
-default, sequence, locked, and the scope that last set the rule.
+default, sequence, locked, the scope that last set the rule, and the scope
+that decided "required" (REQ_SCOPE) and the scope that supplied the
+default (DFT_SCOPE).
 
 It also checks the MISSING_REQUIRED flag: an item/attribute is expected to be
 flagged exactly when the rule is required and inv/data/80_item_attribute_value.sql
 holds no value for it, and the six deliberate gaps for active items listed in
 inv/README.md must all be among them.
+
+With the class parameters (ITEM_ATTRIBUTES(item, target, major, minor)) it
+checks that each item's own class gives exactly the two-argument result, and
+that every item moved to another minor class matches resolve_rules() for the
+item in that class.
 
 The library must hold the demo data as generated (run load-inv-data.py first);
 hand-made bindings or values would show up as differences.  Read only: it runs
@@ -103,7 +110,8 @@ def resolver_rows(schema, target):
     while True:
         page = run_sql(
             "SELECT I.ITEM_NUMBER, R.ATTR_CODE, R.REQUIRED, R.DEFAULT_VALUE, "
-            "R.DISPLAY_SEQ, R.LOCKED, R.RULE_SCOPE, R.MISSING_REQUIRED "
+            "R.DISPLAY_SEQ, R.LOCKED, R.RULE_SCOPE, R.MISSING_REQUIRED, R.REQ_SCOPE, "
+            "R.DFT_SCOPE "
             "FROM %s.ITEM_MASTER I, TABLE(%s.ITEM_ATTRIBUTES(I.ITEM_NUMBER, '%s')) R "
             "ORDER BY I.ITEM_NUMBER, R.ATTR_CODE OFFSET %d ROWS FETCH FIRST %d ROWS ONLY"
             % (schema, schema, target, offset, PAGE))
@@ -115,6 +123,85 @@ def resolver_rows(schema, target):
         sys.exit("read %d resolver rows for %s, COUNT(*) says %d"
                  % (len(rows), target, expected))
     return rows
+
+
+def class_param_failures(ref, schema):
+    """ITEM_ATTRIBUTES with the class as parameters.
+
+    1. With each item's OWN class it must return exactly what the two-argument
+       call returns (every column, both targets).
+    2. With a DIFFERENT class (each item moved to another minor class) it
+       must match resolve_rules() for the item in that class.
+    """
+    failures = []
+    for target in ("ITEM", "LOT"):
+        for a, b in ((2, 4), (4, 2)):
+            call = {2: "ITEM_ATTRIBUTES(I.ITEM_NUMBER, '%s')" % target,
+                    4: "ITEM_ATTRIBUTES(I.ITEM_NUMBER, '%s', I.MAJOR_CODE, I.MINOR_CODE)" % target}
+            n = int(run_sql(
+                "SELECT COUNT(*) AS N FROM ("
+                "SELECT I.ITEM_NUMBER, R.* FROM %s.ITEM_MASTER I, TABLE(%s.%s) R "
+                "EXCEPT "
+                "SELECT I.ITEM_NUMBER, R.* FROM %s.ITEM_MASTER I, TABLE(%s.%s) R) X"
+                % (schema, schema, call[a], schema, schema, call[b]))[0]["N"])
+            if n:
+                failures.append("%s: %d rows of the %d-argument call are not in the "
+                                "%d-argument call" % (target, n, a, b))
+
+    minors = [(m[0], m[1]) for m in ref.MINORS]
+    moves = {}
+    for k, item in enumerate(ref.ITEMS):
+        for step in range(len(minors)):
+            cand = minors[(k * 7 + 3 + step) % len(minors)]
+            if cand != (item["major"], item["minor"]):
+                moves[item["num"]] = cand
+                break
+    values = ", ".join("('%s', '%s', '%s')" % (num, maj, mnr)
+                       for num, (maj, mnr) in sorted(moves.items()))
+    rows, offset = [], 0
+    while True:
+        page = run_sql(
+            "WITH P (ITEM_NUMBER, MAJ, MNR) AS (VALUES %s) "
+            "SELECT P.ITEM_NUMBER, R.ATTR_CODE, R.REQUIRED, R.DEFAULT_VALUE, "
+            "R.DISPLAY_SEQ, R.LOCKED, R.RULE_SCOPE, R.REQ_SCOPE, R.DFT_SCOPE "
+            "FROM P, TABLE(%s.ITEM_ATTRIBUTES(P.ITEM_NUMBER, 'ITEM', P.MAJ, P.MNR)) R "
+            "ORDER BY 1, 2 OFFSET %d ROWS FETCH FIRST %d ROWS ONLY"
+            % (values, schema, offset, PAGE))
+        rows += page
+        offset += PAGE
+        if len(page) < PAGE:
+            break
+    got = {}
+    for r in rows:
+        got.setdefault(norm(r["ITEM_NUMBER"]), {})[norm(r["ATTR_CODE"])] = r
+    compared = 0
+    for item in ref.ITEMS:
+        maj, mnr = moves[item["num"]]
+        exp = ref.resolve_rules(dict(item, major=maj, minor=mnr), "ITEM")
+        act = got.get(item["num"], {})
+        if set(exp) != set(act):
+            failures.append("ITEM %s in %s/%s: attributes differ: missing %s, extra %s"
+                            % (item["num"], maj, mnr, sorted(set(exp) - set(act)),
+                               sorted(set(act) - set(exp))))
+        for attr in sorted(set(exp) & set(act)):
+            e, a = exp[attr], act[attr]
+            for name, ev, av in [
+                    ("required", e["req"], norm(a["REQUIRED"])),
+                    ("default", e["dft"], norm(a["DEFAULT_VALUE"])),
+                    ("sequence", e["seq"], int(a["DISPLAY_SEQ"])),
+                    ("locked", "Y" if e["locked_at"] is not None else "N",
+                     norm(a["LOCKED"])),
+                    ("scope", e["scope"], norm(a["RULE_SCOPE"])),
+                    ("required by", e["req_scope"], norm(a["REQ_SCOPE"])),
+                    ("default from", e["dft_scope"], norm(a["DFT_SCOPE"]))]:
+                if ev != av:
+                    failures.append("ITEM %s in %s/%s %s: %s expected %r, got %r"
+                                    % (item["num"], maj, mnr, attr, name, ev, av))
+            compared += 1
+    print("Class parameters: own class identical to the 2-argument call; "
+          "%d items moved to another class, %d rules compared"
+          % (len(moves), compared))
+    return failures
 
 
 def data_file_values():
@@ -166,6 +253,8 @@ def main():
                     ("locked", "Y" if e["locked_at"] is not None else "N",
                      norm(a["LOCKED"])),
                     ("scope", e["scope"], norm(a["RULE_SCOPE"])),
+                    ("required by", e["req_scope"], norm(a["REQ_SCOPE"])),
+                    ("default from", e["dft_scope"], norm(a["DFT_SCOPE"])),
                 ]
                 for name, ev, av in pairs:
                     if ev != av:
@@ -194,6 +283,8 @@ def main():
         failures.append("active-item gaps differ from inv/README.md: missing %s, extra %s"
                         % (sorted(README_GAPS - active_gaps),
                            sorted(active_gaps - README_GAPS)))
+
+    failures += class_param_failures(ref, schema)
 
     # The reference's blocked binding: 50002 stays FIFO under the MEAT lock.
     cm = run_sql("SELECT DEFAULT_VALUE, LOCKED, LOCK_SCOPE, LOCK_BINDING_ID "

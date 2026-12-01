@@ -603,6 +603,12 @@ def resolve_rules(item, target="ITEM"):
     Locks: a rule bound with locked = 'Y' cannot be changed by any LOWER
     scope - those bindings are ignored for that attribute.  Bindings at the
     SAME scope as the lock may still refine it, and the rule stays locked.
+
+    req_scope is the scope of the binding that decided "required": a set
+    member's own rule or a non-blank override_required sets it; a single
+    attribute that only refines the default or sequence keeps it.
+    dft_scope is the same for the default: a set member's own rule or a
+    non-NULL override_default sets it.
     """
     rules = {}
     for level, scope in enumerate(SCOPE_ORDER):
@@ -632,12 +638,15 @@ def resolve_rules(item, target="ITEM"):
                     rule = dict(prior, scope=scope)
                 else:
                     # A set applies its member's own rules.
-                    rule = dict(seq=seq, req=req, dft=dft, scope=scope)
+                    rule = dict(seq=seq, req=req, dft=dft, scope=scope,
+                                req_scope=scope, dft_scope=scope)
                 rule["locked_at"] = locked_at
                 if bd["req"]:
                     rule["req"] = bd["req"]
+                    rule["req_scope"] = scope
                 if bd["dft"] is not None:
                     rule["dft"] = bd["dft"]
+                    rule["dft_scope"] = scope
                 if bd["seq"] is not None:
                     rule["seq"] = bd["seq"]
                 if bd["locked"] == "Y" and rule["locked_at"] is None:

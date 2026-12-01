@@ -36,6 +36,8 @@ dcl-c MAX_DEFAULT 50;          // ITEM_ATTRIBUTES.DEFAULT_VALUE width
 
 //-------------------------------------------------------------------
 // IVAT_resolve: an item's effective attributes, from ITEM_ATTRIBUTES.
+// The row layout is the original ivat_attr_t (see the compatibility note
+// in ivatrsv_pr.rpgle); the extended row is copied field by field.
 //-------------------------------------------------------------------
 dcl-proc IVAT_resolve export;
   dcl-pi *n varchar(132);
@@ -45,15 +47,58 @@ dcl-proc IVAT_resolve export;
     count int(10);
   end-pi;
 
-  dcl-ds row likeds(ivat_attr_t);
+  dcl-ds rows likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+  dcl-s msg varchar(132);
+  dcl-s n int(10);
+
+  msg = resolveIn(itemNumber : target : '' : '' : rows : count);
+  for n = 1 to count;
+    eval-corr attrs(n) = rows(n);
+  endfor;
+  return msg;
+end-proc;
+
+//-------------------------------------------------------------------
+// IVAT_resolveEx: the same with the extended row (ivat_attrx_t).
+//-------------------------------------------------------------------
+dcl-proc IVAT_resolveEx export;
+  dcl-pi *n varchar(132);
+    itemNumber char(15) const;
+    target char(4) const;
+    attrs likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+    count int(10);
+  end-pi;
+
+  return resolveIn(itemNumber : target : '' : '' : attrs : count);
+end-proc;
+
+//-------------------------------------------------------------------
+// resolveIn: an item's effective attributes from ITEM_ATTRIBUTES, in its
+// own class (major and minor blank) or in a proposed class.
+//-------------------------------------------------------------------
+dcl-proc resolveIn;
+  dcl-pi *n varchar(132);
+    itemNumber char(15) const;
+    target char(4) const;
+    majorCode char(8) const;
+    minorCode char(8) const;
+    attrs likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+    count int(10);
+  end-pi;
+
+  dcl-ds row likeds(ivat_attrx_t);
   dcl-s item char(15);
   dcl-s tgt char(4);
+  dcl-s major char(8);
+  dcl-s minor char(8);
   dcl-s found int(10);
   dcl-s msg varchar(132);
 
   count = 0;
   item = %upper(itemNumber);
   tgt = %upper(target);
+  major = %upper(majorCode);
+  minor = %upper(minorCode);
   if tgt <> 'ITEM' and tgt <> 'LOT';
     return 'Target must be ITEM or LOT.';
   endif;
@@ -78,8 +123,11 @@ dcl-proc IVAT_resolve export;
            coalesce(default_value, ''),
            display_seq, display_group, group_seq, locked, rule_scope,
            binding_id, lock_scope, coalesce(lock_binding_id, 0),
-           value_count, current_value, missing_required
-      from table(item_attributes(:item, :tgt)) r
+           value_count, current_value, missing_required,
+           req_scope, coalesce(req_binding_id, 0),
+           dft_scope, coalesce(dft_binding_id, 0)
+      from table(item_attributes(:item, :tgt,
+                                 nullif(:major, ''), nullif(:minor, ''))) r
      order by group_seq, display_group, display_seq, attr_code;
 
   exec sql open cResolve;
@@ -136,6 +184,45 @@ dcl-proc IVAT_validate export;
     normalized = norm;
   endif;
   return msg;
+end-proc;
+
+//-------------------------------------------------------------------
+// IVAT_validateFragment: a "contains" search fragment of a CHAR attribute.
+//-------------------------------------------------------------------
+dcl-proc IVAT_validateFragment export;
+  dcl-pi *n varchar(132);
+    attrCode char(20) const;
+    fragment varchar(500) const;
+    normalized varchar(500) options(*nopass : *omit);
+  end-pi;
+
+  dcl-ds def likeds(ivat_def_t);
+  dcl-s msg varchar(132);
+  dcl-s text varchar(500);
+
+  text = %trim(fragment);
+  if %parms() >= 3 and %addr(normalized) <> *null;
+    normalized = '';
+  endif;
+  msg = IVAT_getDef(attrCode : def);
+  if msg <> '';
+    return msg;
+  endif;
+  if def.dataType <> 'CHAR';
+    return %trim(def.label) + ' is not a text attribute; contains ' +
+           'applies to text only.';
+  endif;
+  if text = '';
+    return 'Enter the text to look for in ' + %trim(def.label) + '.';
+  endif;
+  if %len(text) > def.maxLength;
+    return %trim(def.label) + ': at most ' + %char(def.maxLength) +
+           ' characters.';
+  endif;
+  if %parms() >= 3 and %addr(normalized) <> *null;
+    normalized = text;
+  endif;
+  return '';
 end-proc;
 
 //-------------------------------------------------------------------
@@ -502,6 +589,228 @@ dcl-proc IVAT_syncSystemValues export;
     endif;
   endif;
   return msg;
+end-proc;
+
+//-------------------------------------------------------------------
+// IVAT_syncSystemValuesInTx: the same, inside the caller's unit of
+// work.  No COMMIT and no ROLLBACK: the caller ends the transaction.
+//-------------------------------------------------------------------
+dcl-proc IVAT_syncSystemValuesInTx export;
+  dcl-pi *n varchar(132);
+    itemNumber char(15) const;
+    changedCount int(10) options(*nopass : *omit);
+  end-pi;
+
+  dcl-s msg varchar(132);
+  dcl-s changed int(10);
+
+  msg = syncItems(%upper(itemNumber) : changed);
+  if %parms() >= 2 and %addr(changedCount) <> *null;
+    changedCount = 0;
+    if msg = '';
+      changedCount = changed;
+    endif;
+  endif;
+  return msg;
+end-proc;
+
+//-------------------------------------------------------------------
+// IVAT_previewClassChange: the effect of a class change on an item's
+// attributes.  "Now" and "after" both come from ITEM_ATTRIBUTES, "after"
+// with the proposed class as its parameters; item_master is only read.
+// The re-sync on save stores each system attribute's resolved default, so
+// "after" counts a system attribute as having that default as its value.
+//-------------------------------------------------------------------
+dcl-proc IVAT_previewClassChange export;
+  dcl-pi *n varchar(132);
+    itemNumber char(15) const;
+    expectedChangedAt timestamp const;
+    newMajor char(8) const;
+    newMinor char(8) const;
+    impact likeds(ivat_clsimpact_t);
+    errField char(10);
+  end-pi;
+
+  dcl-c COST_ATTR 'COST_METHOD';
+
+  dcl-ds before likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+  dcl-ds after likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+  dcl-s nBefore int(10);
+  dcl-s nAfter int(10);
+  dcl-s stored char(20) dim(IVAT_MAX_VALUES);
+  dcl-s storedRows int(10) dim(IVAT_MAX_VALUES);
+  dcl-s nStored int(10);
+  dcl-s code char(20);
+  dcl-s rowCount int(10);
+  dcl-s expected timestamp;
+  dcl-s lockItem char(15);
+  dcl-s item char(15);
+  dcl-s major char(8);
+  dcl-s minor char(8);
+  dcl-s found int(10);
+  dcl-s msg varchar(132);
+  dcl-s norm varchar(500);
+  dcl-s bx int(10);
+  dcl-s ax int(10);
+  dcl-s sx int(10);
+  dcl-s inBefore ind;
+  dcl-s inAfter ind;
+  dcl-s missingNow ind;
+  dcl-s wasMissing ind;
+
+  clear impact;
+  errField = '';
+  item = %upper(itemNumber);
+  major = %upper(newMajor);
+  minor = %upper(newMinor);
+  expected = expectedChangedAt;
+
+  exec sql select count(*) into :found from minor_class
+            where major_code = :major and minor_code = :minor;
+  if sqlcode < 0;
+    return sqlMsg('Reading the class');
+  endif;
+  if found = 0;
+    return 'Minor class ' + %trim(minor) + ' does not exist in major ' +
+           %trim(major) + '.';
+  endif;
+
+  // The item as the caller showed it, locked (not changed) until the
+  // caller ends the transaction, so the figures describe that version.
+  exec sql select item_number into :lockItem
+             from item_master
+            where item_number = :item and changed_at = :expected
+             with rs use and keep exclusive locks;
+  if sqlcode = 100;
+    errField = 'VERSION';
+    return 'Item ' + %trim(item) + ' was changed or removed by someone ' +
+           'else since it was shown.';
+  elseif sqlcode < 0;
+    return sqlMsg('Locking item ' + %trim(item));
+  endif;
+
+  // Now, and in the proposed class.
+  msg = resolveIn(item : 'ITEM' : '' : '' : before : nBefore);
+  if msg = '';
+    msg = resolveIn(item : 'ITEM' : major : minor : after : nAfter);
+  endif;
+  if msg <> '';
+    return msg;
+  endif;
+
+  // The re-sync on save refuses a system default that is not a valid
+  // value: refuse the preview the same way.
+  for ax = 1 to nAfter;
+    if after(ax).systemFlag = 'Y' and after(ax).hasDefault = 'Y';
+      msg = IVAT_validate(after(ax).attrCode : after(ax).defaultValue : norm);
+      if msg <> '';
+        return 'Item ' + %trim(item) + ': the rules give ' +
+               %trim(after(ax).attrCode) + ' the default ''' +
+               after(ax).defaultValue + ''', which is not valid. ' + msg;
+      endif;
+    endif;
+  endfor;
+
+  exec sql declare cStored cursor for
+    select attr_code, count(*) from item_attribute_value
+     where item_number = :item
+     group by attr_code
+     order by attr_code;
+  exec sql open cStored;
+  if sqlcode < 0;
+    return sqlMsg('Reading item values');
+  endif;
+  dow 1 = 1;
+    exec sql fetch next from cStored into :code, :rowCount;
+    if sqlcode <> 0;
+      leave;
+    endif;
+    if nStored = IVAT_MAX_VALUES;
+      msg = 'Item ' + %trim(item) + ' has values for more than ' +
+            %char(IVAT_MAX_VALUES) + ' attributes; it cannot be previewed.';
+      leave;
+    endif;
+    nStored += 1;
+    stored(nStored) = code;
+    storedRows(nStored) = rowCount;
+  enddo;
+  if msg = '' and sqlcode < 0;
+    msg = sqlMsg('Reading item values');
+  endif;
+  exec sql close cStored;
+  if msg <> '';
+    return msg;
+  endif;
+
+  // Stored values that apply now and would not.
+  impact.storedAttrs = nStored;
+  for sx = 1 to nStored;
+    inBefore = *off;
+    for bx = 1 to nBefore;
+      if before(bx).attrCode = stored(sx);
+        inBefore = *on;
+        leave;
+      endif;
+    endfor;
+    inAfter = *off;
+    for ax = 1 to nAfter;
+      if after(ax).attrCode = stored(sx);
+        inAfter = *on;
+        leave;
+      endif;
+    endfor;
+    if not inAfter;
+      impact.notApplying += storedRows(sx);
+      if inBefore;
+        impact.stopApplying += storedRows(sx);
+        impact.stopAttrs += 1;
+      endif;
+    endif;
+  endfor;
+
+  for bx = 1 to nBefore;
+    if before(bx).missingRequired = 'Y';
+      impact.missingBefore += 1;
+    endif;
+    if before(bx).attrCode = COST_ATTR;
+      if before(bx).hasDefault = 'Y';
+        impact.costBefore = before(bx).defaultValue;
+      endif;
+      impact.costScopeBefore = before(bx).dftScope;
+      impact.costLockedBefore = before(bx).locked;
+    endif;
+  endfor;
+
+  for ax = 1 to nAfter;
+    // After the re-sync a system attribute holds its default, if any.
+    if after(ax).systemFlag = 'Y';
+      missingNow = (after(ax).required = 'Y' and after(ax).hasDefault = 'N');
+    else;
+      missingNow = (after(ax).missingRequired = 'Y');
+    endif;
+    if missingNow;
+      impact.missingAfter += 1;
+      wasMissing = *off;
+      for bx = 1 to nBefore;
+        if before(bx).attrCode = after(ax).attrCode;
+          wasMissing = (before(bx).missingRequired = 'Y');
+          leave;
+        endif;
+      endfor;
+      if not wasMissing;
+        impact.becomeMissing += 1;
+      endif;
+    endif;
+    if after(ax).attrCode = COST_ATTR;
+      if after(ax).hasDefault = 'Y';
+        impact.costAfter = after(ax).defaultValue;
+      endif;
+      impact.costScopeAfter = after(ax).dftScope;
+      impact.costLockedAfter = after(ax).locked;
+    endif;
+  endfor;
+
+  return '';
 end-proc;
 
 //===================================================================

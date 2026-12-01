@@ -4,26 +4,57 @@
 // IVITEMR - Work with Items (INVMNU option 1)
 //
 // Lists ITEM_MASTER with a position-to item number, major/minor/status
-// filters and a description "contains" search, and maintains one item at a
-// time: 2=Change, 4=Delete, 5=Display, F6=Add.
+// filters, a description "contains" search and a "missing required
+// attributes only" filter, and maintains one item at a time: 2=Change,
+// 4=Delete, 5=Display, 8=Attributes (CALL IVIATR), F6=Add.
 //
-// Every item has exactly one ITEM_COSTING row.  Add writes both rows in one
-// commit.  Delete removes the item together with its cost row, attribute
-// values, ITEM-scope attribute bindings and item-specific unit conversions
-// in one commit, after a confirmation screen that offers F10 = set status O
+// CALL IVITEMR PARM('<item>') (item char(15)) shows that item's display
+// screen only and returns: other programs use it for "5=Display item".
+//
+// Every item has exactly one ITEM_COSTING row.  Add writes both rows and
+// the item's system attribute values (COST_METHOD) in one commit.  Delete
+// removes the item together with its cost row, attribute values,
+// ITEM-scope attribute bindings and item-specific unit conversions in one
+// commit, after a confirmation screen that offers F10 = set status O
 // (obsolete) instead.
 //
+// The detail screen shows the resolved cost method (with the scope that
+// set it and whether it is locked) and the number of missing required
+// attributes, both from IVATRSV (IVAT_resolveEx, i.e. ITEM_ATTRIBUTES).
+// Changing the major or minor class asks for confirmation first, showing
+// what IVAT_previewClassChange reports: stored values that will no longer
+// apply, required attributes that will become missing and the cost method
+// before and after.  The class change and the re-sync of system values
+// (IVAT_syncSystemValuesInTx) are one commit.
+//
 // The program runs under commitment control (COMMIT(*CHG)); every change is
-// ended with an explicit COMMIT or ROLLBACK.
+// ended with an explicit COMMIT or ROLLBACK.  IVATRSV runs in this
+// program's activation group, so its in-transaction procedures join the
+// same unit of work.
 //////////////////////////////////////////////////////////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
 ctl-opt datfmt(*iso) timfmt(*iso);
 ctl-opt option(*srcstmt : *nodebugio);
+ctl-opt bnddir('INV');
 
 dcl-f ivitemd workstn sfile(itmsfl : rrn) sfile(msgsfl : msgrrn);
 
 /copy ivp_pr.rpgle
+/copy ivatrsv_pr.rpgle
+
+// Optional: show one item's display screen and return.  A caller that
+// passes pMessage receives the reason when the screen could not be shown
+// (for example, the item no longer exists); otherwise it is shown here.
+dcl-pi *n;
+  pShowItem char(15) const options(*nopass);
+  pMessage char(132) options(*nopass);
+end-pi;
+
+// Item attribute values (the item number is char(15), as IVIATR's).
+dcl-pr iviatr extpgm('IVIATR');
+  item char(15) const;
+end-pr;
 
 dcl-ds pgmStatus psds qualified;
   programName char(10) pos(334);
@@ -92,6 +123,7 @@ dcl-s fltMinor char(8);
 dcl-s fltStatus char(1);
 dcl-s fltDesc varchar(30);              // upper case, used in the query
 dcl-s fltDescText varchar(30);          // as typed
+dcl-s fltMiss char(1);                  // Y = missing required attributes only
 dcl-s filterChanged ind;
 dcl-s filterError ind;
 
@@ -101,6 +133,7 @@ dcl-s wMajor char(8);
 dcl-s wMinor char(8);
 dcl-s wStatus char(1);
 dcl-s wDesc varchar(30);
+dcl-s wMiss char(1);
 
 // Detail and delete processing.
 dcl-s mode char(1);                    // A = add, C = change, D = display
@@ -108,6 +141,8 @@ dcl-s curItem char(15);
 dcl-s detailDone ind;
 dcl-s errFound ind;
 dcl-s found ind;
+dcl-s readFailed ind;                  // readItem: an SQL error, not "not found"
+dcl-s readState char(5);
 dcl-s badOpt ind;
 dcl-s cntCost int(10);
 dcl-s cntValues int(10);
@@ -122,10 +157,54 @@ dcl-s committed ind;
 dcl-s recount ind;
 dcl-s statusConfirmed ind;
 
+// Attribute information shown on the detail screen, and class changes.
+dcl-ds attrs likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+dcl-s nAttrs int(10);
+dcl-s ax int(10);                      // attribute index (readAttrInfo only)
+dcl-s attrMsg varchar(132);
+dcl-s costShown varchar(40);
+dcl-s missShown int(10);
+dcl-ds shownImpact likeds(ivat_clsimpact_t);
+dcl-ds checkImpact likeds(ivat_clsimpact_t);
+dcl-s classChanged ind;
+dcl-s classConfirmed ind;
+dcl-s previewMsg varchar(132);
+dcl-s syncMsg varchar(132);
+dcl-s nSynced int(10);
+dcl-s previewField char(10);
+dcl-s costStatus int(10);
+dcl-s costCheckState char(5);          // SQLSTATE of a failed cost check
+dcl-c COST_STORED 1;
+dcl-c COST_MISSING 0;
+dcl-c COST_CHECK_FAILED -1;
+dcl-s attrUnavail ind;                 // the resolver failed: no figures
+dcl-s costStored varchar(100);
+
 exec sql set option commit = *chg, closqlcsr = *endmod, datfmt = *iso,
                     naming = *sys;
 
 spgmq = pgmStatus.programName;
+
+// CALL IVITEMR PARM('<item>'): the display screen of one item only.
+if %parms() >= 1;
+  if %parms() >= 2;
+    pMessage = '';
+  endif;
+  mode = 'D';
+  curItem = %upper(pShowItem);
+  exsr editItem;
+  // A message still pending means the item could not be displayed.
+  if msgCount > 0;
+    if %parms() >= 2;
+      pMessage = pendingMsgs(1);
+    else;
+      exsr showNotShown;
+    endif;
+  endif;
+  *inlr = *on;
+  return;
+endif;
+
 exsr loadList;
 
 dow not exitPgm;
@@ -173,16 +252,22 @@ begsr loadList;
   *in50 = *off;
   *in51 = *off;
 
+  // "Missing required only" asks the resolver, ITEM_ATTRIBUTES, about
+  // each item that passes the other filters; nothing here knows the rules.
   exec sql declare itemList cursor for
-    select item_number, description, major_code, minor_code, base_uom,
-           status
-      from item_master
-     where item_number >= :posItem
-       and (:fltMajor = ' ' or major_code = :fltMajor)
-       and (:fltMinor = ' ' or minor_code = :fltMinor)
-       and (:fltStatus = ' ' or status = :fltStatus)
-       and (:fltDesc = '' or locate(:fltDesc, upper(description)) > 0)
-     order by item_number
+    select i.item_number, i.description, i.major_code, i.minor_code,
+           i.base_uom, i.status
+      from item_master i
+     where i.item_number >= :posItem
+       and (:fltMajor = ' ' or i.major_code = :fltMajor)
+       and (:fltMinor = ' ' or i.minor_code = :fltMinor)
+       and (:fltStatus = ' ' or i.status = :fltStatus)
+       and (:fltDesc = '' or locate(:fltDesc, upper(i.description)) > 0)
+       and (:fltMiss <> 'Y'
+            or exists (select 1
+                         from table(item_attributes(i.item_number, 'ITEM')) r
+                        where r.missing_required = 'Y'))
+     order by i.item_number
      for read only;
 
   exec sql open itemList;
@@ -192,6 +277,9 @@ begsr loadList;
     dow sflCount < 9999;
       exec sql fetch itemList into :listRow;
       if sqlcode = 100 or sqlcode < 0;
+        if sqlcode < 0;
+          setMsg('The item list could not be read (SQLSTATE ' + sqlstate + ').');
+        endif;
         leave;
       endif;
       lopt = '';
@@ -219,6 +307,7 @@ begsr loadList;
   sfmin = fltMinor;
   sfsts = fltStatus;
   sfdesc = fltDescText;
+  sfmiss = fltMiss;
   srcdnbr = 1;
 
 endsr;
@@ -272,17 +361,20 @@ begsr applyFilters;
   *in61 = *off;
   *in62 = *off;
   *in63 = *off;
+  *in71 = *off;
 
   wPos = %upper(%trim(spositem));
   wMajor = %upper(%trim(sfmaj));
   wMinor = %upper(%trim(sfmin));
   wStatus = %upper(sfsts);
   wDesc = %upper(%trim(sfdesc));
+  wMiss = %upper(sfmiss);
 
   spositem = wPos;
   sfmaj = wMajor;
   sfmin = wMinor;
   sfsts = wStatus;
+  sfmiss = wMiss;
 
   if wMajor <> '' and not majorExists(wMajor);
     *in61 = *on;
@@ -311,17 +403,24 @@ begsr applyFilters;
     setMsg('Status filter must be A, I, O or blank.');
   endif;
 
+  if wMiss <> ' ' and wMiss <> 'Y';
+    *in71 = *on;
+    filterError = *on;
+    setMsg('Missing required only must be Y or blank.');
+  endif;
+
   if filterError;
     leavesr;
   endif;
 
   if wPos <> posItem or wMajor <> fltMajor or wMinor <> fltMinor
-     or wStatus <> fltStatus or wDesc <> fltDesc;
+     or wStatus <> fltStatus or wDesc <> fltDesc or wMiss <> fltMiss;
     posItem = wPos;
     fltMajor = wMajor;
     fltMinor = wMinor;
     fltStatus = wStatus;
     fltDesc = wDesc;
+    fltMiss = wMiss;
     fltDescText = %trim(sfdesc);
     exsr loadList;
     filterChanged = *on;
@@ -364,7 +463,7 @@ begsr takeOptions;
       *in50 = not isValidOption(sel(i).opt);
       if *in50 and srcdnbr = 0;
         srcdnbr = sel(i).rrn;
-        setMsg('Option ' + %trim(sel(i).opt) + ' is not valid. Use 2, 4 or 5.');
+        setMsg('Option ' + %trim(sel(i).opt) + ' is not valid. Use 2, 4, 5 or 8.');
       endif;
       update itmsfl;
     endfor;
@@ -392,6 +491,11 @@ begsr takeOptions;
       when sel(i).opt = '5';
         mode = 'D';
         exsr editItem;
+      when sel(i).opt = '8';
+        // The list is reloaded after the options, so the row shows the
+        // item as IVIATR left it (and leaves a "missing only" list once
+        // its gaps are filled).
+        iviatr(curItem);
     endsl;
   endfor;
 
@@ -412,10 +516,11 @@ begsr editItem;
   else;
     exsr readItem;
     if not found;
-      setMsg('Item ' + %trim(curItem) + ' no longer exists.');
+      exsr notReadMsg;
       leavesr;
     endif;
   endif;
+  exsr readAttrInfo;
   origItem = item;
   exsr clearErrors;
   detailDone = *off;
@@ -474,7 +579,62 @@ begsr readItem;
       from item_master i
       left join item_costing c on c.item_number = i.item_number
      where i.item_number = :curItem;
+  // Three answers: found (SQLCODE 0), gone (100), and anything else,
+  // including a warning such as +335, which is a read failure reported with
+  // its SQLSTATE.  Only 100 means the item no longer exists.
   found = (sqlcode = 0);
+  readFailed = (sqlcode <> 0 and sqlcode <> 100);
+  readState = sqlstate;
+
+endsr;
+
+//------------------------------------------------------------------------
+// The message for an item that readItem did not return.
+//------------------------------------------------------------------------
+begsr notReadMsg;
+
+  if readFailed;
+    setMsg('Item ' + %trim(curItem) + ' could not be read (SQLSTATE '
+           + readState + ').');
+  else;
+    setMsg('Item ' + %trim(curItem) + ' no longer exists.');
+  endif;
+
+endsr;
+
+//------------------------------------------------------------------------
+// The resolved cost method and the number of missing required attributes
+// of item CURITEM, from IVATRSV (ITEM_ATTRIBUTES).  Nothing is worked out
+// here: the resolver says which rule applies and where it comes from.
+//------------------------------------------------------------------------
+begsr readAttrInfo;
+
+  costShown = '(none)';
+  missShown = 0;
+  attrUnavail = *off;
+  if mode = 'A';
+    leavesr;
+  endif;
+  attrMsg = IVAT_resolveEx(curItem : 'ITEM' : attrs : nAttrs);
+  if attrMsg <> '';
+    // No figures at all: say so rather than show a count of 0.
+    attrUnavail = *on;
+    costShown = '(not available, see message)';
+    setMsg(attrMsg);
+    leavesr;
+  endif;
+  for ax = 1 to nAttrs;
+    if attrs(ax).missingRequired = 'Y';
+      missShown += 1;
+    endif;
+    if attrs(ax).attrCode = 'COST_METHOD';
+      if attrs(ax).hasDefault = 'Y';
+        // The binding that supplied the default is the method's source.
+        costShown = costDesc(attrs(ax).defaultValue : attrs(ax).dftScope :
+                             attrs(ax).locked : item.major : item.minor : 27);
+      endif;
+    endif;
+  endfor;
 
 endsr;
 
@@ -494,6 +654,8 @@ begsr showDetail;
 
   *in32 = (mode = 'D');                 // protect every field
   *in33 = (mode <> 'A');                // protect the item number
+  *in34 = (mode = 'A' or attrUnavail);  // no attribute figures to show
+  *in35 = (not *in34 and missShown > 0);
 
   ditem = item.itemNo;
   ddesc = item.descr;
@@ -515,6 +677,13 @@ begsr showDetail;
   dcrtat = item.createdAtText;
   dmajdsc = majorDesc(item.major);
   dmindsc = minorDesc(item.major : item.minor);
+  if mode = 'A';
+    dcostm = '(from the class, on add)';
+    dmiss = 0;
+  else;
+    dcostm = costShown;
+    dmiss = missShown;
+  endif;
 
   if mode = 'D';
     fkeys = 'Enter=Return   F3=Exit   F12=Cancel';
@@ -672,11 +841,36 @@ begsr insertItem;
     leavesr;
   endif;
 
+  // System attribute values (COST_METHOD) from the rules of the item's
+  // class, in this same unit of work: the item is never stored without
+  // its resolved cost method.
+  syncMsg = IVAT_syncSystemValuesInTx(item.itemNo : nSynced);
+  if syncMsg = '';
+    costStatus = costMethodStored(item.itemNo);
+    if costStatus <> COST_STORED;
+      syncMsg = costCheckText(costStatus : item.major : item.minor);
+    endif;
+  endif;
+  if syncMsg <> '';
+    exec sql rollback;
+    setMsg('Item ' + %trim(item.itemNo) + ' not added: ' + syncMsg);
+    leavesr;
+  endif;
+
   exsr commitTx;
   if not committed;
     leavesr;
   endif;
-  setMsg('Item ' + %trim(item.itemNo) + ' added.');
+  costStored = '';
+  exec sql select coalesce(max(val_char), '') into :costStored
+             from item_attribute_value
+            where item_number = :item.itemNo and attr_code = 'COST_METHOD';
+  if sqlcode = 0 and costStored <> '';
+    setMsg('Item ' + %trim(item.itemNo) + ' added; cost method ' +
+           %trim(costStored) + ' stored.');
+  else;
+    setMsg('Item ' + %trim(item.itemNo) + ' added.');
+  endif;
   posItem = item.itemNo;                // show the new item at the top
   detailDone = *on;
 
@@ -699,6 +893,36 @@ begsr updateItem;
   if origItem.status = 'A' and item.status <> 'A';
     exsr confirmStatus;
     if not statusConfirmed;
+      leavesr;
+    endif;
+  endif;
+
+  // A new major or minor class changes which attribute rules apply:
+  // confirm with the figures, then check that they still hold.
+  classChanged = (item.major <> origItem.major or item.minor <> origItem.minor);
+  if classChanged;
+    exsr confirmClass;
+    if not classConfirmed;
+      leavesr;
+    endif;
+
+    // The preview locks the item at the version that was read (until the
+    // commit) and measures it again inside this transaction.
+    previewMsg = IVAT_previewClassChange(item.itemNo : origItem.changedAt :
+                                         item.major : item.minor :
+                                         checkImpact : previewField);
+    if previewField = 'VERSION';
+      exsr changedMeanwhile;
+      leavesr;
+    elseif previewMsg <> '';
+      exec sql rollback;
+      setMsg('Item ' + %trim(item.itemNo) + ' was not changed: ' + previewMsg);
+      leavesr;
+    endif;
+    if not sameImpact(checkImpact : shownImpact);
+      exec sql rollback;
+      setMsg('The attribute rules for item ' + %trim(item.itemNo) +
+             ' changed meanwhile. Nothing saved: Enter shows the new figures.');
       leavesr;
     endif;
   endif;
@@ -757,11 +981,36 @@ begsr updateItem;
     endif;
   endif;
 
+  // The new class's rules decide the system values: re-sync them in the
+  // same commit as the class change, and never commit an item without its
+  // resolved cost method.
+  if classChanged;
+    syncMsg = IVAT_syncSystemValuesInTx(item.itemNo : nSynced);
+    if syncMsg = '';
+      costStatus = costMethodStored(item.itemNo);
+      if costStatus <> COST_STORED;
+        syncMsg = costCheckText(costStatus : item.major : item.minor);
+      endif;
+    endif;
+    if syncMsg <> '';
+      exec sql rollback;
+      setMsg('Item ' + %trim(item.itemNo) + ' not changed: ' + syncMsg);
+      leavesr;
+    endif;
+  endif;
+
   exsr commitTx;
   if not committed;
     leavesr;
   endif;
-  setMsg('Item ' + %trim(item.itemNo) + ' changed.');
+  if classChanged;
+    setMsg('Item ' + %trim(item.itemNo) + ' changed; class now ' +
+           %trim(item.major) + '/' + %trim(item.minor) + ', cost method ' +
+           costDesc(shownImpact.costAfter : shownImpact.costScopeAfter :
+                    shownImpact.costLockedAfter : item.major : item.minor : 40) + '.');
+  else;
+    setMsg('Item ' + %trim(item.itemNo) + ' changed.');
+  endif;
   detailDone = *on;
 
 endsr;
@@ -808,6 +1057,145 @@ begsr confirmStatus;
 endsr;
 
 //------------------------------------------------------------------------
+// CALL IVITEMR PARM(item) from a command line, and the item could not be
+// shown: say why on a screen of its own instead of returning silently.
+//------------------------------------------------------------------------
+begsr showNotShown;
+
+  ctitle = center('Display Item' : %len(ctitle));
+  cln01 = 'Item number . . . . :  ' + %trim(curItem);
+  cln02 = '';
+  cln03 = fitLine(pendingMsgs(1));
+  cln04 = '';
+  cln05 = '';
+  cln06 = '';
+  cln07 = '';
+  cln08 = '';
+  cln09 = '';
+  cln10 = '';
+  cln11 = '';
+  cln12 = '';
+  cwarn = '';
+  chint = 'Press Enter to return.';
+  fkeys = 'Enter=Return   F3=Exit   F12=Cancel';
+  msgCount = 0;                         // shown above, not on line 24
+  msgMark = 0;
+  write footer;
+  exsr showMsgs;
+  exfmt confirm;
+
+endsr;
+
+//------------------------------------------------------------------------
+// Confirmation before a change moves the item to another major or minor
+// class.  The figures come from IVAT_previewClassChange, which reads the
+// item now and in the new class from ITEM_ATTRIBUTES and writes nothing.
+// F12 saves nothing and puts the old class back on the detail screen.
+//------------------------------------------------------------------------
+begsr confirmClass;
+
+  classConfirmed = *off;
+  // Measured on the version this screen was built from: if the item has
+  // changed since, reload it instead of confirming figures for another
+  // version.
+  previewMsg = IVAT_previewClassChange(item.itemNo : origItem.changedAt :
+                                       item.major : item.minor :
+                                       shownImpact : previewField);
+  // Nothing is pending here; ending the transaction releases the row lock
+  // the preview took, so the item is not held while the screen is up.
+  exec sql rollback;
+  if previewField = 'VERSION';
+    exsr changedMeanwhile;
+    leavesr;
+  endif;
+  if previewMsg <> '';
+    setMsg('The class change cannot be checked: ' + previewMsg);
+    leavesr;
+  endif;
+  // An item must keep a resolved cost method.
+  if shownImpact.costAfter = '';
+    setMsg('Item ' + %trim(item.itemNo) + ' not changed: '
+           + noCostText(item.major : item.minor));
+    leavesr;
+  endif;
+
+  // Every line is built to fit the 76-character CLNnn fields (fitLine
+  // marks a line it had to shorten, rather than cutting it silently).
+  ctitle = center('Confirm Class Change of Item' : %len(ctitle));
+  cln01 = fitLine('Item number . . . . :  ' + %trim(item.itemNo));
+  cln02 = fitLine('Description . . . . :  ' + %trim(item.descr));
+  cln03 = fitLine('Major / minor class :  ' + %trim(origItem.major) + ' / '
+          + %trim(origItem.minor) + '  ->  ' + %trim(item.major) + ' / '
+          + %trim(item.minor));
+  cln04 = fitLine('Cost method now . . :  ' + costDesc(shownImpact.costBefore :
+          shownImpact.costScopeBefore : shownImpact.costLockedBefore :
+          origItem.major : origItem.minor : 40));
+  if shownImpact.costBefore = shownImpact.costAfter;
+    cln05 = fitLine('Cost method after . :  ' + costDesc(shownImpact.costAfter :
+            shownImpact.costScopeAfter : shownImpact.costLockedAfter :
+            item.major : item.minor : 40) + '  (unchanged)');
+  else;
+    cln05 = fitLine('Cost method after . :  ' + costDesc(shownImpact.costAfter :
+            shownImpact.costScopeAfter : shownImpact.costLockedAfter :
+            item.major : item.minor : 40) + '  (changes)');
+  endif;
+  cln06 = '';
+  cln07 = 'Values that will no longer apply . . . :  '
+          + %char(shownImpact.stopApplying);
+  if shownImpact.stopApplying > 0;
+    cln07 = fitLine(%trimr(cln07) + ' (' + countText(shownImpact.stopAttrs :
+            'attribute') + ')');
+  endif;
+  cln08 = '  They are kept; 8=Attributes lists them under "no longer applies".';
+  cln09 = '';
+  if shownImpact.notApplying > shownImpact.stopApplying;
+    cln09 = fitLine('  Values not applying in the new class, in all :  '
+            + %char(shownImpact.notApplying));
+  endif;
+  cln10 = 'Required attributes becoming missing . :  '
+          + %char(shownImpact.becomeMissing);
+  cln11 = fitLine('Required attributes missing afterwards :  '
+          + %char(shownImpact.missingAfter) + '  (now '
+          + %char(shownImpact.missingBefore) + ')');
+  cln12 = 'Saved in one commit with the re-sync of the system values (cost method).';
+  cwarn = '';
+  if shownImpact.stopApplying > 0 or shownImpact.becomeMissing > 0
+     or shownImpact.costBefore <> shownImpact.costAfter;
+    cwarn = 'Check the figures above before you confirm.';
+  endif;
+  if origItem.status = 'A' and item.status <> 'A';
+    cwarn = fitLine('The new status ' + item.status + ' is saved with it. ' + cwarn);
+  endif;
+  chint = 'Press Enter to change the class, or F12 to cancel (nothing is saved).';
+  fkeys = 'Enter=Confirm   F3=Exit   F12=Cancel';
+
+  dow 1 = 1;
+    write footer;
+    exsr showMsgs;
+    exfmt confirm;
+    if *in10;
+      setMsg('F10 is not available here.');
+      iter;
+    endif;
+    leave;
+  enddo;
+
+  if *in03;
+    exitPgm = *on;
+    detailDone = *on;
+    leavesr;
+  endif;
+  if *in12;
+    item.major = origItem.major;
+    item.minor = origItem.minor;
+    setMsg('Class not changed and nothing saved. Enter saves the other changes.');
+    leavesr;
+  endif;
+  classConfirmed = *on;
+
+endsr;
+
+//------------------------------------------------------------------------
 // The item or its cost row changed since it was read: undo, reload the
 // current values and let the user enter the change again.
 //------------------------------------------------------------------------
@@ -817,10 +1205,11 @@ begsr changedMeanwhile;
   curItem = item.itemNo;
   exsr readItem;
   if found;
+    exsr readAttrInfo;
     origItem = item;
     setMsg('Item changed by another job meanwhile: values reloaded, enter changes again.');
   else;
-    setMsg('Item ' + %trim(curItem) + ' no longer exists.');
+    exsr notReadMsg;
     detailDone = *on;
   endif;
 
@@ -839,7 +1228,7 @@ begsr deleteItem;
 
     exsr readItem;
     if not found;
-      setMsg('Item ' + %trim(curItem) + ' no longer exists.');
+      exsr notReadMsg;
       leavesr;
     endif;
 
@@ -1091,7 +1480,7 @@ dcl-proc isValidOption;
     opt char(2) const;
   end-pi;
 
-  return (opt = '2' or opt = '4' or opt = '5');
+  return (opt = '2' or opt = '4' or opt = '5' or opt = '8');
 
 end-proc;
 
@@ -1203,3 +1592,146 @@ dcl-proc statusText;
 
 end-proc;
 
+//------------------------------------------------------------------------
+// A resolved cost method with where it comes from, for example
+// "FIFO  (MEAT, locked)", "AVG  (DAIRY/MILK)" or "STD  (item override)".
+// MAJOR and MINOR name the item's class (the binding that reached it);
+// a text longer than WIDTH drops the major from a MINOR source.
+//------------------------------------------------------------------------
+dcl-proc costDesc;
+  dcl-pi *n varchar(40);
+    method varchar(30) const;
+    scope char(5) const;
+    locked char(1) const;
+    major char(8) const;
+    minor char(8) const;
+    width int(10) const;
+  end-pi;
+
+  dcl-s src varchar(30);
+  dcl-s text varchar(60);
+
+  if method = '';
+    return '(none)';
+  endif;
+  select;
+    when scope = 'MAJOR';
+      src = %trim(major);
+    when scope = 'MINOR';
+      src = %trim(major) + '/' + %trim(minor);
+    when scope = 'ITEM' and locked = 'Y';
+      src = 'item';
+    when scope = 'ITEM';
+      src = 'item override';
+    other;
+      src = %trim(scope);
+  endsl;
+  if locked = 'Y';
+    src += ', locked';
+  endif;
+  text = %trim(method) + '  (' + src + ')';
+  if %len(text) > width and scope = 'MINOR';
+    src = %trim(minor);
+    if locked = 'Y';
+      src += ', locked';
+    endif;
+    text = %trim(method) + '  (' + src + ')';
+  endif;
+  if %len(text) > 40;
+    return %subst(text : 1 : 40);
+  endif;
+  return text;
+
+end-proc;
+
+// Two class-change previews give the same figures.
+dcl-proc sameImpact;
+  dcl-pi *n ind;
+    a likeds(ivat_clsimpact_t) const;
+    b likeds(ivat_clsimpact_t) const;
+  end-pi;
+
+  return a.storedAttrs = b.storedAttrs
+     and a.stopApplying = b.stopApplying
+     and a.stopAttrs = b.stopAttrs
+     and a.notApplying = b.notApplying
+     and a.missingBefore = b.missingBefore
+     and a.missingAfter = b.missingAfter
+     and a.becomeMissing = b.becomeMissing
+     and a.costBefore = b.costBefore
+     and a.costScopeBefore = b.costScopeBefore
+     and a.costLockedBefore = b.costLockedBefore
+     and a.costAfter = b.costAfter
+     and a.costScopeAfter = b.costScopeAfter
+     and a.costLockedAfter = b.costLockedAfter;
+
+end-proc;
+
+// The item's resolved cost method is stored: ITEM_ATTRIBUTES gives
+// COST_METHOD a default and the stored value equals it.  Read inside the
+// caller's transaction, so it sees the values just synchronised.
+// Returns COST_STORED, COST_MISSING, or COST_CHECK_FAILED (SQL error; its
+// SQLSTATE is left in costCheckState).
+dcl-proc costMethodStored;
+  dcl-pi *n int(10);
+    itemNo char(15) const;
+  end-pi;
+
+  dcl-s n int(10);
+
+  exec sql select count(*) into :n
+             from table(item_attributes(:itemNo, 'ITEM')) r
+            where r.attr_code = 'COST_METHOD'
+              and r.default_value is not null
+              and r.value_count > 0
+              and r.current_value = r.default_value;
+  if sqlcode < 0;
+    costCheckState = sqlstate;
+    return COST_CHECK_FAILED;
+  endif;
+  if n > 0;
+    return COST_STORED;
+  endif;
+  return COST_MISSING;
+
+end-proc;
+
+// The message when the cost-method check did not find a stored method.
+dcl-proc costCheckText;
+  dcl-pi *n varchar(132);
+    status int(10) const;
+    major char(8) const;
+    minor char(8) const;
+  end-pi;
+
+  if status = COST_CHECK_FAILED;
+    return 'the cost method check failed (SQLSTATE ' + costCheckState + ').';
+  endif;
+  return noCostText(major : minor);
+
+end-proc;
+
+// TEXT as a confirmation line (76 characters).  The lines are built to
+// fit; one that does not is marked with "..." instead of cut silently.
+dcl-proc fitLine;
+  dcl-pi *n varchar(76);
+    text varchar(200) const;
+  end-pi;
+
+  if %len(%trimr(text)) <= 76;
+    return %trimr(text);
+  endif;
+  return %subst(text : 1 : 73) + '...';
+
+end-proc;
+
+dcl-proc noCostText;
+  dcl-pi *n varchar(132);
+    major char(8) const;
+    minor char(8) const;
+  end-pi;
+
+  return %trim(major) + '/' + %trim(minor) + ' gives no cost method '
+         + '(bind COST_METHOD).';
+
+end-proc;

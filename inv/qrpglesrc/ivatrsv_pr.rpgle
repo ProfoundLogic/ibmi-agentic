@@ -6,6 +6,13 @@
 // Bind with   ctl-opt bnddir('INV');   and   /copy ivatrsv_pr.rpgle
 //
 // Conventions
+// - Compatibility: the export list has a fixed signature ('IVATRSV V1'),
+//   so programs compiled against an earlier copy of this member keep
+//   running without a rebuild.  A template passed BY REFERENCE (arrays of
+//   ivat_attr_t, ivat_value_t, ...) must therefore never be extended in
+//   place: the service program would write past the end of an older
+//   caller's array.  Add a new template and a new export appended at the
+//   end of the binder source instead (ivat_attrx_t / IVAT_resolveEx).
 // - Versions: every update, delete and activate/deactivate of a
 //   definition, list value, set, member or binding takes the changed_at
 //   the caller read (changedAt in the record, or an expected changed_at
@@ -21,6 +28,11 @@
 // - Every write runs under commitment control and ends with COMMIT, or
 //   ROLLBACK on any error, so a save is all or nothing.  Writes set
 //   changed_by/changed_at (and created_by/created_at on insert).
+//   IVATRSV is ACTGRP(*CALLER): it shares the caller's commitment
+//   definition, so a committing procedure also commits whatever the caller
+//   had pending.  The exception is IVAT_syncSystemValuesInTx, which
+//   leaves COMMIT/ROLLBACK to the caller.  IVAT_previewClassChange writes
+//   nothing (it only locks the item row).
 // - Resolution itself lives only in the SQL table function ITEM_ATTRIBUTES
 //   (inv/qsqlsrc/ivitmatrf.udf.sql).  IVAT_resolve selects from it.
 //
@@ -70,6 +82,43 @@ dcl-ds ivat_attr_t qualified template;
   valueCount      int(5);
   currentValue    varchar(500);     // multi-value: values joined with ', '
   missingRequired char(1);
+end-ds;
+
+// ivat_attr_t extended: the same fields in the same order, plus the
+// bindings that decided "required" and supplied the default.  Returned by
+// IVAT_resolveEx.
+dcl-ds ivat_attrx_t qualified template;
+  attrCode        char(20);
+  label           varchar(40);
+  dataType        char(4);
+  maxLength       int(5);
+  decimals        int(5);
+  valueUnit       varchar(10);
+  hasMin          char(1);
+  minValue        packed(17 : 6);
+  hasMax          char(1);
+  maxValue        packed(17 : 6);
+  pattern         varchar(100);
+  multiValue      char(1);
+  systemFlag      char(1);
+  required        char(1);
+  hasDefault      char(1);
+  defaultValue    varchar(50);
+  displaySeq      int(5);
+  displayGroup    varchar(20);
+  groupSeq        int(5);
+  locked          char(1);
+  ruleScope       char(5);
+  bindingId       int(10);
+  lockScope       char(5);
+  lockBindingId   int(10);
+  valueCount      int(5);
+  currentValue    varchar(500);
+  missingRequired char(1);
+  reqScope        char(5);          // scope of the binding that decided required
+  reqBindingId    int(10);          // ... and its id
+  dftScope        char(5);          // scope of the binding that supplied the default
+  dftBindingId    int(10);          // ... and its id
 end-ds;
 
 // One attribute's stored value(s) for an item, as display text.
@@ -192,6 +241,15 @@ dcl-pr IVAT_resolve varchar(132);
   count           int(10);
 end-pr;
 
+// IVAT_resolve with the extended row (ivat_attrx_t): also the bindings
+// that decided "required" and supplied the default.
+dcl-pr IVAT_resolveEx varchar(132);
+  itemNumber      char(15) const;
+  target          char(4) const;
+  attrs           likeds(ivat_attrx_t) dim(IVAT_MAX_ATTRS);
+  count           int(10);
+end-pr;
+
 // Validate one value for one attribute against its definition:
 //   CHAR  length <= max length; must match PATTERN (a regular expression,
 //         tested with Db2 REGEXP_LIKE) when one is defined
@@ -258,6 +316,69 @@ end-pr;
 dcl-pr IVAT_syncSystemValues varchar(132);
   itemNumber      char(15) const;
   changedCount    int(10) options(*nopass : *omit);
+end-pr;
+
+// The same synchronisation as IVAT_syncSystemValues, but inside the
+// CALLER's unit of work: it neither commits nor rolls back.  Use it when
+// the change that alters the item's rules is the caller's own (adding an
+// item, changing its class), so that the change and the system values
+// are committed together.  On a non-blank return the caller must roll
+// back.  IVATRSV is activated in the caller's activation group, so both
+// share one commitment definition.
+dcl-pr IVAT_syncSystemValuesInTx varchar(132);
+  itemNumber      char(15) const;
+  changedCount    int(10) options(*nopass : *omit);
+end-pr;
+
+// What moving an item to another major/minor class would do to its
+// attributes, from ITEM_ATTRIBUTES before and after.  "After" is the item
+// as it would be: in the new class, with its system values re-synced.
+// Value counts are stored values (rows): a multi-value attribute with four
+// values counts four.
+dcl-ds ivat_clsimpact_t qualified template;
+  storedAttrs     int(10);          // attributes with stored values
+  stopApplying    int(10);          // stored values that apply now and would no longer apply
+  stopAttrs       int(10);          // ... the attributes they belong to
+  notApplying     int(10);          // stored values that would not apply, in all
+  missingBefore   int(10);          // required attributes with no value now
+  missingAfter    int(10);          // ... in the new class
+  becomeMissing   int(10);          // missing in the new class, not missing now
+  costBefore      varchar(30);      // resolved COST_METHOD ('' = none)
+  costScopeBefore char(5);          // scope that supplied the method: MAJOR MINOR ITEM
+  costLockedBefore char(1);
+  costAfter       varchar(30);
+  costScopeAfter  char(5);
+  costLockedAfter char(1);
+end-ds;
+
+// Preview a class change.  The item is first locked at expectedChangedAt
+// (the version the caller showed); if it has changed since, nothing is
+// measured and errField is VERSION.  "Now" is ITEM_ATTRIBUTES for the
+// item; "after" is ITEM_ATTRIBUTES with the proposed class as parameters,
+// with each system attribute counted at its resolved default (what the
+// re-sync on save will store).  Nothing is written: item_master is never
+// changed to ask.  The row lock stays until the caller's COMMIT or
+// ROLLBACK, so a caller that only wants to show the figures should end its
+// (empty) transaction afterwards.  Returns '' or the message.
+dcl-pr IVAT_previewClassChange varchar(132);
+  itemNumber      char(15) const;
+  expectedChangedAt timestamp const;
+  newMajor        char(8) const;
+  newMinor        char(8) const;
+  impact          likeds(ivat_clsimpact_t);
+  errField        char(10);
+end-pr;
+
+// Validate a search FRAGMENT of a CHAR attribute (for "contains"): the
+// attribute must be a text attribute and the fragment must not be blank or
+// longer than its length.  A pattern (e.g. GTIN's 14 digits) describes
+// whole values, so it is not applied; the fragment is returned unchanged
+// (characters such as % and _ are ordinary text).  Returns '' or the
+// message.
+dcl-pr IVAT_validateFragment varchar(132);
+  attrCode        char(20) const;
+  fragment        varchar(500) const;
+  normalized      varchar(500) options(*nopass : *omit);
 end-pr;
 
 //-------------------------------------------------------------------

@@ -21,7 +21,8 @@ inv/
   qrpglesrc/ivatrsv_pr.rpgle   its prototypes, templates and API notes
   qsrvsrc/ivatrsv.bnd          its export list (fixed signature)
   inv.bnddir                   INV binding directory (IVATRSV)
-  qrpglesrc/*.sqlrpgle         attribute screen programs (IVATDR, IVASTR, ...)
+  qrpglesrc/*.sqlrpgle         attribute screen programs (IVATDR, IVASTR, ...),
+                               attribute search IVASRR, exceptions list IVAMSR
   qddssrc/*.dspf               their display files, and INVMNU's
   invmnu.msgf                  INVMNU menu message file (option -> command)
   data/NN_<table>.sql          generated demo data, INSERT INTO {LIB}.<table>
@@ -140,7 +141,19 @@ never collide with them.
 ```sql
 SELECT * FROM TABLE(ITEM_ATTRIBUTES('10105', 'ITEM')) R;   -- target defaults to ITEM
 SELECT * FROM TABLE(ITEM_ATTRIBUTES('50002', 'LOT'))  R;
+SELECT * FROM TABLE(ITEM_ATTRIBUTES('10101', 'ITEM', 'MEAT', 'BEEF')) R;  -- as if in MEAT/BEEF
 ```
+
+Two optional trailing parameters, `p_major_code` and `p_minor_code`
+(default NULL = the item's own class), resolve the item as if it were in
+another class: its ITEM-scope bindings and stored values are used as they
+are, only the class changes. That is how a class change is previewed
+without touching `item_master`. The class is a parameter of the one
+function rather than a second function that this one calls: routines here
+are created with system naming, so an unqualified function called from a
+function body is found through the job's library list at run time, and
+every client that qualifies `ITEM_ATTRIBUTES` by its schema (the parity
+test, the Portal) would fail to find the inner one.
 
 The rules above are implemented **once**, in the SQL table function
 `ITEM_ATTRIBUTES` (system name `IVITMATRF`, source
@@ -180,6 +193,8 @@ Columns, one row per effective attribute:
 | `VALUE_COUNT` | number of stored values |
 | `CURRENT_VALUE` | the stored value(s) as text |
 | `MISSING_REQUIRED` | `Y` when `REQUIRED = 'Y'` and there is no value |
+| `REQ_SCOPE`, `REQ_BINDING_ID` | scope and id of the binding that decided `REQUIRED`: the last one that set it (a set member's rule or a non-blank `override_required`). It differs from `RULE_SCOPE`/`BINDING_ID` when a later binding only refined the default or sequence, e.g. MILK's shelf-life default under the required FOODSAFETY set |
+| `DFT_SCOPE`, `DFT_BINDING_ID` | scope and id of the binding that supplied `DEFAULT_VALUE` (a set member's rule or a non-NULL `override_default`); a later binding that only changed the sequence or required flag does not count |
 
 Rows come back ordered by display group (groups ordered by their lowest
 sequence, then name), then sequence, then attribute code.
@@ -210,7 +225,17 @@ it (as the RPG does), or qualify it with the SQL schema name from
 
 Programs bind with `ctl-opt bnddir('INV');` and `/copy ivatrsv_pr.rpgle`.
 The prototype member documents every procedure; the export list has a
-fixed signature, so new exports must be appended at the end. Procedures
+fixed signature, so new exports must be appended at the end.
+
+**Never extend a template in place.** Because the signature stays
+`IVATRSV V1`, a program compiled against an earlier copy of the prototype
+member keeps running without a rebuild. A template passed by reference
+(the `ivat_attr_t` array of `IVAT_resolve`, `ivat_value_t`, ...) must
+therefore keep its layout: if a field were appended, the service program
+would write past the end of an older caller's array. Add a new template
+and a new export instead, as `ivat_attrx_t` / `IVAT_resolveEx` do
+(`ivat_attr_t` is 810 bytes, `ivat_attrx_t` 828; the compile listings show
+`IVAT_ATTR_T DS(810)` and `IVAT_ATTRX_T DS(828)`). Procedures
 that can fail return a `varchar(132)` message (`''` = success); record
 checks also return the logical name of the field in error, so screens can
 highlight it and put the cursor on it. Every write runs under commitment
@@ -235,16 +260,44 @@ finds the value changed and is refused.
 | Export | Does |
 |---|---|
 | `IVAT_resolve(item : target : attrs : count)` | an item's effective attributes (`ivat_attr_t` array) from `ITEM_ATTRIBUTES` |
+| `IVAT_resolveEx(item : target : attrs : count)` | the same with `ivat_attrx_t`, which adds `REQ_SCOPE`/`REQ_BINDING_ID` and `DFT_SCOPE`/`DFT_BINDING_ID` |
 | `IVAT_validate(attr : value : normalized)` | checks one value against its definition; returns the message or `''`, and the value in stored form |
 | `IVAT_getValues(item : values : count)` | the item's stored values, one entry per attribute, with `applies = 'N'` for values that no longer apply |
 | `IVAT_saveValues(item : entries : count : errors : errorCount)` | saves in one commit, all or nothing. Changed entries are validated (type, list); unchanged ones (still the value the operator was shown) are neither revalidated nor written. Every effective value is checked on the item as it will be: changed entries as sent, everything else as stored now (fresh, not screen text) under the current rules, and system attributes by their resolved default; a missing required value, a stored value a narrowed rule no longer allows, or an invalid or missing required system default rejects the save. A stored LIST selection whose value was deactivated since is the one exception while it is left unchanged. Writes are compare-and-write under each row's version; a value changed by someone else since it was shown is refused as a conflict. Then system values are re-synced |
 | `IVAT_countMissing(item)` | required effective attributes with no value (-1 if the item does not exist) |
 | `IVAT_removeValue(item : attr : expectedValue)` | deletes a value that no longer applies, only if it is still the value shown (refused while the attribute still applies) |
-| `IVAT_syncSystemValues(item)` | stored values of system attributes = their resolved defaults, for one item or all (blank) |
+| `IVAT_syncSystemValues(item)` | stored values of system attributes = their resolved defaults, for one item or all (blank); commits |
+| `IVAT_syncSystemValuesInTx(item)` | the same, inside the **caller's** unit of work: no COMMIT, no ROLLBACK (see below) |
+| `IVAT_previewClassChange(item : expectedChangedAt : major : minor : impact : errField)` | what moving an item to another class would do: stored values (rows: a four-value `ALLERGENS` counts four) and attributes that would no longer apply, required attributes that would become missing, the cost method before and after (`ivat_clsimpact_t`); refused with errField `VERSION` if the item is no longer at `expectedChangedAt` |
+| `IVAT_validateFragment(attr : fragment : normalized)` | checks a "contains" search fragment of a CHAR attribute: text attribute, not blank, not longer than the attribute; no pattern (a pattern describes whole values), `%` and `_` stay ordinary text |
 | `IVAT_getDef`, `IVAT_checkDef`, `IVAT_saveDef`, `IVAT_setDefActive`, `IVAT_defUsage` | attribute definitions |
 | `IVAT_getListValues`, `IVAT_saveListValue`, `IVAT_setListValueActive`, `IVAT_renumberListValues`, `IVAT_listValueUsage` | values of LIST attributes |
 | `IVAT_saveSet`, `IVAT_setSetActive`, `IVAT_setUsage`, `IVAT_saveMember`, `IVAT_removeMember` | sets and their members |
 | `IVAT_getBinding`, `IVAT_checkBinding`, `IVAT_saveBinding`, `IVAT_deleteBinding` | bindings, including the lock warning |
+
+**Whose transaction?** `IVATRSV` is created with `ACTGRP(*CALLER)`, so it
+runs in the caller's activation group and shares its commitment definition.
+Its committing exports (`IVAT_syncSystemValues`, `IVAT_saveValues`, ...)
+therefore end the caller's whole transaction: called after a program's own
+uncommitted insert, `IVAT_syncSystemValues` would commit that insert as
+well, and its rollback would undo it. A program whose own change alters an
+item's rules (adding an item, changing its class) calls
+`IVAT_syncSystemValuesInTx` instead: it does the same synchronisation and
+leaves the COMMIT or ROLLBACK to the caller, so the change and the system
+values are one unit of work. A non-blank return means the caller must roll
+back.
+
+`IVAT_previewClassChange` first locks the item at the `changed_at` the
+caller showed (if it has changed, nothing is measured and errField is
+`VERSION`). It then reads "now" from `ITEM_ATTRIBUTES(item)` and "after"
+from `ITEM_ATTRIBUTES(item, 'ITEM', major, minor)`. Each system attribute
+is counted at its resolved default, which is what the re-sync on save
+stores, and an invalid system default is refused as the re-sync would
+refuse it. It writes nothing: no other job, not even one reading
+uncommitted data, can see the proposed class before it is saved. The row
+lock on `item_master` lasts until the caller's COMMIT or ROLLBACK, so a
+caller that only shows the figures ends its (empty) transaction
+afterwards.
 
 **Value validation** (`IVAT_validate`, used by every save, by set member
 defaults and by binding default overrides):
@@ -280,7 +333,8 @@ no longer fits the attribute's length.
 **System attributes.** `COST_METHOD` (`system_flag = Y`) is never typed in.
 Its value is the resolved default, and `IVAT_syncSystemValues` keeps the
 stored value in step: saving an item's values re-syncs that item (whatever
-its status), and saving or deleting a binding, saving or removing a set
+its status), adding an item or changing its class in `IVITEMR` re-syncs it
+in the same commit, and saving or deleting a binding, saving or removing a set
 member, or activating/deactivating a set re-syncs every item that is not
 obsolete (the bulk run leaves status `O` items alone). The re-sync runs in
 the same transaction as the change that caused it. It works through the
@@ -371,7 +425,9 @@ python3 inv/tools/test-attr-resolver.py          # uses $IBMI_BUILD_LIBRARY
 
 For all 77 demo items and both targets it compares `ITEM_ATTRIBUTES` with
 `resolve_rules()`: the set of effective attributes, required, default,
-sequence, locked and the scope that set the rule. It also checks the
+sequence, locked, the scope that set the rule, the scope that decided
+"required" (`REQ_SCOPE`) and the scope that supplied the default
+(`DFT_SCOPE`). It also checks the
 missing-required flag against the generated values (including the six
 deliberate gaps listed under Demo data) and that ribeye 50002 stays FIFO
 under the MEAT lock. It only reads, and expects the demo data as loaded:
@@ -566,12 +622,15 @@ Obsolete items 20006 and 40204 have no attribute values at all.
 | 6 | `CALL IVATDR` - attribute definitions |
 | 7 | `CALL IVASTR` - attribute sets |
 | 8 | `CALL IVABNR` - attribute bindings |
+| 9 | `CALL IVASRR` - attribute search |
+| 10 | `CALL IVAMSR` - missing required attributes |
 | 90 | `SIGNOFF` |
 
 All menu options are available. Options 1-3 are described under
 "Maintenance screens: items, classes, units", options 4 and 5 under
-"Maintenance screens: warehouses, zones, bins, reason codes" below, and
-options 6-8 under "Screens" in "The attribute engine" above.
+"Maintenance screens: warehouses, zones, bins, reason codes" below,
+options 6-8 under "Screens" in "The attribute engine" above, and options 9
+and 10 under "Attribute search" and "Missing required attributes" below.
 
 The scripted test sessions land on the shared demo menu, which has no
 command line. To reach `GO INVMNU` from one, build the cfdemo menu into your
@@ -611,6 +670,10 @@ Shared source: `qrpglesrc/ivp_pr.rpgle` holds the prompt prototypes, and
 filtered by major class, minor class and status, and searched on a
 description fragment (case-insensitive, literal: `%` and `_` are ordinary
 characters, so `2%` finds "2% Reduced Fat Milk"). F4 prompts the class filters.
+"Missing required only" = `Y` lists only items with at least one required
+attribute that has no value (see "Items and the attribute engine" below).
+8=Attributes calls `IVIATR` for the item; the list is read again when it
+returns, so the row shows the item as it is now.
 The detail screen holds every `item_master` column, with the ABC code
 and the created/changed audit columns display-only, plus the standard cost from `item_costing` (editable) and the
 last and average cost (display-only). It checks that the minor class
@@ -682,13 +745,80 @@ fields, so a rejected negative value is redisplayed with its sign;
 `NOROWS` (lines 9-21) and the detail and confirmation records reach line
 21, so nothing of the previous screen stays behind.
 
+**Items and the attribute engine.** `IVITEMR` binds to `IVATRSV` (binding
+directory `INV`) and holds no attribute rules:
+
+- The detail screen (display and change) shows the **resolved cost method**
+  read-only, with where it comes from and whether it is locked, e.g.
+  `FIFO  (MEAT, locked)`, `AVG  (DAIRY/MILK)` or `STD  (item override)`, and
+  **Missing required attributes: n**, highlighted (red, reverse) when n > 0.
+  Both come from `IVAT_resolve`, i.e. `ITEM_ATTRIBUTES`: the cost method is
+  the resolved `COST_METHOD` default with the scope of the binding that
+  supplied it (`DFT_SCOPE`) and `LOCKED`, so an ITEM binding that only
+  re-sequences COST_METHOD does not turn `AVG  (DAIRY)` into "item override".
+  If the resolver fails, the cost method reads "(not available, see
+  message)", the count is not shown and the message says why.
+  A MINOR source too long for the field drops the major
+  (`LIFO  (SNACKS, locked)`). On add the field says the cost method comes
+  from the class.
+- **Add** inserts the item and its cost row, then calls
+  `IVAT_syncSystemValuesInTx`, checks through `ITEM_ATTRIBUTES` that
+  `COST_METHOD` resolves to a default and that the stored value equals it,
+  then commits: the item is never stored without its resolved cost method.
+  A class that resolves no cost method is refused
+  (`Item 99002 not added: TESTY/TESTY gives no cost method (bind COST_METHOD).`);
+  if the check itself fails, the message says so with its SQLSTATE
+  (`... the cost method check failed (SQLSTATE nnnnn).`) instead of
+  suggesting a binding. A failure anywhere rolls all three back. The message names the stored method
+  (`Item 99001 added; cost method FIFO stored.`).
+- **Changing the major or minor class** shows a confirmation first, with
+  figures from `IVAT_previewClassChange` (which never changes
+  `item_master`; see the service program section), measured on the version of the
+  item the screen was built from (if another job changed the item, it is
+  reloaded instead): the cost method before and after
+  (each on its own line, `Cost method now` `AVG  (DAIRY)` and `Cost method
+  after` `FIFO  (MEAT, locked)  (changes)`; every confirmation line is built
+  to fit its 76 columns), the stored values that will no
+  longer apply, counted as values with the number of attributes (a
+  four-value `ALLERGENS` counts four; they are kept, and `IVIATR` lists them
+  under "no longer applies"), the required attributes that will become
+  missing, and how many are missing in the new class against now. A new
+  class that resolves no cost method is refused before the confirmation,
+  and checked again before the commit. F12 saves nothing and puts the
+  old class back on the detail screen (Enter then saves any other changes).
+  Enter locks the item at the version that was read, runs the preview again
+  inside the transaction and compares it with the figures shown; if the
+  rules changed meanwhile nothing is saved and Enter shows the new figures.
+  Otherwise the item update (still keyed on its `changed_at`), the cost row
+  and `IVAT_syncSystemValuesInTx` are one commit; a failed sync or commit
+  rolls everything back.
+- `CALL IVITEMR PARM('<item>')` (item `CHAR(15)`) shows that item's display
+  screen and returns. The search and exceptions screens use it for
+  5=Display item, with a second parameter (`CHAR(132)`) that receives the
+  reason when the item could not be shown, e.g. `Item 99004 no longer
+  exists.` on the caller's message line. Called with the item only (from
+  a command line), IVITEMR shows that message on a screen of its own.
+
+How the "missing required only" filter scales: the list query keeps its
+other filters as plain predicates on `item_master` and adds
+`EXISTS (SELECT 1 FROM TABLE(ITEM_ATTRIBUTES(i.item_number, 'ITEM')) r
+WHERE r.missing_required = 'Y')`. The resolver runs once per item that
+passes the other filters, up to the 9,999 rows the list loads, each call
+reading that item's bindings and values through their indexes. That is
+instant for the demo's 77 items and grows linearly with the items in the
+filtered range; narrowing by class or position-to keeps it small. A site
+with hundreds of thousands of items that needs this list unfiltered would
+add a stored "missing count" kept by the same transactions that re-sync
+system values, rather than copy the rules into a query.
+
 Build the screens with:
 
 ```bash
 codermake inv/ivitemr.pgm inv/ivclsr.pgm inv/ivuomr.pgm
 ```
 
-This also builds the display files and the prompt programs.
+This also builds the display files and the prompt programs. `IVITEMR`
+needs `IVATRSV` and `IVIATR` (built with the attribute engine).
 
 ## Maintenance screens: warehouses, zones, bins, reason codes
 
@@ -794,3 +924,153 @@ adjust/count/hold flags set to Y. Nothing references reason codes until
 transactions exist, so deleting is allowed after a confirmation screen;
 deactivate is also available.
 
+## Attribute search (`IVASRR`, INVMNU option 9)
+
+`IVASRR` / `IVASRD` finds items by their stored attribute values. Up to
+three criteria, ANDed together; each is an attribute (F4 lists the active
+ITEM attributes through `IVATPRR`), an operator and a value:
+
+| Type | Operators | Compared |
+|---|---|---|
+| NUM  | `=` `<>` `<` `<=` `>` `>=` | numerically, on `val_num` |
+| DATE | `=` `<>` `<` `<=` `>` `>=` | on `val_date` (`YYYY-MM-DD` or `MM/DD/YYYY`) |
+| CHAR | `=`, `CT` (contains) | case-insensitive; `CT` uses `LOCATE`, never `LIKE`, so `%` and `_` are ordinary characters |
+| BOOL | `=` | `Y` or `N` |
+| LIST | `=`, `ANY` (has any of) | against **every** stored value, so a multi-value attribute such as `ALLERGENS` matches on any of its values; `ANY` takes a comma-separated list |
+
+A blank operator means `=`. F4 on a LIST value opens the value list (one
+value), or, with `ANY` or a comma in the value, the multi-select window
+`IVIAMSR`; F4 on any other value or operator says which operators apply.
+Optional filters: major class, minor class (F4 prompts both) and item
+status (`A` by default, blank = all). The Type column shows each
+attribute's data type.
+
+Every value goes through IVATRSV before anything is searched, and every
+field in error is highlighted (the first message is shown): `IVAT_validate`
+checks whole values (a NUM must be a number within the attribute's digits,
+a LIST value an active value of the list, each value of an `ANY` list on
+its own so `ANY` also suits single-value list attributes, a BOOL `Y`/`N`, a
+CHAR `=` value the attribute's length and pattern), and
+`IVAT_validateFragment` checks a `CT` fragment: its length only, because a
+pattern such as GTIN's 14 digits describes whole values, so `GTIN CT 0123`
+works while `GTIN = 0123` is refused. `=` on a LIST takes one value;
+several are refused with a pointer to `ANY`, and an `ANY` list with an
+empty alternative (`MILK,,SOY`, `MILK,`) is refused rather than read as
+fewer values. The validated (normalised)
+values are what the query compares. The criteria are checked into work
+copies and replace the ones in use only when the whole form is valid, so
+after a rejected edit Page Down still pages the current results with the
+criteria they were searched with.
+
+The value field shows 40 characters. A longer value chosen with F4 (the
+multi-select window for `ANY`, or the full-length editor `IVIAEDR` that F4
+opens on a text value) is kept whole by the program and shown cut, ending
+in `...`; as long as the field is not touched the whole value is searched.
+The saved value is dropped as soon as the field is typed into (its
+`CHANGE` indicator) or no longer shows the abbreviation, so typing the
+abbreviation later is checked as the text it is (`WHEA...` is not an
+allowed value)
+(all nine allergens chosen with F4 find all 28 active items with an
+allergen).
+
+The query is one static SQL statement: the criteria become a three-row
+`VALUES` table, every stored value that satisfies a criterion is a hit,
+and an item qualifies when it has a hit for each of the criteria in use.
+The results show item, description, class and status, and on a second
+line the value(s) that matched each criterion, e.g.
+`Allergens: MILK, SOY` (only the matching values of a multi-value
+attribute). Values are searched as stored, including values of attributes
+that no longer apply to the item after a class change.
+
+**Paging.** The results are read one page (5 items) at a time, keyed on
+the last item number shown: Page Down past the last loaded page reads the
+next page, `More...`/`Bottom` says whether there is one, and earlier pages
+stay in the subfile for Page Up. Nothing is capped: if the subfile would
+pass 9,999 records it is cleared and the list continues from the next item,
+with a message saying so. Each page re-runs the query from the key, so its
+cost is that of the matching values of the 1-3 searched attributes (read
+through `IVIAVATR`, item values by attribute), not of the whole item
+master. A refresh after an option rereads the batch the subfile holds,
+from its first key: after a rollover past 9,999 records the list stays
+where it was rather than returning to the first item. If the option
+emptied that batch (its last row no longer matches), the refresh goes back
+to the batch before it (each rollover remembers where the previous batch
+started) and says so; "no items match" is only shown when nothing matches
+at all.
+
+Options: 5=Display item (`CALL IVITEMR PARM(item)`), 7=Matched values,
+8=Attributes (`CALL IVIATR PARM(item)`). The list line shows 72
+characters of the matched text and ends in `... (7)` when there is more;
+7=Matched values reads that result again (the same query, for that item
+only, which returns each criterion's text in its own column) and shows
+every matched value, one line per criterion exactly as stored (a brand
+`Acme; North` stays one value), wrapped at commas and paged with Page
+Up/Down (e.g. 30203 with three criteria shows
+its four allergens, `Storage temperature minimum: 50.0` and
+`Storage temperature maximum: 75.0`). After them the search runs again, as far as it
+had been paged, so the results show the values as they are now. Several
+rows can be selected at once. Options typed in the same Enter as changed
+criteria belong to the old results: they are cleared and the message says
+"Options not taken: the criteria changed.". Whether the criteria changed
+is decided on a key of every field, each length-prefixed (`5:BRAND`), so
+text typed into one field (for example `|BRAND|CT|` moved from one value
+to another) can never make a different form look unchanged. A failed query is reported with its
+SQLSTATE and the list says the search could not be run (or that it is
+incomplete); it never claims that no items match.
+
+The demo searches:
+
+| Criteria | Finds |
+|---|---|
+| `ALLERGENS = PEANUT` | 30203 Trail Mix |
+| `ALLERGENS ANY MILK, SOY` | 21 active items over 5 pages |
+| `SHELF_LIFE_DAYS < 30` | 15 active items (milk 18-21 days, meat, poultry, produce) |
+| `ORGANIC = Y`, major DAIRY, status blank | 10203 Organic Whole Milk Yogurt (status I; with status A there is none) |
+| `STORAGE_TEMP_MAX <= 0` | the 12 active frozen items |
+
+## Missing required attributes (`IVAMSR`, INVMNU option 10)
+
+`IVAMSR` / `IVAMSD` lists every (item, attribute) pair whose required
+value is missing: the `ITEM_ATTRIBUTES` rows with `MISSING_REQUIRED = 'Y'`
+for the items that pass the major/minor class (F4) and status filters
+(status `A` by default, blank = all). Each row shows the item,
+description, class and status, the attribute's label, and the binding
+that made it required: the scope, key, set and id the resolver reports in
+`REQ_SCOPE`/`REQ_BINDING_ID`, e.g. `MINOR DAIRY/CHEESE #32` or
+`MAJOR DRYGRO set LABELING #15`. The binding id and lock are always
+shown: when the scope, key and set do not fit in the 37 columns they are
+cut with `..` (`MINOR TESTMAJ1/TESTMIN1 set F.. #1003`). A later binding
+that only refined the
+default does not count: a milk item missing its shelf life shows
+`MAJOR DAIRY set FOODSAFETY #7`, not the MILK binding #33 that set the
+18-day default. The top of
+the screen shows the total number of missing values and of items affected
+for the filters. If the totals or the list cannot be read, the totals are
+not shown (rather than shown as 0), the SQLSTATE is reported and the list
+says it could not be read or is incomplete.
+
+With the demo data and the default filters the list holds exactly the six
+deliberate gaps (10105 FAT_PCT, 20301 CAFFEINE_MG, 30204 GTIN, 40102
+ALLERGENS, 50202 SHELF_LIFE_DAYS, 60004 COUNTRY_OF_ORIGIN). With status
+blank the two obsolete items, which have no values at all, add their
+gaps (22 rows, 4 pages).
+
+8=Attributes opens `IVIATR` for the item, 5=Display item `IVITEMR`; on
+return the list and the totals are read again (as far as the list had
+been paged), so a gap that was filled disappears.
+
+**Paging** works as in the search: 6 rows a page, keyed on (item,
+attribute), Page Down reads the next page, nothing is capped (past 9,999
+subfile records the list restarts from the next row, and a refresh
+rereads that batch from its first key, or the batch before it when the
+refresh finds the current one empty). Each page and the
+totals call `ITEM_ATTRIBUTES` once per item in the filtered range from the
+key on, so the cost grows with the number of items the filters let
+through; the class and status filters are plain predicates on
+`item_master` applied before the resolver runs.
+
+Build both screens and the menu with:
+
+```bash
+codermake inv/ivasrr.pgm inv/ivamsr.pgm inv/invmnu.file inv/invmnu.msgf inv/invmnu.menu
+```

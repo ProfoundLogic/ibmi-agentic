@@ -121,9 +121,10 @@ ivpitmr.pgm:    qrpglesrc/ivpitmr.sqlrpgle qddssrc/ivpitmd.dspf \
 
 ivitemr.pgm:    qrpglesrc/ivitemr.sqlrpgle qddssrc/ivitemd.dspf \
                 qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
+                qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm \
                 | ivitemd.file ivitem.file ivitmcst.file ivitmatr.file \
                   ivatrbnd.file ivuomcnv.file ivmajcls.file ivmincls.file \
-                  ivuom.file ivpclsr.pgm ivpuomr.pgm
+                  ivuom.file ivpclsr.pgm ivpuomr.pgm inv.bnddir iviatr.pgm
 ivclsr.pgm:     qrpglesrc/ivclsr.sqlrpgle qddssrc/ivclsd.dspf \
                 qrpglesrc/ivscr_cp.rpgle \
                 | ivclsd.file ivmajcls.file ivmincls.file ivitem.file \
@@ -132,3 +133,25 @@ ivuomr.pgm:     qrpglesrc/ivuomr.sqlrpgle qddssrc/ivuomd.dspf \
                 qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
                 | ivuomd.file ivuom.file ivuomcnv.file ivitem.file \
                   ivpuomr.pgm ivpitmr.pgm
+
+# Attribute search and exceptions
+#   IVASRR   attribute search (menu option 9): up to three criteria checked
+#            by IVATRSV, results paged one page at a time
+#   IVAMSR   missing required attributes (menu option 10), from
+#            ITEM_ATTRIBUTES' missing flag, paged the same way
+# Both call IVIATR (8=Attributes) and IVITEMR (5=Display item) dynamically,
+# IVASRR also IVIAEDR (full-length text value) and IVIAMSR (multi-select);
+# those, and the F4 prompts, are order-only prerequisites.
+ivasrd.file:    qddssrc/ivasrd.dspf
+ivamsd.file:    qddssrc/ivamsd.dspf
+ivasrr.pgm:     qrpglesrc/ivasrr.sqlrpgle qddssrc/ivasrd.dspf \
+                qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
+                qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm \
+                | ivasrd.file inv.bnddir ivitem.file ivitmatr.file \
+                  ivatrdef.file ivmajcls.file ivmincls.file \
+                  ivatprr.pgm iviamsr.pgm iviaedr.pgm iviatr.pgm ivitemr.pgm \
+                  ivpclsr.pgm
+ivamsr.pgm:     qrpglesrc/ivamsr.sqlrpgle qddssrc/ivamsd.dspf \
+                qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
+                | ivamsd.file ivitmatrf.srvpgm ivitem.file ivatrbnd.file \
+                  ivmajcls.file ivmincls.file iviatr.pgm ivitemr.pgm ivpclsr.pgm
