@@ -303,11 +303,123 @@ Obsolete items 20006 and 40204 have no attribute values at all.
 | 8 | `CALL IVABNR` - attribute bindings |
 | 90 | `SIGNOFF` |
 
-Those programs are not part of this folder yet. Until they exist, options
-1-8 answer "Program ... in library *LIBL not found."
+Options 1-3 are described under "Maintenance screens: items, classes,
+units" below. Programs that do not exist yet answer "Program ... in library
+*LIBL not found."
 
 The scripted test sessions land on the shared demo menu, which has no
 command line. To reach `GO INVMNU` from one, build the cfdemo menu into your
 task library (`codermake cfdemo/menu.file cfdemo/menu.msgf cfdemo/menu.menu`)
 and start a new session. It shadows the shared menu and has a `===>`
 command line.
+
+## Maintenance screens: items, classes, units
+
+Menu options 1-3. Each is a 5250 "work with" list (subfile, position-to,
+options, F3=Exit, F5=Refresh, F6=Add, F12=Cancel, message line 24) over a
+detail screen used for add, change and display, plus a confirmation screen
+for deletes and deactivations. They are SQLRPGLE programs running under
+commitment control (`COMMIT(*CHG)`); every change ends with an explicit
+`COMMIT` or `ROLLBACK`, and every update sets `changed_by`/`changed_at`.
+Updates only succeed if the row's `changed_at` is unchanged since it was
+read (for an item, the `item_costing` row is checked separately);
+otherwise the screen reloads the row and asks for the change again. A
+failed `COMMIT` is rolled back and reported instead of the success message.
+When one Enter processes several list options, every option keeps its own
+message (refusals included); the message line shows `+` and rolls with
+Page Down.
+
+| Program | Display file | Does |
+|---|---|---|
+| `IVITEMR` | `IVITEMD` | Items (option 1) |
+| `IVCLSR`  | `IVCLSD`  | Major and minor classes (option 2) |
+| `IVUOMR`  | `IVUOMD`  | Units of measure and conversions (option 3) |
+| `IVPCLSR` | `IVPCLSD` | F4 window: select a major class, or a minor class |
+| `IVPUOMR` | `IVPUOMD` | F4 window: select a unit of measure |
+| `IVPITMR` | `IVPITMD` | F4 window: select an item (with description search) |
+
+Shared source: `qrpglesrc/ivp_pr.rpgle` holds the prompt prototypes, and
+`qrpglesrc/ivscr_cp.rpgle` the message-subfile and screen-text helpers.
+
+**Items (`IVITEMR`).** The list starts at the position-to item and can be
+filtered by major class, minor class and status, and searched on a
+description fragment (case-insensitive, literal: `%` and `_` are ordinary
+characters, so `2%` finds "2% Reduced Fat Milk"). F4 prompts the class filters.
+The detail screen holds every `item_master` column, with the ABC code
+and the created/changed audit columns display-only, plus the standard cost from `item_costing` (editable) and the
+last and average cost (display-only). It checks that the minor class
+belongs to the major (naming the major it does belong to), that the three
+units exist, status A/I/O, lot controlled Y/N and a standard cost of zero or
+more; F4 prompts the class and unit fields. Add writes the item and its
+`item_costing` row in one commit. 4=Delete shows how many cost records,
+attribute values, ITEM-scope attribute bindings and item-specific unit
+conversions go with the item, deletes them all with the item in one commit,
+and offers F10 = set status O (obsolete) instead. Each delete must remove
+exactly the number of rows shown; if another job added or removed one in
+the meantime, everything is rolled back and the confirmation is shown
+again with the new counts. During the delete, `attribute_binding` and
+`uom_conversion` (which name the item without a foreign key) are
+share-locked until the commit, so no other job can add a row for the item
+in between. Enter (delete) and F10 (set obsolete) only apply if the item
+is unchanged since the confirmation was shown; otherwise nothing is
+changed and the confirmation is shown again with the current values.
+Item numbers starting with `*` are reserved (they would clash with the
+`*ALL` conversion filter) and are refused on add. Changing an active item to status I or O asks for
+confirmation; F12 keeps it active. Item-specific conversions
+are deleted too, because nothing else would remove them once the item is
+gone.
+
+**Classes (`IVCLSR`).** One list serves both levels: major classes with
+their minor-class and item counts, and, after 8=Minor classes, the minors
+of one major with their item counts (F12 goes back). Both levels have
+F6=Add, 2=Change (description), 5=Display, 7=Deactivate/Reactivate and
+4=Delete. A major with minor classes, items or MAJOR-scope bindings, or a
+minor with items or MINOR-scope bindings, cannot be deleted: the message
+says what uses it and points to 7=Deactivate. After the user confirms a
+delete, the usage is checked again in the same transaction, with
+`attribute_binding` share-locked until the commit: minor classes and items
+are protected by foreign keys, bindings are not. 7=Deactivate/Reactivate
+only applies if the class is unchanged since the confirmation was shown;
+otherwise it is reloaded and shown again.
+
+**Units (`IVUOMR`).** The unit list shows how many items and conversions
+use each unit; a unit in use by either cannot be deleted. Changing an
+active unit to Active = N asks for confirmation; F12 keeps it active. 8=Conversions
+lists the conversions FROM a unit. Its item filter is blank for the global
+conversions, an item number for that item's own conversions (F4 prompts),
+or `*ALL` for both. Each row shows the reverse conversion and whether the
+two factors are reciprocal. The factor must be greater than zero and the
+units must differ. When the reverse exists and the factors are not
+reciprocal within 0.0001% (`|f x r - 1| > 0.000001`), the detail screen and
+the save message warn, but the save goes through. An item-specific
+conversion is inserted with `INSERT ... SELECT ... FROM item_master`, so
+it is only written while the item exists. An item delete in progress
+holds its lock on `uom_conversion` until it commits; a waiting insert then
+finds the item gone and reports "Item X no longer exists".
+
+**Prompt windows.** Each prompt takes the field's current value and
+returns the selected code; F12 leaves it unchanged. The class and unit
+prompts list their (small) tables whole, positioned on the current value.
+The item prompt lists from the position-to item, so any item can be
+reached however large the item master is. `IVPCLSR` with one
+parameter (major) lists major classes. With two (major, minor) it lists the
+minors of that major, or every minor when the major is blank, and returns
+both. They are plain `CALL`s with no other dependencies, so other screens
+can reuse them (prototypes in `ivp_pr.rpgle`).
+
+Display-file conventions used here, each of which has broken a screen in
+this environment before: `OVERLAY` on every record; `EDTCDE(3)` on numeric
+output and `EDTCDE(L)` (the same, plus a minus sign) on the two signed input
+fields, so a rejected negative value is redisplayed with its sign;
+`CHECK(LC)` on free text only; codes upper-cased again in RPG. Because an
+`OVERLAY` record only clears the lines it occupies, an empty list writes
+`NOROWS` (lines 9-21) and the detail and confirmation records reach line
+21, so nothing of the previous screen stays behind.
+
+Build the screens with:
+
+```bash
+codermake inv/ivitemr.pgm inv/ivclsr.pgm inv/ivuomr.pgm
+```
+
+This also builds the display files and the prompt programs.

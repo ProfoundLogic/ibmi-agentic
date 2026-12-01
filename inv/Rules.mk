@@ -42,3 +42,37 @@ ivatsatr.file:  qsqlsrc/ivatsatr.index.sql ivatrstd.file
 invmnu.file:    qddssrc/invmnu.dspf
 invmnu.msgf:    invmnu.msgf
 invmnu.menu:    invmnu.file invmnu.msgf
+
+# Item, class and unit maintenance screens
+#
+# IVITEMR (option 1), IVCLSR (option 2) and IVUOMR (option 3), plus the F4
+# prompt windows IVPCLSR (major/minor class), IVPUOMR (unit of measure) and
+# IVPITMR (item).  The prompts are called dynamically; they are order-only
+# prerequisites so that building a screen program also builds its prompts.
+ivitemd.file:   qddssrc/ivitemd.dspf
+ivclsd.file:    qddssrc/ivclsd.dspf
+ivuomd.file:    qddssrc/ivuomd.dspf
+ivpclsd.file:   qddssrc/ivpclsd.dspf
+ivpuomd.file:   qddssrc/ivpuomd.dspf
+ivpitmd.file:   qddssrc/ivpitmd.dspf
+
+ivpclsr.pgm:    qrpglesrc/ivpclsr.sqlrpgle qddssrc/ivpclsd.dspf \
+                | ivpclsd.file ivmajcls.file ivmincls.file
+ivpuomr.pgm:    qrpglesrc/ivpuomr.sqlrpgle qddssrc/ivpuomd.dspf \
+                | ivpuomd.file ivuom.file
+ivpitmr.pgm:    qrpglesrc/ivpitmr.sqlrpgle qddssrc/ivpitmd.dspf \
+                | ivpitmd.file ivitem.file
+
+ivitemr.pgm:    qrpglesrc/ivitemr.sqlrpgle qddssrc/ivitemd.dspf \
+                qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
+                | ivitemd.file ivitem.file ivitmcst.file ivitmatr.file \
+                  ivatrbnd.file ivuomcnv.file ivmajcls.file ivmincls.file \
+                  ivuom.file ivpclsr.pgm ivpuomr.pgm
+ivclsr.pgm:     qrpglesrc/ivclsr.sqlrpgle qddssrc/ivclsd.dspf \
+                qrpglesrc/ivscr_cp.rpgle \
+                | ivclsd.file ivmajcls.file ivmincls.file ivitem.file \
+                  ivatrbnd.file
+ivuomr.pgm:     qrpglesrc/ivuomr.sqlrpgle qddssrc/ivuomd.dspf \
+                qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
+                | ivuomd.file ivuom.file ivuomcnv.file ivitem.file \
+                  ivpuomr.pgm ivpitmr.pgm
