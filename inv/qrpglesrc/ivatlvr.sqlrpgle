@@ -7,7 +7,8 @@
 // Called by IVATDR option 8.  Add, change, resequence (change a
 // sequence, or F9=Renumber 10, 20, 30 ...) and deactivate list values.
 // The values of system attributes (COST_METHOD) are display-only.  The
-// rules are IVATRSV's; this program shows them.
+// rules are IVATRSV's; this program shows them.  F4 on Active (add and
+// change) lists Y and N (IVPCODR).
 /////////////////////////////////////////////////////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -18,6 +19,7 @@ dcl-f ivatlvd workstn sfile(lvsfl : rrn) sfile(lvmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pAttrCode char(20) const;
@@ -58,6 +60,8 @@ dcl-s mode char(1);
 dcl-s curValue varchar(30);
 dcl-s msg varchar(132);
 dcl-s errField char(10);
+dcl-s wCode char(10);            // F4: IVPCODR's value parameter
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 
 // Detail and confirmation work fields.
 dcl-s isAdd ind;
@@ -129,6 +133,12 @@ dow not exitPgm;
 
   if *in03 or *in12;
     leave;
+  endif;
+  // Nothing on this list has a list of values (position-to is a
+  // sequence number); typed options stay for the next Enter.
+  if *in04;
+    writeMsg('No list of values for this field.');
+    iter;
   endif;
   if *in05 or sposseq <> posSeq;
     posSeq = sposseq;
@@ -328,10 +338,10 @@ begsr detail;
   select;
     when mode = 'A';
       dtitle = 'Add List Value';
-      dkeys = 'Enter=Add   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Add   F3=Exit   F4=Prompt   F12=Cancel';
     when mode = 'C';
       dtitle = 'Change List Value';
-      dkeys = 'Enter=Save   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Save   F3=Exit   F4=Prompt   F12=Cancel';
     other;
       dtitle = 'Display List Value';
       dkeys = 'Enter=Return   F3=Exit   F12=Cancel';
@@ -352,7 +362,24 @@ begsr detail;
       exitPgm = *on;
       leave;
     endif;
-    if *in12 or mode = 'D';
+    if *in12;
+      leave;
+    endif;
+    // F4 only fills Active (the one coded field); Enter saves.  Display
+    // mode has no prompts.
+    if *in04;
+      if mode <> 'D' and csrfld = 'DACTIVE';
+        wCode = %upper(dactive);
+        ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+        if wPicked = 'Y';
+          dactive = wCode;
+        endif;
+      else;
+        writeMsg('No list of values for this field.');
+      endif;
+      iter;
+    endif;
+    if mode = 'D';
       leave;
     endif;
 

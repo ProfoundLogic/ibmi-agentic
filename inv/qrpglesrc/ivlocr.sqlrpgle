@@ -6,14 +6,19 @@
 //
 //   2=Change  4=Delete  5=Display  7=Deactivate
 //   F6=Add  F7=Create range  F5=Refresh  F3=Exit  F12=Cancel
-//   F4 on the location type.
+//   F4 on the position-to field.
 // Bin codes are unique within the warehouse (primary key warehouse_code +
 // bin_code), so a code used in any other zone of the warehouse is refused.
 // F7 generates rack bins prefix + AA-BB-L in one commit through IVLOCS,
 // after showing a preview count.  Every read and write of a bin is scoped
 // to this zone, and delete/deactivate only act on the row as displayed.
 // Changing Active from Y to N asks for confirmation.  F4 prompts the field
-// under the cursor (Location type, Active).
+// under the cursor (every field marked +): position-to lists the bins of
+// this zone (IVPLOCR), Location type (also in the range window), the range
+// window's levels and Active list their codes (IVPCODR, lists LOCTYPE,
+// RACKLVL and YESNO).  A prompt only
+// fills the field: nothing is saved or created until Enter / F10.  Other
+// fields answer "No list of values for this field.".
 //
 // Parameters: warehouse code, zone code; exit flag returned 'Y' when the
 // user pressed F3, so the callers end too.
@@ -28,6 +33,7 @@ dcl-f ivlocd workstn sfile(locsfl : rrn) sfile(msgsfl : msgrrn)
 exec sql set option commit = *none, closqlcsr = *endmod, datfmt = *iso;
 
 /copy ivlocs_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pWhse char(5) const;
@@ -63,7 +69,6 @@ dcl-s msgrrn int(10);
 dcl-s numRows int(10);
 dcl-s i int(10);
 dcl-s errInd int(10);
-dcl-s n int(10);
 dcl-s reload ind inz(*on);
 dcl-s exitPgm ind;
 dcl-s posTo char(10);
@@ -90,10 +95,10 @@ dcl-s loadedAt timestamp;
 dcl-s loadedActive char(1);
 dcl-s confirmed ind;
 dcl-s saveKeys char(77);
-dcl-s ynPick char(1);
+dcl-s wCode char(10);                   // F4 prompt value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wBin char(10);
 dcl-ds binRec likeds(binRow);
-dcl-s typeCode char(5);
-dcl-s typeLine varchar(40);
 dcl-s otherZone char(6);
 
 // Bin range window.
@@ -147,7 +152,7 @@ dow not exitPgm;
     reload = *off;
   endif;
 
-  sfkeys = 'F3=Exit  F5=Refresh  F6=Add  F7=Create range  F12=Cancel';
+  sfkeys = 'F3=Exit  F4=Prompt  F5=Refresh  F6=Add  F7=Create range  F12=Cancel';
   write locfoot;
   if numRows = 0;
     write locnone;
@@ -178,6 +183,8 @@ dow not exitPgm;
     when *in07;
       exsr createRange;
       reload = *on;
+    when *in04;
+      exsr promptList;
     when *in25;
       // Page Down past the last record loaded.
       if moreRows;
@@ -465,51 +472,6 @@ begsr clearErrors;
 endsr;
 
 //---------------------------------------------------------------------
-// F4 on a location type: pick from the list in a window.  The code
-// picked is returned in typeCode (blank when cancelled).
-begsr promptLocType;
-  wtitle = 'Select location type';
-  wline1 = '';
-  wline2 = '';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  for n = 1 to 5;
-    typeLine = ivloc_locTypeDesc(n : typeCode);
-    typeLine = %char(n) + '. ' + typeCode + ' ' + typeLine;
-    select;
-      when n = 1;
-        wline1 = typeLine;
-      when n = 2;
-        wline2 = typeLine;
-      when n = 3;
-        wline3 = typeLine;
-      when n = 4;
-        wline4 = typeLine;
-      when n = 5;
-        wline5 = typeLine;
-    endsl;
-  endfor;
-  typeCode = '';
-  wsel = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      typeCode = '';
-      leave;
-    endif;
-    n = %scan(wsel : '12345');
-    if wsel <> '' and n > 0;
-      ivloc_locTypeDesc(n : typeCode);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
-endsr;
-
-//---------------------------------------------------------------------
 begsr validateBin;
   if mode = 'A';
     dbin = %upper(%triml(dbin));
@@ -676,13 +638,34 @@ begsr createRange;
     endif;
 
     if *in04;
-      if csrfld = 'RLTYPE';
-        exsr promptLocType;
-        if typeCode <> '';
-          rltype = typeCode;
-        endif;
+      if csrfld = 'RLTYPE' or csrfld = 'RLVLF' or csrfld = 'RLVLT';
+        select;
+          when csrfld = 'RLTYPE';
+            wCode = %upper(%triml(rltype));
+            ivpcodr('LOCTYPE' : wCode : '' : '' : wPicked);
+            if wPicked = 'Y';
+              rltype = wCode;
+            endif;
+          when csrfld = 'RLVLF';
+            // Rack levels A-Z; Enter still checks that from <= to.
+            wCode = %upper(rlvlf);
+            ivpcodr('RACKLVL' : wCode : '' : '' : wPicked);
+            if wPicked = 'Y';
+              rlvlf = wCode;
+            endif;
+          other;
+            wCode = %upper(rlvlt);
+            ivpcodr('RACKLVL' : wCode : '' : '' : wPicked);
+            if wPicked = 'Y';
+              rlvlt = wCode;
+            endif;
+        endsl;
+        showRangeMsg('Enter the range and press Enter to preview it.');
+        // The prompt window was drawn over this one: draw the list again
+        // so the range window is created afresh, border and all.
+        exsr redrawList;
       else;
-        showRangeMsg('F4 is available on the location type.');
+        showRangeMsg('No list of values for this field.');
         *in89 = *on;
       endif;
       iter;
@@ -746,6 +729,18 @@ begsr createRange;
              ' to ' + %trim(rngLast) + ').');
     rangeDone = *on;
   enddo;
+endsr;
+
+//---------------------------------------------------------------------
+// Draw the bin list under the range window again.  Writing the list
+// removes the window, so the next EXFMT of RNGWIN draws it whole.
+begsr redrawList;
+  write locfoot;
+  if numRows = 0;
+    write locnone;
+  endif;
+  write msgclr;
+  write locctl;
 endsr;
 
 //---------------------------------------------------------------------
@@ -823,48 +818,46 @@ begsr confirmDeactivate;
 endsr;
 
 //---------------------------------------------------------------------
-// F4: prompt the field under the cursor.
-begsr promptField;
-  select;
-    when csrfld = 'DLTYPE';
-      exsr promptLocType;
-      if typeCode <> '';
-        dltype = typeCode;
-      endif;
-    when csrfld = 'DACTIVE';
-      exsr promptYN;
-      if ynPick <> '';
-        dactive = ynPick;
-      endif;
-    other;
-      writeMsg('F4 is not available for this field. Prompts: Location type, Active.');
-  endsl;
+// F4 on the list: the position-to field lists the bins of this zone; the code
+// chosen repositions the list as if it had been typed.
+begsr promptList;
+  if csrfld = 'SPOSTO';
+    wBin = %upper(%triml(sposto));
+    ivplocr(whseKey : zoneKey : wBin);
+    if wBin <> posTo;
+      posTo = wBin;
+      reload = *on;
+    endif;
+  else;
+    writeMsg('No list of values for this field.');
+    // A position-to value typed before F4 still applies.
+    if %upper(%triml(sposto)) <> posTo;
+      posTo = %upper(%triml(sposto));
+      reload = *on;
+    endif;
+  endif;
 endsr;
 
 //---------------------------------------------------------------------
-// Y/N selection window; ynPick is blank when cancelled.
-begsr promptYN;
-  wtitle = 'Select a value';
-  wline1 = '1. Y  Yes';
-  wline2 = '2. N  No';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  wsel = '';
-  ynPick = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    if wsel = '1' or wsel = '2';
-      ynPick = %subst('YN' : %int(wsel) : 1);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
+// F4 on the detail: prompt the field under the cursor.  The value chosen
+// is only put in the field; Enter validates and saves it.
+begsr promptField;
+  select;
+    when csrfld = 'DLTYPE';
+      wCode = %upper(%triml(dltype));
+      ivpcodr('LOCTYPE' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dltype = wCode;
+      endif;
+    when csrfld = 'DACTIVE';
+      wCode = %upper(dactive);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 //---------------------------------------------------------------------

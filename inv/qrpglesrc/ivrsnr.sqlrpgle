@@ -4,14 +4,17 @@
 // IVRSNR: Work with Reason Codes (INVMNU option 5)
 //
 //   2=Change  4=Delete  5=Display  7=Deactivate
-//   F6=Add  F5=Refresh  F3=Exit  F12=Cancel; F4 on the direction.
+//   F6=Add  F5=Refresh  F3=Exit  F12=Cancel; F4 on the position-to field.
 // Rules: direction is +, - or B; the allowed-type flags (adjustments,
 // counts, holds), requires approval and active are Y or N; at least one
 // allowed-type flag must be Y.
 // Nothing references a reason code until stock transactions exist, so a
 // reason code may be deleted (after confirmation) as well as deactivated.
 // Changing Active from Y to N asks for confirmation.  F4 prompts the field
-// under the cursor (Direction and the Y/N flags).
+// under the cursor (every field marked +): position-to lists the reason
+// codes (IVPRSNR); direction and the Y/N flags list their codes (IVPCODR,
+// lists RSNDIR and YESNO).  A prompt only fills the field: nothing is saved
+// until Enter.  Other fields answer "No list of values for this field.".
 /////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -20,6 +23,8 @@ dcl-f ivrsnd workstn sfile(rsnsfl : rrn) sfile(msgsfl : msgrrn)
   infds(dspInfo);
 
 exec sql set option commit = *none, closqlcsr = *endmod, datfmt = *iso;
+
+/copy ivp_pr.rpgle
 
 dcl-c CODE_CHARS 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -47,7 +52,6 @@ dcl-s msgrrn int(10);
 dcl-s numRows int(10);
 dcl-s i int(10);
 dcl-s errInd int(10);
-dcl-s n int(10);
 dcl-s reload ind inz(*on);
 dcl-s exitPgm ind;
 dcl-s posTo char(8);
@@ -70,12 +74,10 @@ dcl-s loadedAt timestamp;
 dcl-s loadedActive char(1);
 dcl-s confirmed ind;
 dcl-s saveKeys char(77);
-dcl-s ynPick char(1);
+dcl-s wCode char(10);                   // F4 prompt value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wReason char(8);
 dcl-ds reasonRec likeds(reasonRow);
-
-// Directions for the F4 window.
-dcl-s dirCodes char(1) dim(3) ctdata perrcd(1);
-dcl-s dirTexts char(26) dim(3) alt(dirCodes);
 
 // SQL host variables.
 dcl-s hReason char(8);
@@ -102,7 +104,7 @@ dow not exitPgm;
     reload = *off;
   endif;
 
-  sfkeys = 'F3=Exit  F5=Refresh  F6=Add  F12=Cancel';
+  sfkeys = 'F3=Exit  F4=Prompt  F5=Refresh  F6=Add  F12=Cancel';
   write rsnfoot;
   if numRows = 0;
     write rsnnone;
@@ -127,6 +129,8 @@ dow not exitPgm;
       curKey = '';
       exsr showDetail;
       reload = *on;
+    when *in04;
+      exsr promptList;
     when *in25;
       // Page Down past the last record loaded.
       if moreRows;
@@ -424,32 +428,6 @@ begsr clearErrors;
 endsr;
 
 //---------------------------------------------------------------------
-// F4 on the direction: pick from the list in a window.
-begsr promptDirection;
-  wtitle = 'Select direction';
-  wline1 = '1. ' + dirCodes(1) + '  ' + dirTexts(1);
-  wline2 = '2. ' + dirCodes(2) + '  ' + dirTexts(2);
-  wline3 = '3. ' + dirCodes(3) + '  ' + dirTexts(3);
-  wline4 = '';
-  wline5 = '';
-  wsel = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    n = %scan(wsel : '123');
-    if wsel <> '' and n > 0;
-      ddir = dirCodes(n);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
-endsr;
-
-//---------------------------------------------------------------------
 begsr validateReason;
   if mode = 'A';
     dreason = %upper(%triml(dreason));
@@ -654,57 +632,70 @@ begsr confirmDeactivate;
 endsr;
 
 //---------------------------------------------------------------------
-// F4: prompt the field under the cursor.
-begsr promptField;
-  select;
-    when csrfld = 'DDIR';
-      exsr promptDirection;
-    when csrfld = 'DALWADJ' or csrfld = 'DALWCNT' or csrfld = 'DALWHLD' or
-         csrfld = 'DREQAPPR' or csrfld = 'DACTIVE';
-      exsr promptYN;
-      if ynPick <> '';
-        select;
-          when csrfld = 'DALWADJ';
-            dalwadj = ynPick;
-          when csrfld = 'DALWCNT';
-            dalwcnt = ynPick;
-          when csrfld = 'DALWHLD';
-            dalwhld = ynPick;
-          when csrfld = 'DREQAPPR';
-            dreqappr = ynPick;
-          other;
-            dactive = ynPick;
-        endsl;
-      endif;
-    other;
-      writeMsg('F4 is not available for this field. Prompts: Direction and the Y/N flags.');
-  endsl;
+// F4 on the list: the position-to field lists the reason codes; the code
+// chosen repositions the list as if it had been typed.
+begsr promptList;
+  if csrfld = 'SPOSTO';
+    wReason = %upper(%triml(sposto));
+    ivprsnr(wReason);
+    if wReason <> posTo;
+      posTo = wReason;
+      reload = *on;
+    endif;
+  else;
+    writeMsg('No list of values for this field.');
+    // A position-to value typed before F4 still applies.
+    if %upper(%triml(sposto)) <> posTo;
+      posTo = %upper(%triml(sposto));
+      reload = *on;
+    endif;
+  endif;
 endsr;
 
 //---------------------------------------------------------------------
-// Y/N selection window; ynPick is blank when cancelled.
-begsr promptYN;
-  wtitle = 'Select a value';
-  wline1 = '1. Y  Yes';
-  wline2 = '2. N  No';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  wsel = '';
-  ynPick = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    if wsel = '1' or wsel = '2';
-      ynPick = %subst('YN' : %int(wsel) : 1);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
+// F4 on the detail: prompt the field under the cursor.  The value chosen
+// is only put in the field; Enter validates and saves it.
+begsr promptField;
+  select;
+    when csrfld = 'DDIR';
+      wCode = ddir;
+      ivpcodr('RSNDIR' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        ddir = wCode;
+      endif;
+    when csrfld = 'DALWADJ';
+      wCode = %upper(dalwadj);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dalwadj = wCode;
+      endif;
+    when csrfld = 'DALWCNT';
+      wCode = %upper(dalwcnt);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dalwcnt = wCode;
+      endif;
+    when csrfld = 'DALWHLD';
+      wCode = %upper(dalwhld);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dalwhld = wCode;
+      endif;
+    when csrfld = 'DREQAPPR';
+      wCode = %upper(dreqappr);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dreqappr = wCode;
+      endif;
+    when csrfld = 'DACTIVE';
+      wCode = %upper(dactive);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 //---------------------------------------------------------------------
@@ -775,8 +766,3 @@ dcl-proc center;
   endif;
   return centred;
 end-proc;
-
-**ctdata dirCodes
-+Increases stock
--Decreases stock
-BEither direction

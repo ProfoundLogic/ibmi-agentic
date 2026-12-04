@@ -16,21 +16,27 @@
      A                                      SFLPAG(0014)
      A                                      CA03(03 'Exit')
      A                                      CA05(05 'Refresh')
+     A                                      CF04(04 'Prompt')
      A                                      CA06(06 'Add')
      A                                      CA12(12 'Cancel')
      A                                      ROLLUP(25)
      A                                      OVERLAY
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
      A N31 30                               SFLDSP
      A                                      SFLDSPCTL
      A  31                                  SFLCLR
      A N31 30 32                            SFLEND(*MORE)
      A            SRCDNBR        4S 0H      SFLRCDNBR
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'INV'
      A                                      COLOR(BLU)
      A                                  1 29'Work with Reason Codes'
      A                                      COLOR(WHT)
      A                                  3  2'Position to reason code  .'
      A            SPOSTO         8A  B  3 30DSPATR(UL)
+     A                                  3 39'+'
+     A                                      COLOR(BLU)
      A                                  5  2'Type options, press Enter.'
      A                                      COLOR(BLU)
      A                                  6  4'2=Change  4=Delete  5=Display  7=D-
@@ -73,26 +79,33 @@
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  73                                  DSPATR(RI PC)
+     A N61                              6 30'+'
+     A                                      COLOR(BLU)
      A                                  6 34'+=Increase  -=Decrease  B=Both'
-     A                                  7 34'F4 for list'
      A                                  9  2'Allowed on:'
      A                                 10  4'Adjustments  . . . . :'
      A            DALWADJ        1A  B 10 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  74                                  DSPATR(RI PC)
+     A N61                             10 30'+'
+     A                                      COLOR(BLU)
      A                                 10 34'Y=Yes, N=No'
      A                                 11  4'Counts . . . . . . . :'
      A            DALWCNT        1A  B 11 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  75                                  DSPATR(RI PC)
+     A N61                             11 30'+'
+     A                                      COLOR(BLU)
      A                                 11 34'Y=Yes, N=No'
      A                                 12  4'Holds  . . . . . . . :'
      A            DALWHLD        1A  B 12 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  76                                  DSPATR(RI PC)
+     A N61                             12 30'+'
+     A                                      COLOR(BLU)
      A                                 12 34'Y=Yes, N=No  (at least one must be-
      A                                       Y)'
      A                                 14  2'Requires approval  . . :'
@@ -100,12 +113,16 @@
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  77                                  DSPATR(RI PC)
+     A N61                             14 30'+'
+     A                                      COLOR(BLU)
      A                                 14 34'Y=Yes, N=No'
      A                                 15  2'Active . . . . . . . . :'
      A            DACTIVE        1A  B 15 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  78                                  DSPATR(RI PC)
+     A N61                             15 30'+'
+     A                                      COLOR(BLU)
      A                                 15 34'Y=Yes, N=No'
      A                                 17  2'Created by . . . . . . :'
      A            DCRTBY        18A  O 17 28
@@ -120,21 +137,6 @@
      A N65                                  COLOR(WHT)
      A            DPROMPT2      77A  O 21  2COLOR(WHT)
      A            DKEYS         77A  O 23  2COLOR(BLU)
-     A          R PRMWIN
-     A                                      WINDOW(5 34 11 42)
-     A                                      CA12(12 'Cancel')
-     A                                      OVERLAY
-     A            WTITLE        30A  O  1  2COLOR(WHT)
-     A            WLINE1        39A  O  3  2
-     A            WLINE2        39A  O  4  2
-     A            WLINE3        39A  O  5  2
-     A            WLINE4        39A  O  6  2
-     A            WLINE5        39A  O  7  2
-     A                                  9  2'Selection . .'
-     A            WSEL           1A  B  9 16DSPATR(UL)
-     A  70                                  DSPATR(RI PC)
-     A                                 10  2'F12=Cancel'
-     A                                      COLOR(BLU)
      A          R MSGSFL                    SFL
      A                                      SFLMSGRCD(24)
      A            SMSGKEY                   SFLMSGKEY

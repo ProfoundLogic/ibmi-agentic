@@ -8,6 +8,13 @@
 // attributes only" filter, and maintains one item at a time: 2=Change,
 // 4=Delete, 5=Display, 8=Attributes (CALL IVIATR), F6=Add.
 //
+// F4 prompts the field under the cursor; every promptable field shows a
+// '+' after it: on the list the position-to item (IVPITMR), the class
+// filters (IVPCLSR), status and "missing required only" (IVPCODR); on the
+// detail screen major and minor class, the three units (IVPUOMR), status
+// and lot controlled (IVPCODR).  A prompt only fills the field; Enter
+// still validates and saves.  A new major clears a minor not in it.
+//
 // CALL IVITEMR PARM('<item>') (item char(15)) shows that item's display
 // screen only and returns: other programs use it for "5=Display item".
 //
@@ -131,6 +138,10 @@ dcl-s filterError ind;
 dcl-s wPos char(15);
 dcl-s wMajor char(8);
 dcl-s wMinor char(8);
+dcl-s wPrmMajor char(8);               // major before an F4 prompt
+dcl-s wPrmItem char(15);               // F4 on the position-to item
+dcl-s wCode char(10);                  // IVPCODR value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 dcl-s wStatus char(1);
 dcl-s wDesc varchar(30);
 dcl-s wMiss char(1);
@@ -223,13 +234,15 @@ dow not exitPgm;
 
     other;
       // F4 prompts the filter field under the cursor and then applies it.
+      // Options are never taken on F4: typed options stay on the list
+      // until Enter, also when the prompt was cancelled.
       if *in04;
         exsr promptFilter;
       endif;
       exsr applyFilters;
       if *in05 and not filterError and not filterChanged;
         exsr loadList;
-      elseif not filterError and not filterChanged;
+      elseif not filterError and not filterChanged and not *in04;
         exsr takeOptions;
       endif;
   endsl;
@@ -332,19 +345,42 @@ begsr showList;
 endsr;
 
 //------------------------------------------------------------------------
-// F4 on the list: prompt the major or minor class filter.
+// F4 on the list: prompt the position-to or filter field under the cursor.
+// The selection goes into the field; applyFilters then applies it as if it
+// had been typed.  A new major clears a minor filter that is not in it.
 //------------------------------------------------------------------------
 begsr promptFilter;
 
   wMajor = %upper(%trim(sfmaj));
   wMinor = %upper(%trim(sfmin));
   select;
+    when scsrfld = 'SPOSITEM';
+      wPrmItem = %upper(%trim(spositem));
+      ivpitmr(wPrmItem);
+      spositem = wPrmItem;
     when scsrfld = 'SFMAJ';
+      wPrmMajor = wMajor;
       ivpclsr(wMajor);
+      if wMajor <> wPrmMajor and wMinor <> ''
+         and not minorExists(wMajor : wMinor);
+        wMinor = '';
+      endif;
     when scsrfld = 'SFMIN';
       ivpclsr(wMajor : wMinor);
+    when scsrfld = 'SFSTS';
+      wCode = %upper(sfsts);
+      ivpcodr('ITEMSTAT' : wCode : '' : 'All statuses (no filter)' : wPicked);
+      if wPicked = 'Y';
+        sfsts = wCode;
+      endif;
+    when scsrfld = 'SFMISS';
+      wCode = %upper(sfmiss);
+      ivpcodr('MISSFLT' : wCode : '' : 'All items (no filter)' : wPicked);
+      if wPicked = 'Y';
+        sfmiss = wCode;
+      endif;
     other;
-      setMsg('F4 is available on the major class and minor class filters.');
+      setMsg('No list of values for this field.');
   endsl;
   sfmaj = wMajor;
   sfmin = wMinor;
@@ -534,6 +570,11 @@ begsr editItem;
       exitPgm = *on;
       leavesr;
     endif;
+    // Display mode offers no prompts: F4 keeps the record on screen.
+    if *in04 and mode = 'D';
+      setMsg('No list of values for this field.');
+      iter;
+    endif;
     if *in12 or mode = 'D';
       leavesr;
     endif;
@@ -719,13 +760,20 @@ begsr screenToItem;
 endsr;
 
 //------------------------------------------------------------------------
-// F4 on the detail screen: prompt the class or unit under the cursor.
+// F4 on the detail screen: prompt the field under the cursor.  The
+// selection only fills the field; nothing is checked or saved until Enter.
+// A new major clears a minor class that does not belong to it.
 //------------------------------------------------------------------------
 begsr promptDetail;
 
   select;
     when scsrfld = 'DMAJ';
+      wPrmMajor = item.major;
       ivpclsr(item.major);
+      if item.major <> wPrmMajor and item.minor <> ''
+         and not minorExists(item.major : item.minor);
+        item.minor = '';
+      endif;
     when scsrfld = 'DMIN';
       ivpclsr(item.major : item.minor);
     when scsrfld = 'DBASE';
@@ -734,8 +782,20 @@ begsr promptDetail;
       ivpuomr(item.purUom);
     when scsrfld = 'DSALE';
       ivpuomr(item.salesUom);
+    when scsrfld = 'DSTS';
+      wCode = item.status;
+      ivpcodr('ITEMSTAT' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        item.status = wCode;
+      endif;
+    when scsrfld = 'DLOT';
+      wCode = item.lotCtl;
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        item.lotCtl = wCode;
+      endif;
     other;
-      setMsg('F4 is available on the class and unit of measure fields.');
+      setMsg('No list of values for this field.');
   endsl;
 
 endsr;

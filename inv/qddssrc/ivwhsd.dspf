@@ -15,21 +15,27 @@
      A                                      SFLPAG(0014)
      A                                      CA03(03 'Exit')
      A                                      CA05(05 'Refresh')
+     A                                      CF04(04 'Prompt')
      A                                      CA06(06 'Add')
      A                                      CA12(12 'Cancel')
      A                                      ROLLUP(25)
      A                                      OVERLAY
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
      A N31 30                               SFLDSP
      A                                      SFLDSPCTL
      A  31                                  SFLCLR
      A N31 30 32                            SFLEND(*MORE)
      A            SRCDNBR        4S 0H      SFLRCDNBR
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'INV'
      A                                      COLOR(BLU)
      A                                  1 30'Work with Warehouses'
      A                                      COLOR(WHT)
      A                                  3  2'Position to warehouse  . .'
      A            SPOSTO         5A  B  3 30DSPATR(UL)
+     A                                  3 36'+'
+     A                                      COLOR(BLU)
      A                                  5  2'Type options, press Enter.'
      A                                      COLOR(BLU)
      A                                  6  4'2=Change  4=Delete  5=Display  7=D-
@@ -87,6 +93,9 @@
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  76                                  DSPATR(RI PC)
+     A N61 62                           8 31'+'
+     A                                      COLOR(BLU)
+     A N61 62                           8 33'US state or territory'
      A                                  9  2'Postal code  . . . . . :'
      A            DPOSTAL       10A  B  9 28
      A N61                                  DSPATR(UL)
@@ -97,18 +106,24 @@
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  78                                  DSPATR(RI PC)
+     A N61                             10 31'+'
+     A                                      COLOR(BLU)
      A                                 10 33'(ISO code, e.g. US)'
      A                                 11  2'Allow negative on-hand :'
      A            DALWNEG        1A  B 11 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  79                                  DSPATR(RI PC)
+     A N61                             11 30'+'
+     A                                      COLOR(BLU)
      A                                 11 33'Y=Yes, N=No'
      A                                 12  2'Active . . . . . . . . :'
      A            DACTIVE        1A  B 12 28
      A N61                                  DSPATR(UL)
      A  61                                  DSPATR(PR)
      A  80                                  DSPATR(RI PC)
+     A N61                             12 30'+'
+     A                                      COLOR(BLU)
      A                                 12 33'Y=Yes, N=No'
      A                                 14  2'Zones  . . . . . . . . :'
      A            DZONES         5Y 0O 14 28EDTCDE(3)
@@ -127,21 +142,6 @@
      A N65                                  COLOR(WHT)
      A            DPROMPT2      77A  O 21  2COLOR(WHT)
      A            DKEYS         77A  O 23  2COLOR(BLU)
-     A          R PRMWIN
-     A                                      WINDOW(5 34 11 42)
-     A                                      CA12(12 'Cancel')
-     A                                      OVERLAY
-     A            WTITLE        30A  O  1  2COLOR(WHT)
-     A            WLINE1        39A  O  3  2
-     A            WLINE2        39A  O  4  2
-     A            WLINE3        39A  O  5  2
-     A            WLINE4        39A  O  6  2
-     A            WLINE5        39A  O  7  2
-     A                                  9  2'Selection . .'
-     A            WSEL           1A  B  9 16DSPATR(UL)
-     A  70                                  DSPATR(RI PC)
-     A                                 10  2'F12=Cancel'
-     A                                      COLOR(BLU)
      A          R MSGSFL                    SFL
      A                                      SFLMSGRCD(24)
      A            SMSGKEY                   SFLMSGKEY

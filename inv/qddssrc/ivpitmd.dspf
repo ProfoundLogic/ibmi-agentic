@@ -1,4 +1,5 @@
      A*  IVPITMD - F4 prompt window: select an item (IVPITMR)
+     A*  WINDOW(*DFT): placed next to the cursor, always inside 24 x 80.
      A                                      DSPSIZ(24 80 *DS3)
      A          R PISFL                     SFL
      A            POPT           1A  B  7  3
@@ -8,20 +9,26 @@
      A          R PICTL                     SFLCTL(PISFL)
      A                                      SFLSIZ(9999)
      A                                      SFLPAG(0009)
-     A                                      WINDOW(2 5 17 66)
+     A                                      WINDOW(*DFT 17 66)
      A                                      WDWTITLE((*TEXT 'Select Item'))
      A                                      CA12(12 'Cancel')
+     A                                      CF04(04 'Prompt')
      A                                      OVERLAY
+     A                                      RTNCSRLOC(&PCSRRCD &PCSRFLD)
      A N22 21                               SFLDSP
      A N22                                  SFLDSPCTL
      A  22                                  SFLCLR
      A N22 21                               SFLEND(*MORE)
      A            PRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
+     A            PCSRRCD       10A  H
+     A            PCSRFLD       10A  H
      A                                  1  2'Position to item  . .'
      A            PPOS          15A  B  1 25
+     A                                  1 41'+'
+     A                                      COLOR(BLU)
      A                                  2  2'Description contains'
      A            PSRCH         30A  B  2 25CHECK(LC)
-     A                                  3  2'1=Select   F12=Cancel'
+     A                                  3  2'1=Select   F4=Prompt   F12=Cancel'
      A                                      COLOR(BLU)
      A            PMSG          63A  O  4  2COLOR(WHT)
      A                                  6  2'Opt'
@@ -32,5 +39,13 @@
      A                                      COLOR(WHT)
      A                                  6 63'Sts'
      A                                      COLOR(WHT)
+     A* An empty list leaves the rows of the last one painted: the subfile
+     A* control record clears only its own lines.  Written before the
+     A* control record whenever the list is empty, PINONE owns lines 7-15
+     A* of the window and so takes the old rows (and their option fields) away.
+     A          R PINONE                    WINDOW(PICTL)
+     A                                      OVERLAY
+     A                                  7  2' '
+     A                                 15 63' '
      A          R DUMMY                     ASSUME
      A                                  1  2' '

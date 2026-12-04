@@ -10,7 +10,14 @@
 // Validation, the lock check and the save are IVATRSV's: when a lock at
 // a higher scope means a binding would have no effect, IVAT_checkBinding
 // returns a warning and this program asks the user to press Enter again
-// before saving.  F4 prompts major, minor, item, set and attribute.
+// before saving.  F4 prompts the field under the cursor.  On the list:
+// the scope and target filters (IVPCODR), and the key filter and
+// position-to key by the scope typed (major class, major/minor through
+// IVPCLSR, or item through IVPITMR).  On the detail: scope, target,
+// override required and locked (IVPCODR); major, minor, item, set and
+// attribute (IVATPRR); and the override default of a single LIST
+// attribute (its values) or BOOL attribute (Y/N).  Picking another major
+// clears a minor class that is not in it.
 /////////////////////////////////////////////////////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -21,6 +28,7 @@ dcl-f ivabnd workstn sfile(bndsfl : rrn) sfile(bndmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pr ivabefr extpgm('IVABEFR');
   itemNumber char(15) const;
@@ -30,6 +38,9 @@ dcl-pr ivatprr extpgm('IVATPRR');
   listType char(6) const;
   filter char(20) const;
   selected char(30);
+  target char(4) const options(*nopass);   // BNDPOS only
+  key char(17) const options(*nopass);     // BNDPOS only
+  scope char(5) options(*nopass);          // BNDPOS: scope of the row picked
 end-pr;
 
 dcl-ds pgmStatus psds qualified;
@@ -48,12 +59,17 @@ dcl-s fKey char(17);
 dcl-s fKeyMajor char(8);
 dcl-s fKeyMinor char(8);
 dcl-s fTarget char(4);
+dcl-s wTgt char(4);                    // F4 on position-to: the target filter
 dcl-s selCount int(10);
 dcl-s selId int(10) dim(MAX_ROWS);
 dcl-s selOpt char(2) dim(MAX_ROWS);
 dcl-s posTo char(17);
+dcl-s posScope char(5);                // scope of a picked position, or blank
+dcl-s pickScope char(5);               // returned by the position-to picker
+dcl-s posPicked ind;                   // a position-to row was picked by F4
 dcl-s posRrn int(10);
 dcl-s exactRrn int(10);
+dcl-s scopeRrn int(10);                // exact key in the scope picked
 dcl-s nearRrn int(10);
 dcl-s nearKey varchar(30);
 dcl-s rowKey varchar(30);
@@ -84,6 +100,28 @@ dcl-s crtAt timestamp;
 dcl-s chgBy varchar(18);
 dcl-s chgAt timestamp;
 dcl-s whatLabel varchar(40);
+dcl-s whatType char(4);          // data type of the single bound attribute
+dcl-s whatMulti char(1);
+dcl-s whatAttr char(20);         // the LIST attribute whose values apply
+dcl-s nMembers int(10);          // active members of the bound set
+dcl-s nBool int(10);
+dcl-s nList int(10);
+dcl-s minAttr char(20);
+dcl-s maxAttr char(20);
+
+// F4 work fields, the lengths of the prompts' parameters.
+dcl-s wCode char(10);
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wMajor char(8);
+dcl-s wMinor char(8);
+dcl-s wItem char(15);
+dcl-s wKey varchar(17);
+dcl-s keyPicked ind;             // promptKey: a row was selected
+dcl-s noExtras char(55) dim(5);  // IVPITMR: no rows besides the items
+dcl-s wScope char(5);
+dcl-s oldMajor char(8);
+dcl-s nMinor int(10);
+dcl-s k int(10);                 // own counter: '/' in a prompted key
 
 exitPgm = *off;
 needClear = *off;
@@ -120,6 +158,28 @@ dow not exitPgm;
   if *in03 or *in12;
     leave;
   endif;
+  // F4 fills the field under the cursor; a changed filter or position-to
+  // key is then applied as if it had been typed.  Options are not run.
+  if *in04;
+    exsr promptFilter;
+    if %upper(%trim(sfscope)) <> fScope or %upper(sfkey) <> fKey
+       or %upper(%trim(sftarget)) <> fTarget;
+      exsr applyFilters;
+      reload = *on;
+    elseif posPicked or %upper(%trim(sposto)) <> posTo;
+      // A picked row repositions even when its code is already there: an
+      // item and a major can share it, and the scope picks the row.
+      if %upper(%trim(sposto)) <> posTo;
+        posScope = '';
+      endif;
+      posTo = %upper(%trim(sposto));
+      reload = *on;
+    endif;
+    if posPicked;
+      posScope = pickScope;
+    endif;
+    iter;
+  endif;
   if *in06;
     mode = 'A';
     curId = 0;
@@ -142,9 +202,11 @@ dow not exitPgm;
     iter;
   endif;
 
-  // Position-to: only moves the cursor; the list and filters stay.
+  // Position-to: only moves the cursor; the list and filters stay.  A
+  // typed key positions on it in any scope.
   if %upper(%trim(sposto)) <> posTo;
     posTo = %upper(%trim(sposto));
+    posScope = '';
     reload = *on;
     iter;
   endif;
@@ -184,7 +246,118 @@ return;
 //===================================================================
 // List
 //===================================================================
+// F4 on the list: scope or target filter, or a key (the key filter or
+// the position-to key) prompted by the scope typed.
+begsr promptFilter;
+  posPicked = *off;
+  select;
+    when csrfld = 'SFSCOPE';
+      wCode = %upper(%trim(sfscope));
+      ivpcodr('BNDSCOPE' : wCode : '' : 'All scopes' : wPicked);
+      if wPicked = 'Y';
+        sfscope = wCode;
+      endif;
+    when csrfld = 'SFTARGET';
+      wCode = %upper(%trim(sftarget));
+      ivpcodr('ATRTARGET' : wCode : '' : 'All targets' : wPicked);
+      if wPicked = 'Y';
+        sftarget = wCode;
+      endif;
+    // The field keeps what was typed unless a row is selected.
+    when csrfld = 'SFKEY';
+      wKey = %upper(%trim(sfkey));
+      exsr promptKey;
+      if keyPicked;
+        sfkey = wKey;
+      endif;
+    // Position-to looks for a row by the key the list shows (a major, a
+    // major/minor pair or an item), so it lists the keys of the bindings
+    // the list holds: the scope, target and key filters on the screen,
+    // which are applied when the prompt returns (an invalid scope or
+    // target counts as blank, as applying it does).  The field keeps what
+    // was typed unless a row is selected.
+    when csrfld = 'SPOSTO';
+      wScope = %upper(%trim(sfscope));
+      if wScope <> 'MAJOR' and wScope <> 'MINOR' and wScope <> 'ITEM';
+        wScope = '';
+      endif;
+      wTgt = %upper(%trim(sftarget));
+      if wTgt <> 'ITEM' and wTgt <> 'LOT';
+        wTgt = '';
+      endif;
+      selected = '';
+      pickScope = '';
+      ivatprr('BNDPOS' : wScope : selected : wTgt : %upper(%trim(sfkey)) :
+              pickScope);
+      if selected <> '';
+        sposto = selected;
+        posPicked = *on;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
+endsr;
+
+// Prompt the key filter in wKey by the scope on the screen, offering every
+// form the filter accepts for it: MAJOR a major class; MINOR a bare major
+// (all its minors), a bare minor (in any major) or a major/minor pair
+// (MEAT/BEEF); ITEM an item.  With no scope on the screen (all scopes) one
+// list offers all of those, items too, each labelled; the scope filter
+// itself stays blank.  keyPicked is on only when a row was selected: then
+// wKey holds the key built from it.  F12 leaves wKey and keyPicked off.
+begsr promptKey;
+  keyPicked = *off;
+  wScope = %upper(%trim(sfscope));
+  if wScope <> 'MAJOR' and wScope <> 'MINOR' and wScope <> 'ITEM';
+    selected = '';
+    ivatprr('BNDKEY' : '' : selected);
+    if selected <> '';
+      wKey = %trim(selected);
+      keyPicked = *on;
+    endif;
+    leavesr;
+  endif;
+  wMajor = '';
+  wMinor = '';
+  k = %scan('/' : wKey);
+  if k > 1;
+    wMajor = %subst(wKey : 1 : k - 1);
+    if k < %len(wKey);
+      wMinor = %subst(wKey : k + 1);
+    endif;
+  elseif k = 0;
+    wMajor = wKey;
+  endif;
+  select;
+    when wScope = 'MAJOR';
+      ivpclsr(wMajor : *omit : wPicked);
+      if wPicked = 'Y';
+        wKey = %trim(wMajor);
+        keyPicked = *on;
+      endif;
+    when wScope = 'MINOR';
+      // Every form the filter takes for minor bindings: a bare major
+      // (all its minors), a bare minor (in any major) or a pair.
+      selected = '';
+      ivatprr('MINKEY' : '' : selected);
+      if selected <> '';
+        wKey = %trim(selected);
+        keyPicked = *on;
+      endif;
+    when wScope = 'ITEM';
+      wItem = wKey;
+      ivpitmr(wItem : noExtras : wPicked);
+      if wPicked = 'Y';
+        wKey = %trim(wItem);
+        keyPicked = *on;
+      endif;
+  endsl;
+endsr;
+
 begsr applyFilters;
+  if %upper(%trim(sposto)) <> posTo;
+    posScope = '';                      // a new key: no scope picked for it
+  endif;
   posTo = %upper(%trim(sposto));
   fScope = %upper(%trim(sfscope));
   fKey = %upper(%trim(sfkey));
@@ -207,6 +380,7 @@ begsr loadList;
   numRows = 0;
   posRrn = 0;
   exactRrn = 0;
+  scopeRrn = 0;
   nearRrn = 0;
   nearKey = '';
   *in31 = *on;
@@ -263,14 +437,20 @@ begsr loadList;
     *in51 = *off;
     rrn += 1;
     write bndsfl;
-    // Position-to: the first row whose whole key is the value, in any of
-    // the scopes listed; failing that, the row with the smallest key after
-    // it.  The list is in scope order, so that row can come anywhere: the
-    // smallest following key is tracked over every row.
+    // Position-to: the first row whose whole key is the value, in the
+    // scope picked with it (any scope for a typed key, or when no row of
+    // that scope is listed); failing that, the row with the smallest key
+    // after it.  The list is in scope order, so that row can come
+    // anywhere: the smallest following key is tracked over every row.
     if posTo <> '';
       rowKey = %upper(keyText(row));
-      if exactRrn = 0 and rowKey = %trim(posTo);
-        exactRrn = rrn;
+      if rowKey = %trim(posTo);
+        if scopeRrn = 0 and posScope <> '' and row.scope = posScope;
+          scopeRrn = rrn;
+        endif;
+        if exactRrn = 0;
+          exactRrn = rrn;
+        endif;
       endif;
       if rowKey > %trim(posTo) and (nearRrn = 0 or rowKey < nearKey);
         nearRrn = rrn;
@@ -284,6 +464,8 @@ begsr loadList;
   exec sql close cBinds;
   if posTo <> '' and numRows > 0;
     select;
+      when scopeRrn > 0;
+        posRrn = scopeRrn;
       when exactRrn > 0;
         posRrn = exactRrn;
       when nearRrn > 0;
@@ -384,10 +566,20 @@ begsr detail;
       exitPgm = *on;
       leave;
     endif;
-    if *in12 or mode = 'D';
+    if *in12;
+      leave;
+    endif;
+    // F4 only fills the field under the cursor; Enter checks and saves.
+    // Display mode has no prompts.
+    if *in04 and mode = 'D';
+      writeMsg('No list of values for this field.');
+      iter;
+    endif;
+    if mode = 'D';
       leave;
     endif;
     if *in04;
+      exsr describeWhat;            // the set/attribute as typed now
       exsr prompt;
       exsr describeWhat;
       write bndclr;
@@ -527,15 +719,70 @@ endsr;
 begsr prompt;
   selected = '';
   select;
-    when csrfld = 'DMAJOR';
-      ivatprr('MAJOR' : '' : selected);
-      if selected <> '';
-        dmajor = selected;
+    when csrfld = 'DSCOPE';
+      wCode = %upper(%trim(dscope));
+      ivpcodr('BNDSCOPE' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dscope = wCode;
       endif;
-    when csrfld = 'DMINOR';
-      ivatprr('MINOR' : %upper(dmajor) : selected);
+    when csrfld = 'DTARGET';
+      wCode = %upper(%trim(dtarget));
+      ivpcodr('ATRTARGET' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dtarget = wCode;
+      endif;
+    when csrfld = 'DOVRREQ';
+      wCode = %upper(dovrreq);
+      ivpcodr('YESNO' : wCode : '' : 'Inherit (no override)' : wPicked);
+      if wPicked = 'Y';
+        dovrreq = wCode;
+      endif;
+    when csrfld = 'DLOCKED';
+      wCode = %upper(dlocked);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dlocked = wCode;
+      endif;
+    when csrfld = 'DOVRDFT' and *in62 and whatType = 'BOOL';
+      wCode = %upper(%trim(dovrdft));
+      ivpcodr('YESNO' : wCode : '' : 'Inherit the default' : wPicked);
+      if wPicked = 'Y';
+        dovrdft = wCode;
+      endif;
+    when csrfld = 'DOVRDFT' and *in62 and whatType = 'LIST';
+      ivatprr('LIST' : whatAttr : selected);
       if selected <> '';
-        dminor = selected;
+        // A multi-value default collects values; others are replaced.
+        // A value that would not fit whole is not added: the draft stays.
+        if whatMulti = 'Y' and %trim(dovrdft) <> '';
+          if %len(%trim(dovrdft)) + 2 + %len(%trim(selected)) > %len(dovrdft);
+            writeMsg(%trim(selected) + ' does not fit: the default holds ' +
+                     %char(%len(dovrdft)) + ' characters. It was not added.');
+          else;
+            dovrdft = %trim(dovrdft) + ', ' + %trim(selected);
+          endif;
+        else;
+          dovrdft = selected;
+        endif;
+      endif;
+    // Classes active or not, as the binding check accepts both; the minor
+    // list is that of the major on the screen (every minor, returning
+    // both codes, while the major is blank).
+    when csrfld = 'DMAJOR';
+      oldMajor = %upper(%trim(dmajor));
+      wMajor = oldMajor;
+      ivpclsr(wMajor : *omit : wPicked);
+      if wPicked = 'Y';
+        dmajor = wMajor;
+      endif;
+      exsr dropMinor;
+    when csrfld = 'DMINOR';
+      wMajor = %upper(%trim(dmajor));
+      wMinor = %upper(%trim(dminor));
+      ivpclsr(wMajor : wMinor : wPicked);
+      if wPicked = 'Y';
+        dmajor = wMajor;
+        dminor = wMinor;
       endif;
     when csrfld = 'DITEM';
       ivatprr('ITEM' : '' : selected);
@@ -553,27 +800,78 @@ begsr prompt;
         dattr = selected;
       endif;
     other;
-      writeMsg('F4 prompts major class, minor class, item, set and attribute.');
+      writeMsg('No list of values for this field.');
   endsl;
+endsr;
+
+// After a new major class was picked: a minor class that is not in it
+// is cleared (an unreadable check leaves it for Enter to report).
+begsr dropMinor;
+  wMajor = %upper(%trim(dmajor));
+  wMinor = %upper(%trim(dminor));
+  if wMajor = oldMajor or wMinor = '';
+    leavesr;
+  endif;
+  exec sql select count(*) into :nMinor from minor_class
+            where major_code = :wMajor and minor_code = :wMinor;
+  if sqlcode = 0 and nMinor = 0;
+    dminor = '';
+    writeMsg('Minor class ' + %trim(wMinor) + ' is not in major class ' +
+             %trim(wMajor) + '; it was cleared.');
+  endif;
 endsr;
 
 // The label of the chosen set or attribute, under the two fields.
 begsr describeWhat;
   dwhat = '';
   whatLabel = '';
+  whatType = '';
+  whatMulti = '';
+  whatAttr = '';
+  *in62 = *off;                  // the override default has a list
   if %trim(dset) <> '' and %trim(dattr) = '';
     bnd.setCode = %upper(%trim(dset));
     exec sql select description into :whatLabel from attribute_set
               where set_code = :bnd.setCode;
     if sqlcode = 0;
       dwhat = 'Set: ' + whatLabel;
+      // A set's override default must suit every active member (the
+      // binding check validates it against each).  It has a finite list
+      // when every member is BOOL (Y/N), or when every member is the same
+      // LIST attribute (its values); otherwise it is typed.
+      exec sql select count(*),
+                      coalesce(sum(case when d.data_type = 'BOOL'
+                                        then 1 else 0 end), 0),
+                      coalesce(sum(case when d.data_type = 'LIST'
+                                        then 1 else 0 end), 0),
+                      coalesce(min(d.attr_code), ''),
+                      coalesce(max(d.attr_code), ''),
+                      coalesce(max(d.multi_value), 'N')
+                 into :nMembers, :nBool, :nList, :minAttr, :maxAttr,
+                      :whatMulti
+                 from attribute_set_member m
+                 join attribute_def d on d.attr_code = m.attr_code
+                where m.set_code = :bnd.setCode and d.active = 'Y';
+      if sqlcode = 0 and nMembers > 0;
+        if nBool = nMembers;
+          whatType = 'BOOL';
+        elseif nList = nMembers and minAttr = maxAttr;
+          whatType = 'LIST';
+          whatAttr = minAttr;
+        endif;
+        *in62 = (whatType <> '');
+      endif;
     endif;
   elseif %trim(dattr) <> '' and %trim(dset) = '';
     bnd.attrCode = %upper(%trim(dattr));
-    exec sql select label into :whatLabel from attribute_def
+    exec sql select label, data_type, multi_value
+               into :whatLabel, :whatType, :whatMulti
+               from attribute_def
               where attr_code = :bnd.attrCode;
     if sqlcode = 0;
       dwhat = 'Attribute: ' + whatLabel;
+      whatAttr = bnd.attrCode;
+      *in62 = (whatType = 'LIST' or whatType = 'BOOL');
     endif;
   endif;
 endsr;

@@ -3,15 +3,20 @@
 /////////////////////////////////////////////////////////////////////
 // IVIAMSR - Multi-select window for a multi-value LIST attribute
 //
-// CALL IVIAMSR PARM(attrCode label values)
+// CALL IVIAMSR PARM(attrCode label values [accepted])
 //   attrCode  char(20)   the LIST attribute (e.g. ALLERGENS)
 //   label     char(40)   shown as the window title
 //   values    char(500)  in:  the current values, comma-separated
 //                        out: the selected values, comma-separated in the
 //                             list's display order; unchanged on F12/F3
+//   accepted  char(1)    optional, out: Y when Enter confirmed the
+//                        selection (even an unchanged one), N on F12/F3
 //
 // Lists the attribute's active values (IVAT_getListValues) with a
-// selection column, preselected from the current values.  It only picks
+// selection column, preselected from the current values.  There is no
+// position-to field: the window holds one attribute's values, at most
+// IVAT_MAX_LISTVALS (the message line says so when the list reaches
+// that), in display order, paged with Page Up/Down.  It only picks
 // values: whether the combination is valid (for example NONE with other
 // values) is decided by IVATRSV when the item's values are saved.
 /////////////////////////////////////////////////////////////////////
@@ -29,6 +34,7 @@ dcl-pi *n;
   pAttrCode char(20) const;
   pLabel char(40) const;
   pValues char(500);
+  pAccepted char(1) options(*nopass);
 end-pi;
 
 dcl-ds listVals likeds(ivat_listval_t) dim(IVAT_MAX_LISTVALS);
@@ -41,11 +47,20 @@ dcl-s i int(10);
 dcl-s badSel ind;
 dcl-s tooLong ind;
 
+if %parms() >= 4;
+  pAccepted = 'N';
+endif;
 current = ',' + %scanrpl(' ' : '' : %upper(%trim(pValues))) + ',';
 msg = IVAT_getListValues(pAttrCode : listVals : numVals : *on);
 
 stitle = 'Select ' + %trim(pLabel);
 serrmsg = msg;
+// The service program reads at most IVAT_MAX_LISTVALS values: say so
+// rather than cut the list off silently.
+if msg = '' and numVals = IVAT_MAX_LISTVALS;
+  serrmsg = 'Only the first ' + %char(IVAT_MAX_LISTVALS) +
+            ' values are listed.';
+endif;
 
 // Load the values, preselecting the current ones.
 rrn = 0;
@@ -83,6 +98,11 @@ dow 1 = 1;
   serrmsg = '';
   if *in03 or *in12;
     leave;
+  endif;
+  // The window is the list of values: F4 here has nothing more to list.
+  if *in04;
+    serrmsg = 'No list of values for this field.';
+    iter;
   endif;
 
   // Read every row: the selection is the set of rows marked 1.
@@ -125,6 +145,9 @@ dow 1 = 1;
     iter;
   endif;
   pValues = result;
+  if %parms() >= 4;
+    pAccepted = 'Y';
+  endif;
   leave;
 enddo;
 

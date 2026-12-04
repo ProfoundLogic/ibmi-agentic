@@ -5,7 +5,10 @@
 //
 // List with position-to and target/active filters.  2=Change,
 // 4=Deactivate, 5=Display, 8=List values (LIST attributes, IVATLVR),
-// F6=Add.  Every rule (what may change, valid values, system attributes
+// F6=Add.  F4 prompts the field under the cursor: the position-to
+// attribute (IVATPRR, active attributes), the target and active filters,
+// and data type, multi-value, target and active on the detail screen
+// (IVPCODR).  Every rule (what may change, valid values, system attributes
 // being display-only) is enforced by IVATRSV; this program only shows
 // the result and highlights the field in error.
 /////////////////////////////////////////////////////////////////////
@@ -18,6 +21,14 @@ dcl-f ivatdd workstn sfile(defsfl : rrn) sfile(defmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
+
+// F4 selection window (attributes).
+dcl-pr ivatprr extpgm('IVATPRR');
+  listType char(6) const;
+  filter char(20) const;
+  selected char(30);            // IVATPRR returns up to 30 characters
+end-pr;
 
 dcl-pr ivatlvr extpgm('IVATLVR');
   attrCode char(20) const;
@@ -86,6 +97,14 @@ dcl-s cItems int(10);
 dcl-s cBind int(10);
 dcl-s cMemb int(10);
 
+// F4 work fields: IVPCODR takes a char(10) value, IVATPRR returns 30.
+dcl-s wCode char(10);
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wMultiTyp char(10);              // DMULTI prompt: the data type typed
+dcl-s wPrmType char(6);                // IVATPRR list for the position-to
+dcl-s wPrmTgt char(20);                // and its target
+dcl-s wSel char(30);
+
 
 exitPgm = *off;
 needClear = *off;
@@ -116,6 +135,18 @@ dow not exitPgm;
 
   if *in03 or *in12;
     leave;
+  endif;
+  // F4 fills the field under the cursor; a changed filter or position-to
+  // value is then applied as if it had been typed.  Options typed on the
+  // list are not run by F4.
+  if *in04;
+    exsr promptFilter;
+    if %upper(sposto) <> posTo or %upper(sftarget) <> fTarget
+       or %upper(sfactive) <> fActive;
+      exsr applyFilters;
+      reload = *on;
+    endif;
+    iter;
   endif;
   if *in06;
     mode = 'A';
@@ -188,6 +219,46 @@ begsr applyFilters;
     *in53 = *on;
     fActive = '';
   endif;
+endsr;
+
+// F4 on the list: the position-to attribute or a filter.
+begsr promptFilter;
+  select;
+    when csrfld = 'SPOSTO';
+      // The definitions the list can show: the target and active filters
+      // as now on the screen (blank active = active and inactive).
+      wPrmTgt = %upper(%trim(sftarget));
+      if wPrmTgt <> 'ITEM' and wPrmTgt <> 'LOT';
+        wPrmTgt = '';
+      endif;
+      select;
+        when %upper(sfactive) = 'Y';
+          wPrmType = 'ATTR';
+        when %upper(sfactive) = 'N';
+          wPrmType = 'ATTRIN';
+        other;
+          wPrmType = 'ATTRAL';
+      endsl;
+      wSel = '';
+      ivatprr(wPrmType : wPrmTgt : wSel);
+      if wSel <> '';
+        sposto = wSel;
+      endif;
+    when csrfld = 'SFTARGET';
+      wCode = %upper(sftarget);
+      ivpcodr('ATRTARGET' : wCode : '' : 'All targets' : wPicked);
+      if wPicked = 'Y';
+        sftarget = wCode;
+      endif;
+    when csrfld = 'SFACTIVE';
+      wCode = %upper(sfactive);
+      ivpcodr('YESNO' : wCode : '' : 'All (active and inactive)' : wPicked);
+      if wPicked = 'Y';
+        sfactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 begsr loadList;
@@ -358,10 +429,10 @@ begsr detail;
   select;
     when mode = 'A';
       dtitle = 'Add Attribute Definition';
-      dkeys = 'Enter=Add   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Add   F3=Exit   F4=Prompt   F12=Cancel';
     when mode = 'C';
       dtitle = 'Change Attribute Definition';
-      dkeys = 'Enter=Save   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Save   F3=Exit   F4=Prompt   F12=Cancel';
     other;
       dtitle = 'Display Attribute Definition';
       dkeys = 'Enter=Return   F3=Exit   F12=Cancel';
@@ -383,7 +454,20 @@ begsr detail;
       exitPgm = *on;
       leave;
     endif;
-    if *in12 or mode = 'D';
+    if *in12;
+      leave;
+    endif;
+    // F4 only fills the field under the cursor; nothing is checked or
+    // saved until Enter.  Display mode has no prompts.
+    if *in04;
+      if mode = 'D';
+        writeMsg('No list of values for this field.');
+      else;
+        exsr promptDetail;
+      endif;
+      iter;
+    endif;
+    if mode = 'D';
       leave;
     endif;
 
@@ -458,6 +542,46 @@ begsr detail;
     done = *on;
   enddo;
   exsr clearErrInds;
+endsr;
+
+// F4 on the detail screen: the coded field under the cursor.
+begsr promptDetail;
+  select;
+    when csrfld = 'DTYPE';
+      wCode = %upper(dtype);
+      ivpcodr('ATRTYPE' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dtype = wCode;
+      endif;
+    when csrfld = 'DMULTI';
+      // Only LIST takes Y: a data type on screen narrows the list to the
+      // codes it allows (blank or unknown type: both).  The save still
+      // checks the pair.
+      wCode = %upper(dmulti);
+      wMultiTyp = %upper(%trim(dtype));
+      if wMultiTyp <> 'CHAR' and wMultiTyp <> 'NUM' and wMultiTyp <> 'DATE'
+         and wMultiTyp <> 'BOOL' and wMultiTyp <> 'LIST';
+        wMultiTyp = '';
+      endif;
+      ivpcodr('MULTIVAL' : wCode : wMultiTyp : '' : wPicked);
+      if wPicked = 'Y';
+        dmulti = wCode;
+      endif;
+    when csrfld = 'DTARGET';
+      wCode = %upper(dtarget);
+      ivpcodr('ATRTARGET' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dtarget = wCode;
+      endif;
+    when csrfld = 'DACTIVE';
+      wCode = %upper(dactive);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 begsr clearErrInds;

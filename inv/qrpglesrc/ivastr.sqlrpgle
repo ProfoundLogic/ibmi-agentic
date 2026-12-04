@@ -6,6 +6,9 @@
 // List with position-to and an active filter.  2=Change, 4=Deactivate,
 // 5=Display, 8=Members (IVASMR), F6=Add.  Changing Active from Y to N
 // on the change screen asks for the same confirmation as 4=Deactivate.
+// F4 prompts the field under the cursor: the position-to set (IVPSETR,
+// active and inactive sets), the active filter and Active on the detail
+// screen (IVPCODR).
 // Every rule is enforced by
 // IVATRSV; this program only shows the result and highlights the field
 // in error.
@@ -19,6 +22,7 @@ dcl-f ivastd workstn sfile(setsfl : rrn) sfile(setmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pr ivasmr extpgm('IVASMR');
   setCode char(12) const;
@@ -68,6 +72,11 @@ dcl-s crtAt timestamp;
 dcl-s chgBy varchar(18);
 dcl-s chgAt timestamp;
 dcl-s keyCode char(12);
+
+// F4 work fields, the lengths of the prompts' parameters.
+dcl-s wCode char(10);
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wSet char(12);
 dcl-s keyDesc varchar(40);
 dcl-s keyActive char(1);
 dcl-s origActive char(1);
@@ -100,6 +109,16 @@ dow not exitPgm;
 
   if *in03 or *in12;
     leave;
+  endif;
+  // F4 fills the field under the cursor; a changed value is then applied
+  // as if it had been typed.  Options typed on the list are not run.
+  if *in04;
+    exsr promptFilter;
+    if %upper(sposto) <> posTo or %upper(sfactive) <> fActive;
+      exsr applyFilters;
+      reload = *on;
+    endif;
+    iter;
   endif;
   if *in06;
     mode = 'A';
@@ -154,6 +173,32 @@ return;
 //===================================================================
 // List
 //===================================================================
+// F4 on the list: the position-to set or the active filter.
+begsr promptFilter;
+  select;
+    when csrfld = 'SPOSTO';
+      // The window lists what the list itself can show: the active
+      // filter as typed (blank, Y or N; anything else lists both).
+      wSet = %upper(sposto);
+      wCode = %upper(sfactive);
+      if wCode <> 'Y' and wCode <> 'N';
+        wCode = '';
+      endif;
+      ivpsetr(wSet : %subst(wCode : 1 : 1));
+      if wSet <> %upper(sposto);
+        sposto = wSet;
+      endif;
+    when csrfld = 'SFACTIVE';
+      wCode = %upper(sfactive);
+      ivpcodr('YESNO' : wCode : '' : 'All (active and inactive)' : wPicked);
+      if wPicked = 'Y';
+        sfactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
+endsr;
+
 begsr applyFilters;
   posTo = %upper(sposto);
   fActive = %upper(sfactive);
@@ -280,10 +325,10 @@ begsr detail;
   select;
     when mode = 'A';
       dtitle = 'Add Attribute Set';
-      dkeys = 'Enter=Add   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Add   F3=Exit   F4=Prompt   F12=Cancel';
     when mode = 'C';
       dtitle = 'Change Attribute Set';
-      dkeys = 'Enter=Save   F3=Exit   F12=Cancel';
+      dkeys = 'Enter=Save   F3=Exit   F4=Prompt   F12=Cancel';
     other;
       dtitle = 'Display Attribute Set';
       dkeys = 'Enter=Return   F3=Exit   F12=Cancel';
@@ -304,7 +349,24 @@ begsr detail;
       exitPgm = *on;
       leave;
     endif;
-    if *in12 or mode = 'D';
+    if *in12;
+      leave;
+    endif;
+    // F4 only fills Active (the one coded field); Enter saves.  Display
+    // mode has no prompts.
+    if *in04;
+      if mode <> 'D' and csrfld = 'DACTIVE';
+        wCode = %upper(dactive);
+        ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+        if wPicked = 'Y';
+          dactive = wCode;
+        endif;
+      else;
+        writeMsg('No list of values for this field.');
+      endif;
+      iter;
+    endif;
+    if mode = 'D';
       leave;
     endif;
 

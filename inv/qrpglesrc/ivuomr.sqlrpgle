@@ -16,6 +16,12 @@
 // conversion exists and the two factors are not reciprocal within 0.0001%
 // the screens warn, but the change is not refused.
 //
+// F4 prompts the field under the cursor; promptable fields show a '+'
+// after them: the unit list's position-to unit (IVPUOMR), the unit's type
+// and active flag (IVPCODR), the conversion list's item filter (IVPITMR)
+// and, when adding a conversion, its item and units.  A prompt only fills
+// the field; Enter still validates and saves.
+//
 // The program runs under commitment control (COMMIT(*CHG)); every change is
 // ended with an explicit COMMIT or ROLLBACK.
 //////////////////////////////////////////////////////////////////////////
@@ -112,7 +118,10 @@ dcl-s posUom char(3);
 dcl-s fltItem char(15);                // conversion list: item, blank or *ALL
 dcl-s wPos char(3);
 dcl-s wItem char(15);
-dcl-s promptIn char(15);
+dcl-s cnvExtras char(55) dim(5);       // FITEM prompt: blank and *ALL
+dcl-s wPrmUom char(3);                 // F4 on the unit position-to
+dcl-s wCode char(10);                  // IVPCODR value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 dcl-s drillTo char(3);
 
 // Detail and delete processing.
@@ -169,7 +178,8 @@ dow not exitPgm;
           exsr loadConvs;
         elseif *in05;
           exsr loadConvs;
-        else;
+        elseif not *in04;
+          // Options are never taken on F4: they stay until Enter.
           exsr takeConvOptions;
         endif;
     endsl;
@@ -185,13 +195,18 @@ dow not exitPgm;
         exsr editUnit;
         exsr loadUnits;
       other;
+        // F4 prompts the position-to unit; the selection repositions the
+        // list as if typed, and options are not taken on F4.
+        if *in04;
+          exsr promptUnitPos;
+        endif;
         wPos = %upper(%trim(spos));
         if wPos <> posUom;
           posUom = wPos;
           exsr loadUnits;
         elseif *in05;
           exsr loadUnits;
-        else;
+        elseif not *in04;
           exsr takeUnitOptions;
         endif;
     endsl;
@@ -267,7 +282,7 @@ endsr;
 
 begsr showUnits;
 
-  fkeys = 'F3=Exit   F5=Refresh   F6=Add   F12=Cancel';
+  fkeys = 'F3=Exit   F4=Prompt   F5=Refresh   F6=Add   F12=Cancel';
   write footer;
   exsr showMsgs;
   *in21 = (unitCount > 0);
@@ -413,6 +428,11 @@ begsr editUnit;
       exitPgm = *on;
       leavesr;
     endif;
+    // Display mode offers no prompts: F4 keeps the record on screen.
+    if *in04 and mode = 'D';
+      setMsg('No list of values for this field.');
+      iter;
+    endif;
     if *in12 or mode = 'D';
       leavesr;
     endif;
@@ -425,6 +445,11 @@ begsr editUnit;
     unit.type = %upper(%trim(utype));
     unit.decimals = udec;
     unit.active = %upper(uact);
+
+    if *in04;
+      exsr promptUnit;
+      iter;
+    endif;
 
     exsr validateUnit;
     if errFound;
@@ -467,11 +492,51 @@ begsr showUnitDetail;
   if mode = 'D';
     fkeys = 'Enter=Return   F3=Exit   F12=Cancel';
   else;
-    fkeys = 'F3=Exit   F12=Cancel';
+    fkeys = 'F3=Exit   F4=Prompt   F12=Cancel';
   endif;
   write footer;
   exsr showMsgs;
   exfmt uomdtl;
+
+endsr;
+
+//------------------------------------------------------------------------
+// F4 on the unit list: the position-to unit.
+//------------------------------------------------------------------------
+begsr promptUnitPos;
+
+  if scsrfld = 'SPOS';
+    wPrmUom = %upper(%trim(spos));
+    ivpuomr(wPrmUom);
+    spos = wPrmUom;
+  else;
+    setMsg('No list of values for this field.');
+  endif;
+
+endsr;
+
+//------------------------------------------------------------------------
+// F4 on the unit detail: unit type or active flag.  The selection only
+// fills the field; Enter validates and saves.
+//------------------------------------------------------------------------
+begsr promptUnit;
+
+  select;
+    when scsrfld = 'UTYPE';
+      wCode = unit.type;
+      ivpcodr('UOMTYPE' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        unit.type = wCode;
+      endif;
+    when scsrfld = 'UACT';
+      wCode = unit.active;
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        unit.active = wCode;
+      endif;
+    other;
+      setMsg('No list of values for this field.');
+  endsl;
 
 endsr;
 
@@ -804,21 +869,19 @@ endsr;
 begsr promptItemFilter;
 
   if scsrfld = 'FITEM';
+    // The item list, headed by this filter's own two choices: blank (global
+    // conversions only) and *ALL.  They are passed to the item prompt as
+    // extra rows; no other screen offers them.  F12 leaves the filter as
+    // typed.
     wItem = %upper(%trim(fitem));
-    promptIn = wItem;
-    if wItem = '*ALL';
-      wItem = '';
-    endif;
-    ivpitmr(wItem);
-    // F12 in the prompt returns the value unchanged: keep the filter as it
-    // was (including *ALL).
-    if wItem = promptIn or (promptIn = '*ALL' and wItem = '');
-      fitem = promptIn;
-    else;
+    cnvExtras(1) = '               Global conversions only';
+    cnvExtras(2) = '*ALL           Global and item conversions';
+    ivpitmr(wItem : cnvExtras : wPicked);
+    if wPicked = 'Y';
       fitem = wItem;
     endif;
   else;
-    setMsg('F4 is available on the item field.');
+    setMsg('No list of values for this field.');
   endif;
 
 endsr;
@@ -958,6 +1021,11 @@ begsr editConv;
       exitPgm = *on;
       leavesr;
     endif;
+    // Display mode offers no prompts: F4 keeps the record on screen.
+    if *in04 and mode = 'D';
+      setMsg('No list of values for this field.');
+      iter;
+    endif;
     if *in12 or mode = 'D';
       leavesr;
     endif;
@@ -1080,8 +1148,9 @@ endsr;
 //------------------------------------------------------------------------
 begsr promptConv;
 
+  // Outside add only the factor is open, and it has no list of values.
   if mode <> 'A';
-    setMsg('F4 is available when adding a conversion.');
+    setMsg('No list of values for this field.');
     leavesr;
   endif;
   select;
@@ -1092,7 +1161,7 @@ begsr promptConv;
     when scsrfld = 'XTO';
       ivpuomr(conv.toUom);
     other;
-      setMsg('F4 is available on the item and unit fields.');
+      setMsg('No list of values for this field.');
   endsl;
 
 endsr;

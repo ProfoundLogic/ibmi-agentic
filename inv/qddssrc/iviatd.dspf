@@ -30,8 +30,13 @@
      A  55
      AO 56                                  DSPATR(RI)
      A  56                                  DSPATR(PC)
-     A            SUNIT          5A  O  8 66
-     A            SSRC           7A  O  8 72
+     A* "+": the value has a list of values for F4 (LIST, BOOL); hidden
+     A* (N63) on every other row.  A subfile field cannot be conditioned.
+     A                                  8 66'+'
+     A                                      COLOR(BLU)
+     A N63                                  DSPATR(ND)
+     A            SUNIT          5A  O  8 68
+     A            SSRC           7A  O  8 74
      A  61                                  COLOR(RED)
      A            SATTR         20A  H      
      A            SKIND          1A  H      
@@ -52,7 +57,10 @@
      A  31                                  SFLCLR
      A N31 30                               SFLEND(*MORE)
      A                                      SFLCSRRRN(&SCSRRRN)
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
      A            SCSRRRN        5S 0H      
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
      A            SRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
      A                                  1  2'IVIATR'
      A                                  1 30'Item Attribute Values'
@@ -65,8 +73,8 @@
      A                                  4 42'Missing required values :'
      A            HMISS          3Y 0O  4 69EDTCDE(3)
      A  62                                  COLOR(RED)
-     A                                  5  2'Change values, Enter=Save.  F4=Cho-
-     A                                      ose list values, edit long text'
+     A                                  5  2'Change values, Enter=Save.  F4=Lis-
+     A                                      t of values (+), edit long text'
      A                                      COLOR(BLU)
      A                                  6  2'4=Remove a value that no longer ap-
      A                                      plies'
@@ -79,9 +87,9 @@
      A                                      DSPATR(HI)
      A                                  7 31'Value'
      A                                      DSPATR(HI)
-     A                                  7 66'Unit'
+     A                                  7 68'Unit'
      A                                      DSPATR(HI)
-     A                                  7 72'Source'
+     A                                  7 74'Source'
      A                                      DSPATR(HI)
      A          R ITMFOOT   
      A                                      OVERLAY

@@ -9,7 +9,13 @@
 // A warehouse that still has zones cannot be deleted; its delete screen
 // says why and offers F10 to deactivate it instead.  Changing Active from
 // Y to N asks for confirmation before it is saved.  F4 prompts the field
-// under the cursor (Allow negative, Active).
+// under the cursor (every field marked +): position-to lists the
+// warehouses (IVPWHSR), Allow negative and Active list Y/N, Country the
+// ISO 3166-1 country codes and, when the country is US, State the US
+// states and territories (IVPCODR).  For any other country F4 on State
+// says there is no list for that country; Enter still checks the codes.  A
+// prompt only fills the field: nothing is saved until Enter.  Other fields
+// answer "No list of values for this field.".
 /////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -21,6 +27,7 @@ dcl-f ivwhsd workstn sfile(whssfl : rrn) sfile(msgsfl : msgrrn)
 exec sql set option commit = *none, closqlcsr = *endmod, datfmt = *iso;
 
 /copy ivlocs_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-c CODE_CHARS 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 dcl-c LETTERS 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -78,7 +85,9 @@ dcl-s loadedActive char(1);
 dcl-s shownCnt int(10);
 dcl-s confirmed ind;
 dcl-s saveKeys char(77);
-dcl-s ynPick char(1);
+dcl-s wCode char(10);                   // F4 prompt value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wWhse char(5);
 dcl-ds whseRec likeds(whseRow);
 
 // SQL host variables (screen fields cannot be host variables).
@@ -114,7 +123,7 @@ dow not exitPgm;
     reload = *off;
   endif;
 
-  sfkeys = 'F3=Exit  F5=Refresh  F6=Add  F12=Cancel';
+  sfkeys = 'F3=Exit  F4=Prompt  F5=Refresh  F6=Add  F12=Cancel';
   write whsfoot;
   if numRows = 0;
     write whsnone;
@@ -141,6 +150,8 @@ dow not exitPgm;
       curKey = '';
       exsr showDetail;
       reload = *on;
+    when *in04;
+      exsr promptList;
     when *in25;
       // Page Down past the last record loaded.
       if moreRows;
@@ -313,6 +324,8 @@ begsr showDetail;
   done = *off;
   dow not done;
     exsr showMsgs;
+    // The state list is for US addresses: its + shows with country US.
+    *in62 = (%upper(%trim(dcountry)) = 'US');
     exfmt whsdtl;
     exsr clearMsgs;
     exsr clearErrors;
@@ -713,48 +726,66 @@ begsr confirmDeactivate;
 endsr;
 
 //---------------------------------------------------------------------
-// F4: prompt the field under the cursor.
-begsr promptField;
-  select;
-    when csrfld = 'DALWNEG';
-      exsr promptYN;
-      if ynPick <> '';
-        dalwneg = ynPick;
-      endif;
-    when csrfld = 'DACTIVE';
-      exsr promptYN;
-      if ynPick <> '';
-        dactive = ynPick;
-      endif;
-    other;
-      writeMsg('F4 is not available for this field. Prompts: Allow negative, Active.');
-  endsl;
+// F4 on the list: the position-to field lists the warehouses; the code
+// chosen repositions the list as if it had been typed.
+begsr promptList;
+  if csrfld = 'SPOSTO';
+    wWhse = %upper(%triml(sposto));
+    ivpwhsr(wWhse);
+    if wWhse <> posTo;
+      posTo = wWhse;
+      reload = *on;
+    endif;
+  else;
+    writeMsg('No list of values for this field.');
+    // A position-to value typed before F4 still applies.
+    if %upper(%triml(sposto)) <> posTo;
+      posTo = %upper(%triml(sposto));
+      reload = *on;
+    endif;
+  endif;
 endsr;
 
 //---------------------------------------------------------------------
-// Y/N selection window; ynPick is blank when cancelled.
-begsr promptYN;
-  wtitle = 'Select a value';
-  wline1 = '1. Y  Yes';
-  wline2 = '2. N  No';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  wsel = '';
-  ynPick = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    if wsel = '1' or wsel = '2';
-      ynPick = %subst('YN' : %int(wsel) : 1);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
+// F4 on the detail: prompt the field under the cursor.  The value chosen
+// is only put in the field; Enter validates and saves it.
+begsr promptField;
+  select;
+    when csrfld = 'DALWNEG';
+      wCode = %upper(dalwneg);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dalwneg = wCode;
+      endif;
+    when csrfld = 'DACTIVE';
+      wCode = %upper(dactive);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dactive = wCode;
+      endif;
+    when csrfld = 'DCOUNTRY';
+      wCode = %upper(%trim(dcountry));
+      ivpcodr('COUNTRY' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dcountry = wCode;
+      endif;
+    // States are listed for the US only; Enter still checks any code typed.
+    when csrfld = 'DSTATE';
+      if %upper(%trim(dcountry)) = 'US';
+        wCode = %upper(%trim(dstate));
+        ivpcodr('USSTATE' : wCode : '' : '' : wPicked);
+        if wPicked = 'Y';
+          dstate = wCode;
+        endif;
+      elseif %trim(dcountry) = '';
+        writeMsg('Enter the country first: the state list is for the US.');
+      else;
+        writeMsg('No list of states for country ' +
+                 %upper(%trim(dcountry)) + '.');
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 //---------------------------------------------------------------------

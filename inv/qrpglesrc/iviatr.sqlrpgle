@@ -16,9 +16,11 @@
 // when any value is in error.  System attributes (COST_METHOD) are shown
 // read-only with their resolved default.  F4 on a LIST value prompts:
 // a multi-select window (IVIAMSR) for multi-value attributes such as
-// ALLERGENS, the IVATPRR list window otherwise.  F4 on a CHAR value opens
-// IVIAEDR, which shows and edits the whole value (up to 100 characters;
-// the value column shows 34).
+// ALLERGENS, the IVATPRR list window otherwise; F4 on a BOOL value lists
+// Y/N (IVPCODR, blank = no value).  Those rows are marked "+".  F4 on a
+// CHAR value opens IVIAEDR, which shows and edits the whole value (up to
+// 100 characters; the value column shows 34).  Numbers, dates and system
+// attributes answer "No list of values for this field.".
 //
 // Only the values the operator changed are written.  Each entry carries
 // the value that was shown, so a value someone else changed since the
@@ -37,6 +39,7 @@ dcl-f iviatd workstn sfile(itmsfl : rrn) sfile(itmmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pItem char(15) const;
@@ -52,12 +55,14 @@ dcl-pr iviaedr extpgm('IVIAEDR');
   label char(40) const;
   maxLength int(5) const;
   value char(100);
+  accepted char(1) options(*nopass);
 end-pr;
 
 dcl-pr iviamsr extpgm('IVIAMSR');
   attrCode char(20) const;
   label char(40) const;
   values char(500);
+  accepted char(1) options(*nopass);
 end-pr;
 
 dcl-ds pgmStatus psds qualified;
@@ -104,9 +109,12 @@ dcl-s firstErrRrn int(10);
 dcl-s keepRcdNbr int(10);
 dcl-s selected char(30);
 dcl-s editVal char(100);
+dcl-s wAccepted char(1);               // IVIAEDR/IVIAMSR: Y = Enter, N = F12
 dcl-s editMax int(5);
 dcl-s multiVals char(500);
 dcl-s missing int(10);
+dcl-s ynCode char(10);                  // F4 on a BOOL value (IVPCODR)
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 
 item = %upper(pItem);
 exitPgm = *off;
@@ -336,6 +344,8 @@ begsr setRowInds;
   *in59 = (skind = 'O');
   *in60 = (skind = 'G');
   *in61 = (skind = 'X' or skind = 'O');
+  // "+": the value has a list of values (list values, or Y/N).
+  *in63 = (skind = 'A') and (stype = 'LIST' or stype = 'BOOL');
 endsr;
 
 //===================================================================
@@ -423,17 +433,22 @@ begsr saveValues;
 endsr;
 
 //===================================================================
-// F4: prompt the LIST attribute under the cursor
+// F4 on the value under the cursor: list values (one, or several for a
+// multi-value attribute), Y/N for a BOOL attribute, the full-length
+// editor for a text value.  Numbers, dates, system attributes and rows
+// that are not values have no list.
 //===================================================================
 begsr prompt;
-  if scsrrrn < 1 or scsrrrn > lastRrn;
-    writeMsg('Put the cursor on a list value to prompt it.');
+  // Only the value field itself: the label, unit or source on the same row
+  // have no list of values.
+  if scsrfld <> 'SVALUE' or scsrrrn < 1 or scsrrrn > lastRrn;
+    writeMsg('No list of values for this field.');
     leavesr;
   endif;
   chain scsrrrn itmsfl;
-  if skind <> 'A' or (stype <> 'LIST' and stype <> 'CHAR');
-    writeMsg('F4 prompts list values and edits text values; ' +
-             %trim(slabel) + ' is neither.');
+  if skind <> 'A' or (stype <> 'LIST' and stype <> 'CHAR'
+                      and stype <> 'BOOL');
+    writeMsg('No list of values for this field.');
     exsr setRowInds;
     update itmsfl;
     leavesr;
@@ -448,14 +463,25 @@ begsr prompt;
       endif;
     endfor;
     editVal = rowValue();
-    iviaedr(slabel : editMax : editVal);
-    sfull = %trimr(editVal);
-    svalue = sfull;
+    iviaedr(slabel : editMax : editVal : wAccepted);
+    if wAccepted = 'Y';
+      sfull = %trimr(editVal);
+      svalue = sfull;
+    endif;
+  elseif stype = 'BOOL';
+    ynCode = %upper(rowValue());
+    ivpcodr('YESNO' : ynCode : '' : 'No value (blank)' : wPicked);
+    if wPicked = 'Y';
+      svalue = %trim(ynCode);
+      sfull = %trim(ynCode);
+    endif;
   elseif smulti = 'Y';
     multiVals = rowValue();
-    iviamsr(sattr : slabel : multiVals);
-    svalue = %trim(multiVals);
-    sfull = %trim(multiVals);
+    iviamsr(sattr : slabel : multiVals : wAccepted);
+    if wAccepted = 'Y';
+      svalue = %trim(multiVals);
+      sfull = %trim(multiVals);
+    endif;
   else;
     selected = '';
     ivatprr('LIST' : sattr : selected);

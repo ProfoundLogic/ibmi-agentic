@@ -1,6 +1,7 @@
      A*  IVCLSD - Major and minor classes: class list (both levels), class
      A*  detail and delete/deactivate confirmation, used by IVCLSR.
      A*  Indicator 35 = the list/detail shows minor classes of one major.
+     A*  The '+' after the position-to field marks it as promptable (F4).
      A                                      DSPSIZ(24 80 *DS3)
      A          R CLSSFL                    SFL
      A  51                                  SFLNXTCHG
@@ -16,21 +17,27 @@
      A                                      SFLSIZ(0013)
      A                                      SFLPAG(0012)
      A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
      A                                      CF05(05 'Refresh')
      A                                      CF06(06 'Add')
      A                                      CA12(12 'Cancel')
      A                                      OVERLAY
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
      A N22 21                               SFLDSP
      A N22                                  SFLDSPCTL
      A  22                                  SFLCLR
      A N22 21                               SFLEND(*MORE)
      A            SRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
      A            STITLE        40A  O  1 21COLOR(WHT)
      A  35                              3  2'Major class . . . . :'
      A  35        SHMAJ          8A  O  3 25COLOR(WHT)
      A  35        SHMAJD        40A  O  3 35
      A                                  4  2'Position to . . . . .'
      A            SPOS           8A  B  4 25
+     A                                  4 34'+'
+     A                                      COLOR(BLU)
      A                                  5  2'Type options, press Enter.'
      A                                      COLOR(BLU)
      A            SOPTS         76A  O  6  4COLOR(BLU)
@@ -53,6 +60,7 @@
      A                                 21 79' '
      A          R CLSDTL                    OVERLAY
      A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
      A                                      CA12(12 'Cancel')
      A            DTITLE        40A  O  1 21COLOR(WHT)
      A                                  3  2'Major class . . . . .'

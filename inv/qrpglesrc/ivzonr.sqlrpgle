@@ -4,11 +4,15 @@
 // IVZONR: Work with Zones of one warehouse (called by IVWHSR, 8=Zones)
 //
 //   2=Change  4=Delete  5=Display  7=Deactivate  8=Bins (IVLOCR)
-//   F6=Add  F5=Refresh  F3=Exit  F12=Cancel; F4 on the zone type.
+//   F6=Add  F5=Refresh  F3=Exit  F12=Cancel; F4 on the position-to field.
 // A zone that still has bins cannot be deleted; its delete screen says
 // why and offers F10 to deactivate it instead.  Changing Active from Y to
 // N asks for confirmation before it is saved.  F4 prompts the field under
-// the cursor (Zone type, Active).
+// the cursor (every field marked +): position-to lists the zones of this
+// warehouse (IVPZONR), Zone type and Active list their codes (IVPCODR,
+// lists ZONETYPE and YESNO).  A prompt only fills the field: nothing is
+// saved until Enter.  Other fields answer "No list of values for this
+// field.".
 //
 // Parameters: warehouse code; exit flag returned 'Y' when the user
 // pressed F3, so the callers end too.
@@ -23,6 +27,7 @@ dcl-f ivzond workstn sfile(zonsfl : rrn) sfile(msgsfl : msgrrn)
 exec sql set option commit = *none, closqlcsr = *endmod, datfmt = *iso;
 
 /copy ivlocs_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pWhse char(5) const;
@@ -61,7 +66,6 @@ dcl-s msgrrn int(10);
 dcl-s numRows int(10);
 dcl-s i int(10);
 dcl-s errInd int(10);
-dcl-s n int(10);
 dcl-s reload ind inz(*on);
 dcl-s exitPgm ind;
 dcl-s exitAll char(1);
@@ -88,10 +92,10 @@ dcl-s loadedActive char(1);
 dcl-s shownCnt int(10);
 dcl-s confirmed ind;
 dcl-s saveKeys char(77);
-dcl-s ynPick char(1);
+dcl-s wCode char(10);                   // F4 prompt value
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wZone char(6);
 dcl-ds zoneRec likeds(zoneRow);
-dcl-s typeCode char(7);
-dcl-s typeLine varchar(40);
 
 // SQL host variables.
 dcl-s hZone char(6);
@@ -131,7 +135,7 @@ dow not exitPgm;
     reload = *off;
   endif;
 
-  sfkeys = 'F3=Exit  F5=Refresh  F6=Add  F12=Cancel';
+  sfkeys = 'F3=Exit  F4=Prompt  F5=Refresh  F6=Add  F12=Cancel';
   write zonfoot;
   if numRows = 0;
     write zonnone;
@@ -159,6 +163,8 @@ dow not exitPgm;
       curKey = '';
       exsr showDetail;
       reload = *on;
+    when *in04;
+      exsr promptList;
     when *in25;
       // Page Down past the last record loaded.
       if moreRows;
@@ -507,49 +513,6 @@ begsr clearErrors;
 endsr;
 
 //---------------------------------------------------------------------
-// F4 on the zone type: pick from the list in a window.
-begsr promptZoneType;
-  wtitle = 'Select zone type';
-  wline1 = '';
-  wline2 = '';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  for n = 1 to 5;
-    typeLine = ivloc_zoneTypeDesc(n : typeCode);
-    typeLine = %char(n) + '. ' + typeCode + ' ' + typeLine;
-    select;
-      when n = 1;
-        wline1 = typeLine;
-      when n = 2;
-        wline2 = typeLine;
-      when n = 3;
-        wline3 = typeLine;
-      when n = 4;
-        wline4 = typeLine;
-      when n = 5;
-        wline5 = typeLine;
-    endsl;
-  endfor;
-  wsel = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    n = %scan(wsel : '12345');
-    if wsel <> '' and n > 0;
-      ivloc_zoneTypeDesc(n : typeCode);
-      dztype = typeCode;
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
-endsr;
-
-//---------------------------------------------------------------------
 begsr validateZone;
   if mode = 'A';
     dzone = %upper(%triml(dzone));
@@ -721,45 +684,46 @@ begsr confirmDeactivate;
 endsr;
 
 //---------------------------------------------------------------------
-// F4: prompt the field under the cursor.
-begsr promptField;
-  select;
-    when csrfld = 'DZTYPE';
-      exsr promptZoneType;
-    when csrfld = 'DACTIVE';
-      exsr promptYN;
-      if ynPick <> '';
-        dactive = ynPick;
-      endif;
-    other;
-      writeMsg('F4 is not available for this field. Prompts: Zone type, Active.');
-  endsl;
+// F4 on the list: the position-to field lists the zones of this warehouse; the code
+// chosen repositions the list as if it had been typed.
+begsr promptList;
+  if csrfld = 'SPOSTO';
+    wZone = %upper(%triml(sposto));
+    ivpzonr(whseKey : wZone);
+    if wZone <> posTo;
+      posTo = wZone;
+      reload = *on;
+    endif;
+  else;
+    writeMsg('No list of values for this field.');
+    // A position-to value typed before F4 still applies.
+    if %upper(%triml(sposto)) <> posTo;
+      posTo = %upper(%triml(sposto));
+      reload = *on;
+    endif;
+  endif;
 endsr;
 
 //---------------------------------------------------------------------
-// Y/N selection window; ynPick is blank when cancelled.
-begsr promptYN;
-  wtitle = 'Select a value';
-  wline1 = '1. Y  Yes';
-  wline2 = '2. N  No';
-  wline3 = '';
-  wline4 = '';
-  wline5 = '';
-  wsel = '';
-  ynPick = '';
-  *in70 = *off;
-  dow *on;
-    exfmt prmwin;
-    if *in12;
-      leave;
-    endif;
-    if wsel = '1' or wsel = '2';
-      ynPick = %subst('YN' : %int(wsel) : 1);
-      leave;
-    endif;
-    *in70 = *on;
-  enddo;
-  *in70 = *off;
+// F4 on the detail: prompt the field under the cursor.  The value chosen
+// is only put in the field; Enter validates and saves it.
+begsr promptField;
+  select;
+    when csrfld = 'DZTYPE';
+      wCode = %upper(%triml(dztype));
+      ivpcodr('ZONETYPE' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dztype = wCode;
+      endif;
+    when csrfld = 'DACTIVE';
+      wCode = %upper(dactive);
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        dactive = wCode;
+      endif;
+    other;
+      writeMsg('No list of values for this field.');
+  endsl;
 endsr;
 
 //---------------------------------------------------------------------

@@ -8,8 +8,10 @@
 // Called by IVASTR option 8.  Lists the set's members in sequence order;
 // position-to puts the cursor on the first member whose sequence is equal
 // to or after the number typed.
-// 2=Change, 4=Remove, 5=Display, F6=Add member.  F4 prompts the
-// attribute (when adding) and, for a LIST attribute, the default value.
+// 2=Change, 4=Remove, 5=Display, F6=Add member.  F4 prompts the field
+// under the cursor: the attribute (when adding, IVATPRR), Required
+// (IVPCODR), and the default value of a LIST attribute (its values,
+// IVATPRR) or of a BOOL attribute (Y/N, IVPCODR).
 // The member rules (attribute exists and is active, default valid for
 // the attribute, targets agree) are checked by IVATRSV, which also
 // re-synchronises system attribute values after every change.
@@ -23,6 +25,7 @@ dcl-f ivasmd workstn sfile(mbrsfl : rrn) sfile(mbrmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pSetCode char(12) const;
@@ -58,6 +61,7 @@ dcl-s numRows int(10);
 dcl-s selCount int(10);
 dcl-s selAttr char(20) dim(MAX_ROWS);
 dcl-s posSeq int(10);
+dcl-s keepSeq ind;                     // redisplay SPOSSEQ as typed (after F4)
 dcl-s posRrn int(10);
 dcl-s selOpt char(2) dim(MAX_ROWS);
 dcl-s badOpt ind;
@@ -78,6 +82,8 @@ dcl-s isAdd ind;
 dcl-s done ind;
 dcl-s found ind;
 dcl-s selected char(30);
+dcl-s wCode char(10);            // F4: IVPCODR's value parameter
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 dcl-s crtBy varchar(18);
 dcl-s crtAt timestamp;
 dcl-s chgBy varchar(18);
@@ -119,7 +125,12 @@ dow not exitPgm;
     write mbrnone;
   endif;
   exsr showMsgs;
-  sposseq = posSeq;
+  // A position typed before F4 stays as typed for the next Enter.
+  if keepSeq;
+    keepSeq = *off;
+  else;
+    sposseq = posSeq;
+  endif;
   srcdnbr = 1;
   if posRrn > 0 and posRrn <= numRows;
     srcdnbr = posRrn;
@@ -133,6 +144,13 @@ dow not exitPgm;
   endif;
   if *in12;
     leave;
+  endif;
+  // Nothing on this list has a list of values (position-to is a
+  // sequence number); typed options stay for the next Enter.
+  if *in04;
+    writeMsg('No list of values for this field.');
+    keepSeq = *on;
+    iter;
   endif;
   if *in06;
     mode = 'A';
@@ -326,12 +344,22 @@ begsr detail;
       exitPgm = *on;
       leave;
     endif;
-    if *in12 or mode = 'D';
+    if *in12;
+      leave;
+    endif;
+    // F4 only fills the field under the cursor; Enter saves.  Display
+    // mode has no prompts.
+    if *in04 and mode = 'D';
+      writeMsg('No list of values for this field.');
+      iter;
+    endif;
+    if mode = 'D';
       leave;
     endif;
 
     dattr = %upper(dattr);
     if *in04;
+      exsr attrInfo;                // the attribute as typed now
       exsr prompt;
       exsr attrInfo;
       iter;
@@ -383,9 +411,22 @@ begsr detail;
   exsr clearErrInds;
 endsr;
 
-// F4: the attribute (when adding) or a LIST attribute's default.
+// F4: the attribute (when adding), Required, or the default of a LIST or
+// BOOL attribute.
 begsr prompt;
-  if csrfld = 'DATTR' and mode = 'A';
+  if csrfld = 'DREQ';
+    wCode = %upper(dreq);
+    ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+    if wPicked = 'Y';
+      dreq = wCode;
+    endif;
+  elseif csrfld = 'DDFT' and haveDef and adef.dataType = 'BOOL';
+    wCode = %upper(%trim(ddft));
+    ivpcodr('YESNO' : wCode : '' : 'No default' : wPicked);
+    if wPicked = 'Y';
+      ddft = wCode;
+    endif;
+  elseif csrfld = 'DATTR' and mode = 'A';
     selected = '';
     ivatprr('ATTR' : '' : selected);
     if selected <> '';
@@ -396,15 +437,20 @@ begsr prompt;
     ivatprr('LIST' : adef.attrCode : selected);
     if selected <> '';
       // A multi-value default collects values; others are replaced.
+      // A value that would not fit whole is not added: the draft stays.
       if adef.multiValue = 'Y' and %trim(ddft) <> '';
-        ddft = %trim(ddft) + ', ' + %trim(selected);
+        if %len(%trim(ddft)) + 2 + %len(%trim(selected)) > %len(ddft);
+          writeMsg(%trim(selected) + ' does not fit: the default holds ' +
+                   %char(%len(ddft)) + ' characters. It was not added.');
+        else;
+          ddft = %trim(ddft) + ', ' + %trim(selected);
+        endif;
       else;
         ddft = selected;
       endif;
     endif;
   else;
-    writeMsg('F4=Prompt works on the attribute when adding, and on the ' +
-             'default of a LIST attribute.');
+    writeMsg('No list of values for this field.');
   endif;
 endsr;
 
@@ -413,11 +459,8 @@ begsr attrInfo;
   dlabel = '';
   dtypeinf = '';
   ddfthnt = '';
-  dattrhnt = '';
-  if mode = 'A';
-    dattrhnt = 'F4=Prompt';
-  endif;
   haveDef = *off;
+  *in62 = *off;                  // the default has a list of values
   if dattr = '';
     leavesr;
   endif;
@@ -456,14 +499,16 @@ begsr attrInfo;
     when adef.dataType = 'BOOL';
       dtypeinf = 'BOOL (Y/N)';
       ddfthnt = 'Y or N; blank = no default';
+      *in62 = *on;
     when adef.dataType = 'LIST';
       dtypeinf = 'LIST';
       if adef.multiValue = 'Y';
         dtypeinf = 'LIST, multi-value';
-        ddfthnt = 'F4 for values, comma-separated; blank = none';
+        ddfthnt = 'List values, comma-separated; blank = none';
       else;
-        ddfthnt = 'F4 for values; blank = no default';
+        ddfthnt = 'A list value; blank = no default';
       endif;
+      *in62 = *on;
   endsl;
   dtypeinf = %trimr(dtypeinf) + ', target ' + adef.target;
   if adef.active <> 'Y';

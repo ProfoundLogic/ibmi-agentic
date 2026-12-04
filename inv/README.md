@@ -22,8 +22,14 @@ inv/
   qsrvsrc/ivatrsv.bnd          its export list (fixed signature)
   inv.bnddir                   INV binding directory (IVATRSV)
   qrpglesrc/*.sqlrpgle         attribute screen programs (IVATDR, IVASTR, ...),
-                               attribute search IVASRR, exceptions list IVAMSR
-  qddssrc/*.dspf               their display files, and INVMNU's
+                               attribute search IVASRR, exceptions list IVAMSR,
+                               the maintenance screens (IVITEMR, IVWHSR, ...)
+                               and the table prompts (IVPWHSR, IVPZONR, ...)
+  qrpglesrc/ivpcodr.rpgle      IVPCODR fixed code-list prompt
+  qrpglesrc/ivcod_cp.rpgle     the fixed code lists (IVPCODR, IVLOCS)
+  qrpglesrc/ivp_pr.rpgle       prototypes of every F4 prompt program
+  qddssrc/*.dspf               their display files, the shared prompt windows
+                               IVPCODD and IVPLSTD, and INVMNU's
   invmnu.msgf                  INVMNU menu message file (option -> command)
   data/NN_<table>.sql          generated demo data, INSERT INTO {LIB}.<table>
   tools/gen-inv-data.py        deterministic generator for data/
@@ -374,15 +380,15 @@ confirms by pressing Enter again.
 
 | Program | Reached by | Does |
 |---|---|---|
-| `IVATDR` | INVMNU option 6 | attribute definitions: position-to, target and active filters; 2=Change, 4=Deactivate, 5=Display, 8=List values; F6=Add |
-| `IVATLVR` | `IVATDR` option 8 | values of a LIST attribute: add, change, resequence (sequence field or F9=Renumber), deactivate |
-| `IVASTR` | INVMNU option 7 | attribute sets: 2=Change, 4=Deactivate, 5=Display, 8=Members; F6=Add |
-| `IVASMR` | `IVASTR` option 8 | members of a set: attribute (F4), sequence, required, default (validated by the engine), display group |
-| `IVABNR` | INVMNU option 8 | bindings filtered by scope and key; add/change with F4 on every code field and the lock warning; F11=Effective view |
-| `IVABEFR` | `IVABNR` F11 | an item's fully resolved attribute list with the source scope, binding and lock of each rule |
+| `IVATDR` | INVMNU option 6 | attribute definitions: position-to (F4 lists the definitions the filters on the screen allow: active, inactive marked `*`, or both, of the chosen target), target and active filters (F4, with an "all" entry); 2=Change, 4=Deactivate, 5=Display, 8=List values; F6=Add; F4 on data type, multi-value (only `N` unless the data type on screen is LIST), target and active |
+| `IVATLVR` | `IVATDR` option 8 | values of a LIST attribute: add, change, resequence (sequence field or F9=Renumber), deactivate; F4 on active |
+| `IVASTR` | INVMNU option 7 | attribute sets: position-to (F4 lists the sets the active filter shows, `IVPSETR`), active filter (F4); 2=Change, 4=Deactivate, 5=Display, 8=Members; F6=Add; F4 on active |
+| `IVASMR` | `IVASTR` option 8 | members of a set: attribute (F4), sequence, required (F4), default (F4 for a LIST or BOOL attribute; validated by the engine), display group; the position-to sequence has no list, and the sequence typed stays through F4 for the next Enter |
+| `IVABNR` | INVMNU option 8 | bindings filtered by scope, key and target (F4 on each; the key prompt offers every form the filter accepts for the scope: majors for MAJOR; majors, bare minors and major/minor pairs for MINOR, so MINOR with `DAIRY` lists DAIRY/CHEESE and DAIRY/MILK; items for ITEM; and with no scope all of these and items in one list; the key typed stays unless a row is selected, so F12 on the list keeps `MEAT/BEEF`) and a position-to key (F4 lists the keys of the bindings the scope, target and key filters on the screen select, so MINOR with LOT offers only MEAT/BEEF; the row picked comes back with its scope, so where an item and a major share a code the list goes to the row of the scope picked, even when that code was already in Position to; a typed key goes to its first row in any scope); add/change with F4 on scope, every code field (major and minor classes include inactive ones, which a binding may name; the minor list stays within the major chosen), override required, the override default when its values are a finite list (a LIST or BOOL attribute, or a set whose active members are all BOOL, which lists Y/N, or all the same LIST attribute, which lists its values; blank inherits), locked and target, and the lock warning; F11=Effective view |
+| `IVABEFR` | `IVABNR` F11 | an item's fully resolved attribute list with the source scope, binding and lock of each rule; F4 on the item and the target (what is typed in either is a draft until Enter applies it: F12 from a prompt redisplays the draft without resolving it) |
 | `IVIATR` | `CALL IVIATR PARM('<item>')` | an item's attribute values (see below) |
 | `IVIAMSR` | `IVIATR` F4 | multi-select window for multi-value LIST attributes |
-| `IVIAEDR` | `IVIATR` F4 | full-length editor for CHAR values (two 50-character lines) |
+| `IVIAEDR` | `IVIATR` F4 | full-length editor for CHAR values (two 50-character lines); an optional flag says whether Enter accepted the text or F12 cancelled |
 | `IVATPRR` | F4 on code fields | selection window for attributes, sets, classes, items and list values |
 
 `IVIATR` takes one parameter, the item number, `CHAR(15)` like
@@ -392,8 +398,13 @@ value field, the unit, a required marker, the rule's source scope and lock,
 and highlights required values that are missing. System attributes are
 shown read-only with their resolved value. F4 on a LIST attribute prompts
 its values (a multi-select window for multi-value attributes such as
-`ALLERGENS`, shown comma-separated); F4 on a CHAR attribute opens the
-full-length editor. Enter validates everything through `IVATRSV` and
+`ALLERGENS`, shown comma-separated), F4 on a BOOL attribute lists Y/N
+(blank = no value), and those values are marked `+`; F4 on a CHAR
+attribute opens the full-length editor, and on a number, a date or a
+system attribute answers "No list of values for this field.". F4 acts on
+the value field only: on a row's label, unit or source it gives the same
+message. A chosen
+value is only saved by Enter. Enter validates everything through `IVATRSV` and
 saves in one commit. Only the values the operator changed are written,
 and a value someone else changed after the screen was loaded is reported
 as a conflict (F5 reloads) rather than overwritten. Values of attributes that no longer
@@ -638,6 +649,150 @@ task library (`codermake cfdemo/menu.file cfdemo/menu.msgf cfdemo/menu.menu`)
 and start a new session. It shadows the shared menu and has a `===>`
 command line.
 
+## Screen standards: prompting
+
+Users are never expected to know the valid values of a code. This is the
+UI standard for every screen of the application, and new screens follow
+it:
+
+1. **Every input field whose valid values come from a finite set can be
+   prompted with F4**, with the cursor on the field. The screens read the
+   cursor position (`RTNCSRLOC`), so F4 prompts the field under the cursor
+   and nothing else. That covers table-backed codes (major class, minor
+   class within the chosen major, unit of measure, item, warehouse, zone
+   within the warehouse, bin within the warehouse and zone, attribute,
+   attribute set, LIST values, binding scope keys), fixed code lists (item
+   status, every Y/N flag, unit, zone and location types, reason direction,
+   attribute data type and target, binding scope, rack levels, search
+   operators, the warehouse's country and, for a US address, its state),
+   and the filter and position-to fields of list screens that hold such
+   codes.
+2. **A `+` after a field means F4 lists its values.** This is the IBM i
+   convention for a field with a list of values. The `+` is an output
+   constant in the column after the field's ending attribute byte (field
+   start + length + 1), shown in blue; it disappears when the field is
+   protected. Every screen with a promptable field shows `F4=Prompt` in
+   its function-key line.
+3. **The selection goes into the field, and nothing else happens.** The
+   detail screen is shown again with the new value: nothing is validated or
+   saved until Enter, and every existing check still runs then. F12 in a
+   prompt leaves the field exactly as it was typed (case, length, and any
+   field that depends on it). A screen that applies a field only on Enter
+   (the effective view's item and target) keeps what was typed there as a
+   draft: F4 and F12 redisplay the draft and neither resolve nor validate
+   it. On list screens a prompted filter or
+   position-to value is applied as if it had been typed, and options typed
+   on the list are never run by F4: they wait for Enter, and a prompt that
+   leaves the filters as they were does not reload the list, so they are
+   still there. A prompt that builds a key from its selection (the
+   binding key: a major, a major/minor pair or an item) writes it back
+   only when a row was selected. Picking a
+   different major class clears a minor class that does not belong to it;
+   a minor class prompt never changes the major it was given. A LIST value
+   added to a multi-value default that would not fit whole is not added,
+   and the screen says why.
+4. **F4 on a field without a list of values** (free text, numbers, dates,
+   new keys being added) answers `No list of values for this field.`, and
+   so does F4 on a window's search text, on the CHAR editor's lines and on
+   lists whose only input is a sequence number. Display and confirmation
+   screens offer no prompts; their fields are protected and show no `+`,
+   and F4 there gives the same message and leaves the record on screen.
+   A list narrowed by another field on the screen follows it: the
+   multi-value flag offers only `N` unless the data type typed is LIST,
+   and the warehouse state lists the US states and territories only when
+   the country is `US` (its `+` shows only then). For any other country F4
+   on the state says `No list of states for country XX.`, and with no
+   country it asks for the country first; Enter still checks the code
+   typed either way.
+   Text typed in a window's position-to or search field stays as typed
+   through F4 and a wrong option, until Enter applies it.
+5. **Prompt windows open next to the cursor and always fit.** Every prompt
+   window is `WINDOW(*DFT ...)`: the system places it below the cursor, or
+   above it, or, when it fits neither way, at the bottom of the display,
+   shifted left as needed, so it never reaches past the 24 x 80 screen
+   wherever the cursor is. The calling screen stays visible underneath
+   (an `ASSUME` record). When a window is up, Enter and F12 apply to the
+   window. A prompt never opens straight after another program's window:
+   the second window would open over a cleared screen. A choice that needs
+   two steps is offered in one list instead (the conversion filter's
+   special values, the binding key with no scope). For the same reason F4
+   on a window's own position-to field (marked `+`) uses the window's list:
+   the message line asks for a 1 next to the row to position to, the list
+   is shown again from that row, and F12 leaves that step without leaving
+   the window. The list is positioned on the very row picked (by its sort
+   key, so a list in display order such as `ALLERGENS` lands on `EGG` and
+   two long codes that share a prefix are told apart); a position typed by
+   hand is the full code (30 characters in `IVATPRD`). When a position
+   past the last row has emptied the list, the message says so (`Nothing
+   at or after that position`), as against a list with nothing in it, and
+   F4 on the position lists from the top, within the window's other
+   filters, to pick from; F12 goes back to that list, with Position to
+   as it was on screen (a new value typed before F4 stays as a draft).
+   In the item window the caller's extra rows (blank, `*ALL`) are not
+   items: a position past the last item still says so, and F4 lists the
+   items. A list that could not be read says so; "nothing to list" is
+   shown only after a read that succeeded. An empty
+   list never leaves the last list's rows on screen: the windows sharing
+   `IVPLSTD` and `IVPITMD` write a blank record over the list area, and
+   `IVATPRD` shows a protected `** Nothing to select **` row.
+
+The prompts, all plain `CALL`s with prototypes in `qrpglesrc/ivp_pr.rpgle`:
+
+| Program | Window | Lists |
+|---|---|---|
+| `IVPCODR` | `IVPCODD` | a fixed code list, by list id (below) |
+| `IVPCLSR` | `IVPCLSD` | major classes, or the minor classes of one major (returns both codes; the major passed in is never changed, and one with no minor classes shows an empty list that says so, but only after the reads succeeded: a read error is shown as such); `minor` may be `*OMIT` to pass the optional picked flag for a major |
+| `IVPUOMR` | `IVPUOMD` | units of measure |
+| `IVPITMR` | `IVPITMD` | items, from a position-to item, with a description search; optionally headed by up to five codes the calling screen offers besides items (the conversion list's blank and `*ALL`), and an optional picked flag |
+| `IVPWHSR` | `IVPLSTD` | warehouses |
+| `IVPZONR` | `IVPLSTD` | zones of one warehouse |
+| `IVPLOCR` | `IVPLSTD` | bins of one warehouse, in one zone or all |
+| `IVPRSNR` | `IVPLSTD` | reason codes |
+| `IVPSETR` | `IVPLSTD` | attribute sets, active and inactive; an optional `active` (Y or N) lists only those, so the sets list's position-to offers the rows its active filter shows |
+| `IVATPRR` | `IVATPRD` | active attributes (`ATTR`), all of them with the inactive ones marked `*` (`ATTRAL`: the definitions list's position-to and the attribute search, which can search stored values of an inactive attribute), or the inactive ones (`ATTRIN`); sets, classes, items; binding keys in every form the bindings filter accepts (`BNDKEY` with no scope: majors, bare minors in any major, major/minor pairs, items; `MINKEY` for MINOR: majors, bare minors, pairs); the keys the bindings list shows, with their binding counts, for its position-to (`BNDPOS`, narrowed by the list's scope, target and key filters exactly as the list is; a key in two scopes is two rows, ordered and positioned by key then scope); and the values of a LIST attribute in display order (attribute engine screens) |
+| `IVIAMSR` | `IVIAMSD` | multi-select of a multi-value LIST attribute's values; an optional flag says whether Enter confirmed the selection (even unchanged) or F12 cancelled |
+
+Each table prompt takes the field's value, opens positioned on it, has a
+position-to field, and shows the description and the active flag. The
+five that share `IVPLSTD` read their table in batches of 9,999 rows: Page
+Down past the last row reads the next batch and Position to reads from the
+code typed, so no row is out of reach. The class and unit prompts read
+their (small) tables whole and say so if they ever stop at 9,999 rows.
+
+**Fixed code lists (`IVPCODR`).** `CALL IVPCODR PARM(listId value
+[filter [blankText [picked]]])`. `picked` comes back `Y` when a code was
+selected and `N` on F12; callers move the value to the field only on `Y`. All lists and their descriptions live in one
+place, the copy member `qrpglesrc/ivcod_cp.rpgle`; `IVLOCS` validates zone
+and location types against the same entries. Each list matches its
+table's CHECK constraint exactly:
+
+| List | Codes | Column (constraint) |
+|---|---|---|
+| `ITEMSTAT` | A I O | `item_master.status` (`iv_item_status_ck`) |
+| `YESNO` | Y N | every Y/N flag: `lot_controlled`, `active`, `allow_negative`, `allow_adjust`/`allow_count`/`allow_hold`, `requires_approval`, `required`, `locked`, and `override_required` (whose blank is offered as "inherit") |
+| `MULTIVAL` | N Y | `attribute_def.multi_value` (`iv_atrdef_multi_ck`: Y only with data type LIST); `filter` = the data type on screen lists only the codes it allows (N for CHAR, NUM, DATE and BOOL; N and Y for LIST; both when the type is blank or not valid) |
+| `MISSFLT` | Y | the item list's "missing required only" filter (Y or blank; not a column) |
+| `UOMTYPE` | COUNT WEIGHT VOLUME | `unit_of_measure.uom_type` (`iv_uom_type_ck`) |
+| `ZONETYPE` | DRY COOLER FREEZER DOCK QUAR | `warehouse_zone.zone_type` (`iv_zone_type_ck`) |
+| `LOCTYPE` | PICK BULK STAGE DOCK QUAR | `bin_location.location_type` (`iv_loc_type_ck`) |
+| `RSNDIR` | + - B | `reason_code.direction` (`iv_reason_dir_ck`) |
+| `ATRTYPE` | CHAR NUM DATE BOOL LIST | `attribute_def.data_type` (`iv_atrdef_type_ck`) |
+| `ATRTARGET` | ITEM LOT | `attribute_def.target`, `attribute_binding.target` (`iv_atrdef_target_ck`, `iv_atrbnd_target_ck`) |
+| `BNDSCOPE` | MAJOR MINOR ITEM | `attribute_binding.scope` (`iv_atrbnd_scope_ck`) |
+| `SRCHOP` | = <> < <= > >= CT ANY | attribute search operators (not stored); `filter` = the attribute's data type lists only its operators |
+| `RACKLVL` | A to Z | the rack level letter of a bin code (the bin range window's levels; not a column, matches `LEVELS` in `IVLOCS`) |
+| `COUNTRY` | AD to ZW (249) | `warehouse_master.country`: the ISO 3166-1 alpha-2 codes with their English short names (no CHECK constraint; `IVWHSR` checks for two letters) |
+| `USSTATE` | AL to WY, DC, AS GU MP PR UM VI | `warehouse_master.state` for a US address: the 50 states, the District of Columbia and the US territories (no CHECK constraint; `IVWHSR` checks for two letters) |
+
+Every CHECK constraint on a coded column has a list; none could not be
+matched. `COUNTRY` and `USSTATE` are lists for unconstrained columns,
+offered so the operator need not know the codes; the column still accepts
+any two letters. `abc_code` (blank, A, B, C) has no list because no screen accepts
+it as input. `filter` narrows `SRCHOP` and `MULTIVAL` to one data type. A non-blank
+`blankText` adds a blank code with that description at the top: filters
+use it for "all", and the binding screen for "inherit" on
+`override_required`. Unknown list ids show an empty window.
+
 ## Maintenance screens: items, classes, units
 
 Menu options 1-3. Each is a 5250 "work with" list (subfile, position-to,
@@ -662,6 +817,7 @@ Page Down.
 | `IVPCLSR` | `IVPCLSD` | F4 window: select a major class, or a minor class |
 | `IVPUOMR` | `IVPUOMD` | F4 window: select a unit of measure |
 | `IVPITMR` | `IVPITMD` | F4 window: select an item (with description search) |
+| `IVPCODR` | `IVPCODD` | F4 window: select a fixed code (see "Screen standards: prompting") |
 
 Shared source: `qrpglesrc/ivp_pr.rpgle` holds the prompt prototypes, and
 `qrpglesrc/ivscr_cp.rpgle` the message-subfile and screen-text helpers.
@@ -669,7 +825,9 @@ Shared source: `qrpglesrc/ivp_pr.rpgle` holds the prompt prototypes, and
 **Items (`IVITEMR`).** The list starts at the position-to item and can be
 filtered by major class, minor class and status, and searched on a
 description fragment (case-insensitive, literal: `%` and `_` are ordinary
-characters, so `2%` finds "2% Reduced Fat Milk"). F4 prompts the class filters.
+characters, so `2%` finds "2% Reduced Fat Milk"). F4 prompts the position-to
+item (`IVPITMR`), the class filters (`IVPCLSR`), the status filter and
+"missing required only" (`IVPCODR`, each with a blank "no filter" entry).
 "Missing required only" = `Y` lists only items with at least one required
 attribute that has no value (see "Items and the attribute engine" below).
 8=Attributes calls `IVIATR` for the item; the list is read again when it
@@ -679,7 +837,9 @@ and the created/changed audit columns display-only, plus the standard cost from 
 last and average cost (display-only). It checks that the minor class
 belongs to the major (naming the major it does belong to), that the three
 units exist, status A/I/O, lot controlled Y/N and a standard cost of zero or
-more; F4 prompts the class and unit fields. Add writes the item and its
+more; F4 prompts major and minor class, the three units, status and lot
+controlled (picking a different major clears a minor that is not in it).
+Add writes the item and its
 `item_costing` row in one commit. 4=Delete shows how many cost records,
 attribute values, ITEM-scope attribute bindings and item-specific unit
 conversions go with the item, deletes them all with the item in one commit,
@@ -710,13 +870,17 @@ delete, the usage is checked again in the same transaction, with
 are protected by foreign keys, bindings are not. 7=Deactivate/Reactivate
 only applies if the class is unchanged since the confirmation was shown;
 otherwise it is reloaded and shown again.
+F4 on the position-to field lists the major classes, or on the minor
+level the minors of that major, and positions the list on the choice. The
+class detail has no field with a list of values (its codes are new keys).
 
 **Units (`IVUOMR`).** The unit list shows how many items and conversions
 use each unit; a unit in use by either cannot be deleted. Changing an
 active unit to Active = N asks for confirmation; F12 keeps it active. 8=Conversions
 lists the conversions FROM a unit. Its item filter is blank for the global
-conversions, an item number for that item's own conversions (F4 prompts),
-or `*ALL` for both. Each row shows the reverse conversion and whether the
+conversions, an item number for that item's own conversions, or `*ALL`
+for both; F4 lists the items headed by the two special choices (blank and
+`*ALL`), so all three can be picked from one list. Each row shows the reverse conversion and whether the
 two factors are reciprocal. The factor must be greater than zero and the
 units must differ. When the reverse exists and the factors are not
 reciprocal within 0.0001% (`|f x r - 1| > 0.000001`), the detail screen and
@@ -725,8 +889,13 @@ conversion is inserted with `INSERT ... SELECT ... FROM item_master`, so
 it is only written while the item exists. An item delete in progress
 holds its lock on `uom_conversion` until it commits; a waiting insert then
 finds the item gone and reports "Item X no longer exists".
+F4 prompts the unit list's position-to unit (`IVPUOMR`), and on the unit
+detail the unit type and the active flag (`IVPCODR`). On the conversion
+detail, the item and both units are prompted when adding; after that only
+the factor is open.
 
-**Prompt windows.** Each prompt takes the field's current value and
+**Prompt windows.** See "Screen standards: prompting" for the standard
+and every prompt. Each prompt takes the field's current value and
 returns the selected code; F12 leaves it unchanged. The class and unit
 prompts list their (small) tables whole, positioned on the current value.
 The item prompt lists from the position-to item, so any item can be
@@ -817,7 +986,19 @@ Build the screens with:
 codermake inv/ivitemr.pgm inv/ivclsr.pgm inv/ivuomr.pgm
 ```
 
-This also builds the display files and the prompt programs. `IVITEMR`
+This also builds the display files and the prompt programs (they are
+order-only prerequisites of every screen). To build the prompts on their
+own:
+
+```bash
+codermake inv/ivpcodr.pgm inv/ivpclsr.pgm inv/ivpuomr.pgm inv/ivpitmr.pgm \
+          inv/ivpwhsr.pgm inv/ivpzonr.pgm inv/ivplocr.pgm inv/ivprsnr.pgm \
+          inv/ivpsetr.pgm
+```
+
+A screen that has called a prompt keeps calling the copy it found first
+until the screen ends, so leave the screen (back to INVMNU) after
+rebuilding a prompt. `IVITEMR`
 needs `IVATRSV` and `IVIATR` (built with the attribute engine).
 
 ## Maintenance screens: warehouses, zones, bins, reason codes
@@ -860,10 +1041,18 @@ came back in the protected key field) and its `changed_at`. If someone else
 changed or deleted the row in between, nothing is done and the message says
 so. Changing Active from Y to N on the change screen asks for confirmation
 first; F12 there goes back without saving. F4 prompts the field under the
-cursor (`RTNCSRLOC`): zone type, location type and reason direction get their
-code lists, and Y/N fields such as Allow negative, Active and the reason
-flags get a Y/N list. Other fields answer "F4 is not available for this
-field".
+cursor (`RTNCSRLOC`), every such field marked `+`: the position-to field
+of each list (warehouses `IVPWHSR`, the warehouse's zones `IVPZONR`, the
+zone's bins `IVPLOCR`, reason codes `IVPRSNR`; the choice repositions the
+list), and on the detail screens zone type, location type (also in the F7
+range window, with its level from/to, `RACKLVL`), reason direction and
+every Y/N flag (`IVPCODR`, lists `ZONETYPE`, `LOCTYPE`, `RSNDIR`,
+`YESNO`), and the warehouse's country (`COUNTRY`) and, when the country
+is `US`, its state (`USSTATE`; for another country F4 on the state says
+there is no list for that country). Enter still checks that level to is not before level from. The screens' own selection
+windows are gone. Other fields answer "No list of values for this field.";
+display and delete screens show no `+`, and F4 there says it is only
+available when adding or changing.
 
 **Warehouses** list code, name, city/state, allow negative, active and the
 zone and bin counts (up to 99,999 zones and 9,999,999 bins; the zone list
@@ -919,16 +1108,18 @@ letter of the zone; e.g. `D05-03-B`):
 
 **Reason codes** list code, description, direction, the adjust/count/hold
 flags, requires approval and active. The detail requires direction `+`, `-`
-or `B` (F4 lists them), Y/N for every flag, and at least one of the
-adjust/count/hold flags set to Y. Nothing references reason codes until
+or `B`, Y/N for every flag (F4 lists the codes of each), and at least one
+of the adjust/count/hold flags set to Y. Nothing references reason codes until
 transactions exist, so deleting is allowed after a confirmation screen;
 deactivate is also available.
 
 ## Attribute search (`IVASRR`, INVMNU option 9)
 
 `IVASRR` / `IVASRD` finds items by their stored attribute values. Up to
-three criteria, ANDed together; each is an attribute (F4 lists the active
-ITEM attributes through `IVATPRR`), an operator and a value:
+three criteria, ANDed together; each is an attribute (F4 lists every
+ITEM attribute through `IVATPRR`, inactive ones marked `*`: the search
+accepts them, because their stored values can still be searched), an
+operator and a value:
 
 | Type | Operators | Compared |
 |---|---|---|
@@ -938,11 +1129,27 @@ ITEM attributes through `IVATPRR`), an operator and a value:
 | BOOL | `=` | `Y` or `N` |
 | LIST | `=`, `ANY` (has any of) | against **every** stored value, so a multi-value attribute such as `ALLERGENS` matches on any of its values; `ANY` takes a comma-separated list |
 
-A blank operator means `=`. F4 on a LIST value opens the value list (one
-value), or, with `ANY` or a comma in the value, the multi-select window
-`IVIAMSR`; F4 on any other value or operator says which operators apply.
-Optional filters: major class, minor class (F4 prompts both) and item
-status (`A` by default, blank = all). The Type column shows each
+A blank operator means `=`. Every promptable field is marked `+`. F4 on
+an operator lists the operators of the attribute's data type (`IVPCODR`
+list `SRCHOP`; all of them while no attribute is entered). F4 on a LIST
+value opens the value list (one value), or, with `ANY` or a comma in the
+value, the multi-select window `IVIAMSR`; on a BOOL value it lists Y/N. A
+value's `+` and the Type column follow the attributes on the screen:
+after any F4 each criterion's type is read again from its attribute, so
+an attribute typed or changed by hand shows the right `+` straight away.
+Choosing a value fills a blank operator with `=`. Enter in the
+multi-select window sets `ANY`, even when the selection was not changed,
+because a comma-separated value is searched with `ANY`. A cancelled prompt
+(F12) leaves the operator and the value as typed. The editor reports
+whether its text was accepted, and only accepted text replaces the value:
+the editor holds 100 characters and a criterion can hold more (a long
+selection made before the attribute was changed to a text attribute), so
+F12 never copies back a cut value.
+F4 on a text value opens the full-length editor (below); on a number or
+date it answers "No list of values for this field.". Optional filters: major
+class, minor class (F4 prompts both; a different major clears a minor that
+is not in it) and item status (`A` by default, blank = all; F4 lists A/I/O
+and "All statuses"). Nothing is searched until Enter. The Type column shows each
 attribute's data type.
 
 Every value goes through IVATRSV before anything is searched, and every
@@ -1032,7 +1239,10 @@ The demo searches:
 
 `IVAMSR` / `IVAMSD` lists every (item, attribute) pair whose required
 value is missing: the `ITEM_ATTRIBUTES` rows with `MISSING_REQUIRED = 'Y'`
-for the items that pass the major/minor class (F4) and status filters
+for the items that pass the major/minor class and status filters (F4
+prompts all three, status with an "All statuses" entry; a different major
+clears a minor not in it; a prompt that leaves the filters as they were,
+such as F12, keeps the list and any options typed in it for Enter)
 (status `A` by default, blank = all). Each row shows the item,
 description, class and status, the attribute's label, and the binding
 that made it required: the scope, key, set and id the resolver reports in

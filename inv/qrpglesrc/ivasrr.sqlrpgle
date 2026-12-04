@@ -5,7 +5,8 @@
 //
 // Finds items by their stored attribute values.  Up to three criteria,
 // ANDed together; each is an attribute (F4 lists them through IVATPRR),
-// an operator and a value:
+// an operator (F4 lists those of the attribute's type through IVPCODR)
+// and a value (F4 lists LIST values, Y/N for BOOL):
 //   NUM, DATE  =  <>  <  <=  >  >=   compared on val_num / val_date
 //   CHAR       =  CT (contains)      case-insensitive; CT uses LOCATE,
 //                                    never LIKE, so % and _ are literal
@@ -15,7 +16,9 @@
 //                                    ALLERGENS; ANY takes a comma-separated
 //                                    list (F4 opens the multi-select window)
 // plus optional major/minor class and item status filters (status A by
-// default, blank = all).  Every value is checked by IVATRSV before
+// default, blank = all; F4 prompts all three, and a newly prompted major
+// clears a minor that is not in it).  Every promptable field is marked
+// "+"; a value's "+" shows when its attribute is a LIST or BOOL.  Every value is checked by IVATRSV before
 // anything is searched: IVAT_validate for whole values, and
 // IVAT_validateFragment for a CT fragment (its length only, because a
 // pattern such as GTIN's 14 digits applies to whole values).  The criteria
@@ -67,6 +70,7 @@ dcl-pr iviaedr extpgm('IVIAEDR');
   label char(40) const;
   maxLength int(5) const;
   value char(100);
+  accepted char(1) options(*nopass);
 end-pr;
 
 // Multi-select window for LIST values.
@@ -74,6 +78,7 @@ dcl-pr iviamsr extpgm('IVIAMSR');
   attrCode char(20) const;
   label char(40) const;
   values char(500);
+  accepted char(1) options(*nopass);
 end-pr;
 
 // Item attribute values; item display.
@@ -200,8 +205,20 @@ dcl-s pAttr char(20);
 dcl-s pOp char(3);
 dcl-s pVal varchar(500);
 dcl-s editVal char(100);
+dcl-s wAccepted char(1);               // IVIAEDR/IVIAMSR: Y = Enter, N = F12
 dcl-s pMaj char(8);
 dcl-s pMin char(8);
+dcl-s oldMaj char(8);                  // major before its F4 prompt
+dcl-s wCode char(10);                  // F4 on a fixed code (IVPCODR)
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s wFilter char(10);                // its data-type filter (operators)
+dcl-s wOp char(3);                     // operator as typed, for tests only
+// refreshTypes: the type of each criterion's attribute.
+dcl-s t int(10);
+dcl-s tAttr char(20);
+dcl-s tType char(4);
+dcl-s tMsg varchar(132);
+dcl-ds tDef likeds(ivat_def_t);
 
 // Subfile and message bookkeeping (ivscr_cp).
 dcl-s rrn int(10);                     // subfile I/O
@@ -234,6 +251,9 @@ dow not exitPgm;
     when *in04;
       exsr clearErrors;
       exsr prompt;
+      // An attribute typed or changed by hand before F4 decides the
+      // value's "+" as much as one chosen with F4.
+      exsr refreshTypes;
 
     when *in25;
       // Page Down past the last loaded page.
@@ -282,6 +302,10 @@ begsr showScreen;
   if srcdnbr < 1 or srcdnbr > sflCount;
     srcdnbr = 1;
   endif;
+  // "+" after a value whose attribute has a list of values (LIST, BOOL).
+  *in84 = (st1 = 'LIST' or st1 = 'BOOL');
+  *in85 = (st2 = 'LIST' or st2 = 'BOOL');
+  *in86 = (st3 = 'LIST' or st3 = 'BOOL');
   exfmt asrctl;
   // A saved F4 expansion stands only for the abbreviation the program put
   // in the field: once the field is edited, it is gone for good, so typing
@@ -867,26 +891,54 @@ begsr takeOptions;
 endsr;
 
 //------------------------------------------------------------------------
-// F4: prompt the field under the cursor.
+// F4: prompt the field under the cursor.  A prompt only fills the field;
+// nothing is searched until Enter.
 //------------------------------------------------------------------------
 begsr prompt;
 
   select;
     when scsrfld = 'SA1' or scsrfld = 'SA2' or scsrfld = 'SA3';
+      // Search takes inactive definitions too (their values are still
+      // stored), so the lookup lists every ITEM definition, inactive ones
+      // marked *.
       selected = '';
-      ivatprr('ATTR' : 'ITEM' : selected);
+      ivatprr('ATTRAL' : 'ITEM' : selected);
       if selected <> '';
+        // The type column follows the attribute, so the value's "+" does.
+        pmsg = IVAT_getDef(%upper(%trim(selected)) : def);
+        if pmsg <> '';
+          def.dataType = '';
+        endif;
         select;
           when scsrfld = 'SA1';
             sa1 = selected;
+            st1 = def.dataType;
           when scsrfld = 'SA2';
             sa2 = selected;
+            st2 = def.dataType;
           other;
             sa3 = selected;
+            st3 = def.dataType;
         endsl;
       endif;
 
-    when scsrfld = 'SV1' or scsrfld = 'SO1';
+    when scsrfld = 'SO1';
+      pAttr = sa1;
+      pOp = so1;
+      exsr promptOp;
+      so1 = pOp;
+    when scsrfld = 'SO2';
+      pAttr = sa2;
+      pOp = so2;
+      exsr promptOp;
+      so2 = pOp;
+    when scsrfld = 'SO3';
+      pAttr = sa3;
+      pOp = so3;
+      exsr promptOp;
+      so3 = pOp;
+
+    when scsrfld = 'SV1';
       pAttr = sa1;
       pOp = so1;
       pVal = valueOf(1);
@@ -896,7 +948,7 @@ begsr prompt;
       if pmsg = '';
         st1 = def.dataType;
       endif;
-    when scsrfld = 'SV2' or scsrfld = 'SO2';
+    when scsrfld = 'SV2';
       pAttr = sa2;
       pOp = so2;
       pVal = valueOf(2);
@@ -906,7 +958,7 @@ begsr prompt;
       if pmsg = '';
         st2 = def.dataType;
       endif;
-    when scsrfld = 'SV3' or scsrfld = 'SO3';
+    when scsrfld = 'SV3';
       pAttr = sa3;
       pOp = so3;
       pVal = valueOf(3);
@@ -919,29 +971,67 @@ begsr prompt;
 
     when scsrfld = 'SMAJ';
       pMaj = %upper(%trim(smaj));
+      pMin = %upper(%trim(smin));
+      oldMaj = pMaj;
       ivpclsr(pMaj);
       smaj = pMaj;
+      // A different major drops a minor that does not belong to it.
+      if pMaj <> oldMaj and pMin <> '' and not minorExists(pMaj : pMin);
+        smin = '';
+      endif;
     when scsrfld = 'SMIN';
       pMaj = %upper(%trim(smaj));
       pMin = %upper(%trim(smin));
       ivpclsr(pMaj : pMin);
       smaj = pMaj;
       smin = pMin;
+    when scsrfld = 'SSTS';
+      wCode = %upper(ssts);
+      ivpcodr('ITEMSTAT' : wCode : '' : 'All statuses (no filter)' : wPicked);
+      if wPicked = 'Y';
+        ssts = wCode;
+      endif;
 
     other;
-      setMsg('F4 is available on the attribute, operator, value and class fields.');
+      setMsg('No list of values for this field.');
   endsl;
 
 endsr;
 
 //------------------------------------------------------------------------
-// F4 on a value or operator: list values of a LIST attribute (one, or
-// several for ANY), otherwise say which operators and values apply.
+// F4 on an operator: the operators of the attribute's data type, or all
+// of them while no (valid) attribute is entered.
+//------------------------------------------------------------------------
+begsr promptOp;
+
+  pAttr = %upper(%trim(pAttr));
+  wFilter = '';
+  if pAttr <> '';
+    pmsg = IVAT_getDef(pAttr : def);
+    if pmsg = '';
+      wFilter = def.dataType;
+    endif;
+  endif;
+  wCode = %upper(%trim(pOp));
+  ivpcodr('SRCHOP' : wCode : wFilter : '' : wPicked);
+  if wPicked = 'Y';
+    pOp = wCode;
+  endif;
+
+endsr;
+
+//------------------------------------------------------------------------
+// F4 on a value: list values of a LIST attribute (one, or several for
+// ANY), Y/N for a BOOL attribute, the full-length editor for a text value;
+// numbers and dates have no list.
 //------------------------------------------------------------------------
 begsr promptValue;
 
+  // pOp and pVal change only when something is chosen or confirmed; a
+  // cancelled prompt leaves both exactly as typed (a blank or draft
+  // operator stays as it is).
   pAttr = %upper(%trim(pAttr));
-  pOp = %upper(%trim(pOp));
+  wOp = %upper(%trim(pOp));
   pmsg = 'none';                        // no attribute read yet
   if pAttr = '';
     setMsg('Enter or prompt the attribute first.');
@@ -954,35 +1044,85 @@ begsr promptValue;
   endif;
 
   select;
-    when def.dataType = 'LIST' and (pOp = 'ANY' or %scan(',' : pVal) > 0);
-      pOp = 'ANY';
+    when def.dataType = 'LIST' and (wOp = 'ANY' or %scan(',' : pVal) > 0);
+      // Enter in the window confirms the selection, changed or not: a
+      // comma-separated value is searched with ANY.
       multiVals = %trim(pVal);
-      iviamsr(def.attrCode : def.label : multiVals);
-      pVal = %trim(multiVals);          // kept whole, however long
-    when def.dataType = 'LIST';
-      if pOp = '';
-        pOp = '=';
+      iviamsr(def.attrCode : def.label : multiVals : wAccepted);
+      if wAccepted = 'Y';
+        pVal = %trim(multiVals);        // kept whole, however long
+        pOp = 'ANY';
       endif;
+    when def.dataType = 'LIST';
       selected = '';
       ivatprr('LIST' : def.attrCode : selected);
       if selected <> '';
         pVal = selected;
+        if wOp = '';
+          pOp = '=';
+        endif;
       endif;
     when def.dataType = 'BOOL';
-      setMsg(%trim(def.attrCode) + ' is Y/N: operator =, value Y or N.');
+      wCode = %upper(%trim(pVal));
+      ivpcodr('YESNO' : wCode : '' : '' : wPicked);
+      if wPicked = 'Y';
+        pVal = %trim(wCode);
+        if wOp = '';
+          pOp = '=';
+        endif;
+      endif;
     when def.dataType = 'CHAR';
       // The whole value, up to the attribute's length, in the editor.
+      // Only accepted text replaces the criterion: the editor holds 100
+      // characters and the criterion more (a long LIST selection typed
+      // before the attribute changed), so F12 must not copy back a cut.
       editVal = pVal;
-      iviaedr(def.label : def.maxLength : editVal);
-      pVal = %trim(editVal);
-      if pOp = '';
-        pOp = '=';
+      iviaedr(def.label : def.maxLength : editVal : wAccepted);
+      if wAccepted = 'Y' and %trim(editVal) <> %trim(pVal);
+        pVal = %trim(editVal);
+        if wOp = '';
+          pOp = '=';
+        endif;
       endif;
       setMsg(%trim(def.attrCode) + ' is text: operator = (whole value) or CT (contains).');
     other;
-      setMsg(%trim(def.attrCode) + ' is ' + %trim(def.dataType)
-             + ': operators =  <>  <  <=  >  >=.');
+      setMsg('No list of values for this field.');
   endsl;
+
+endsr;
+
+//------------------------------------------------------------------------
+// The data type of each criterion's attribute as now on the screen (blank
+// when there is no attribute or it is not a valid one).  Own counter (t)
+// and own definition and message variables.
+//------------------------------------------------------------------------
+begsr refreshTypes;
+
+  for t = 1 to 3;
+    select;
+      when t = 1;
+        tAttr = %upper(%trim(sa1));
+      when t = 2;
+        tAttr = %upper(%trim(sa2));
+      other;
+        tAttr = %upper(%trim(sa3));
+    endsl;
+    tType = '';
+    if tAttr <> '';
+      tMsg = IVAT_getDef(tAttr : tDef);
+      if tMsg = '';
+        tType = tDef.dataType;
+      endif;
+    endif;
+    select;
+      when t = 1;
+        st1 = tType;
+      when t = 2;
+        st2 = tType;
+      other;
+        st3 = tType;
+    endsl;
+  endfor;
 
 endsr;
 

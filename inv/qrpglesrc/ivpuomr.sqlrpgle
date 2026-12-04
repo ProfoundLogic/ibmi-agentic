@@ -5,6 +5,10 @@
 //
 // Parameter UOM: the field's current value in (the list opens at it), the
 // selected unit out.  F12 returns UOM unchanged.
+//
+// F4 on Position to: the list itself is that field's list of values; a
+// 1 next to a row positions the list there (F12 leaves that step only).
+// F4 anywhere else in the window says there is no list of values.
 //////////////////////////////////////////////////////////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -27,6 +31,9 @@ dcl-s rrn int(10);
 dcl-s sflCount int(10);
 dcl-s selected ind;
 dcl-s badOpt ind;
+dcl-s posMode ind;                     // F4 on Position to: 1 positions
+dcl-s posRrn int(10);
+dcl-s listErr varchar(47);             // why the list could not be read
 
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
@@ -36,14 +43,59 @@ prcdnbr = positionOf(%upper(%trim(uom)));
 dow not selected;
 
   *in21 = (sflCount > 0);
-  if sflCount = 0;
+  if listErr <> '' and pmsg = '';
+    pmsg = listErr;
+  endif;
+  if sflCount = 0 and pmsg = '';
     pmsg = 'No units of measure are defined.';
+  endif;
+  if posMode and pmsg = '';
+    pmsg = 'Type 1 next to the row to position to. F12=Back';
   endif;
   exfmt puctl;
   pmsg = '';
 
   if *in12;
+    if posMode;
+      posMode = *off;                   // back to selecting a unit
+      iter;
+    endif;
     leave;
+  endif;
+
+  // F4 on Position to: pick the position from the list itself.  The
+  // window is the list of values of the field being prompted, so F4
+  // anywhere else has nothing more to list.
+  if *in04;
+    if pcsrfld = 'PPOS' and sflCount > 0;
+      posMode = *on;
+    elseif pcsrfld <> 'PPOS';
+      pmsg = 'No list of values for this field.';
+    endif;
+    iter;
+  endif;
+
+  if posMode;
+    posRrn = 0;
+    readc pusfl;
+    dow not %eof(ivpuomd);
+      if popt = '1' and posRrn = 0;
+        posRrn = rrn;
+      endif;
+      popt = '';
+      update pusfl;
+      readc pusfl;
+    enddo;
+    if posRrn > 0;
+      posMode = *off;
+      prcdnbr = posRrn;
+      ppos = '';
+      iter;
+    endif;
+    if ppos = '';
+      iter;                             // still choosing a position
+    endif;
+    posMode = *off;                     // a typed position-to value wins
   endif;
 
   // Position to.
@@ -81,6 +133,7 @@ begsr loadList;
 
   rrn = 0;
   sflCount = 0;
+  listErr = '';
   *in22 = *on;
   write puctl;
   *in22 = *off;
@@ -90,10 +143,17 @@ begsr loadList;
       from unit_of_measure
      order by uom_code
      for read only;
+  // Errors are kept before CLOSE sets SQLCODE again.
   exec sql open uomList;
+  if sqlcode < 0;
+    listErr = 'The units could not be read (SQLSTATE ' + sqlstate + ').';
+  endif;
   dow sqlcode = 0 and sflCount < %elem(codes);
     exec sql fetch uomList into :row;
     if sqlcode <> 0;
+      if sqlcode <> 100;
+        listErr = 'Units could not all be read (SQLSTATE ' + sqlstate + ').';
+      endif;
       leave;
     endif;
     popt = '';
@@ -106,6 +166,9 @@ begsr loadList;
     write pusfl;
   enddo;
   exec sql close uomList;
+  if sflCount = %elem(codes) and listErr = '';
+    pmsg = 'Only the first 9,999 units are listed.';
+  endif;
 
 endsr;
 

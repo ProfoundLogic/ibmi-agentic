@@ -26,23 +26,33 @@
      A                                      SFLSIZ(0013)
      A                                      SFLPAG(0012)
      A                                      CF05(05 'Refresh')
+     A                                      CF04(04 'Prompt')
      A                                      CF06(06 'Add')
      A                                      OVERLAY
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
      A N31 30                               SFLDSP
      A                                      SFLDSPCTL
      A  31                                  SFLCLR
      A N31 30                               SFLEND(*MORE)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'IVATDR'
      A                                  1 25'Work with Attribute Definitions'
      A                                      DSPATR(HI)
      A                                  3  2'Position to attribute  . . .'
      A            SPOSTO        20A  B  3 32
+     A                                  3 53'+'
+     A                                      COLOR(BLU)
      A                                  4  2'Target (ITEM, LOT, blank)  .'
      A            SFTARGET       4A  B  4 32
      A  52                                  DSPATR(RI PC)
+     A                                  4 37'+'
+     A                                      COLOR(BLU)
      A                                  4 42'Active (Y, N, blank)  .'
      A            SFACTIVE       1A  B  4 66
      A  53                                  DSPATR(RI PC)
+     A                                  4 68'+'
+     A                                      COLOR(BLU)
      A                                  6  2'Type options, press Enter.'
      A                                      COLOR(BLU)
      A                                  7  2'2=Change  4=Deactivate  5=Display -
@@ -68,8 +78,8 @@
      A                                      DSPATR(HI)
      A          R DEFFOOT   
      A                                      OVERLAY
-     A                                 23  2'F3=Exit   F5=Refresh   F6=Add   F1-
-     A                                      2=Cancel'
+     A                                 23  2'F3=Exit   F4=Prompt   F5=Refresh  -
+     A                                       F6=Add   F12=Cancel'
      A                                      COLOR(BLU)
      A          R DEFNONE   
      A                                      OVERLAY
@@ -79,6 +89,10 @@
      A          R DEFDTL    
      A                                      OVERLAY
      A                                      CHGINPDFT(UL)
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'IVATDR'
      A            DTITLE        40A  O  1 25DSPATR(HI)
      A                                  3  2'Attribute code . . . . . .'
@@ -96,21 +110,23 @@
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  73                                  DSPATR(RI PC)
-     A                                  5 36'CHAR, NUM, DATE, BOOL, LIST'
+     A N61                              5 35'+'
+     A                                      COLOR(BLU)
+     A                                  5 37'CHAR, NUM, DATE, BOOL, LIST'
      A                                      COLOR(BLU)
      A                                  6  2'Length . . . . . . . . . .'
      A            DLEN           3Y 0B  6 30EDTCDE(3)
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  74                                  DSPATR(RI PC)
-     A                                  6 36'CHAR 1-100, NUM digits, LIST 1-30'
+     A                                  6 37'CHAR 1-100, NUM digits, LIST 1-30'
      A                                      COLOR(BLU)
      A                                  7  2'Decimals . . . . . . . . .'
      A            DDEC           1Y 0B  7 30EDTCDE(3)
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  75                                  DSPATR(RI PC)
-     A                                  7 36'0-6, NUM only'
+     A                                  7 37'0-6, NUM only'
      A                                      COLOR(BLU)
      A                                  8  2'Display unit . . . . . . .'
      A            DUNIT         10A  B  8 30CHECK(LC)
@@ -142,25 +158,31 @@
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  80                                  DSPATR(RI PC)
-     A                                 13 36'Y, N'
+     A N61                             13 32'+'
+     A                                      COLOR(BLU)
+     A                                 13 37'Y, N'
      A                                      COLOR(BLU)
      A                                 14  2'Target . . . . . . . . . .'
      A            DTARGET        4A  B 14 30
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  81                                  DSPATR(RI PC)
-     A                                 14 36'ITEM, LOT'
+     A N61                             14 35'+'
+     A                                      COLOR(BLU)
+     A                                 14 37'ITEM, LOT'
      A                                      COLOR(BLU)
      A                                 15  2'Active . . . . . . . . . .'
      A            DACTIVE        1A  B 15 30
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  82                                  DSPATR(RI PC)
-     A                                 15 36'Y, N'
+     A N61                             15 32'+'
+     A                                      COLOR(BLU)
+     A                                 15 37'Y, N'
      A                                      COLOR(BLU)
      A                                 16  2'System attribute . . . . .'
      A            DSYS           1A  O 16 30
-     A            DSYSTXT       45A  O 16 36COLOR(BLU)
+     A            DSYSTXT       44A  O 16 37COLOR(BLU)
      A                                 18  2'Used by  . . . . . . . . .'
      A            DUSAGE        50A  O 18 30
      A                                 19  2'Created  . . . . . . . . .'

@@ -1,4 +1,5 @@
      A*  IVPCLSD - F4 prompt window: select a major or minor class (IVPCLSR)
+     A*  WINDOW(*DFT): placed next to the cursor, always inside 24 x 80.
      A                                      DSPSIZ(24 80 *DS3)
      A          R PCSFL                     SFL
      A            POPT           1A  B  6  3
@@ -9,19 +10,25 @@
      A          R PCCTL                     SFLCTL(PCSFL)
      A                                      SFLSIZ(0200)
      A                                      SFLPAG(0008)
-     A                                      WINDOW(3 10 15 58)
+     A                                      WINDOW(*DFT 15 58)
      A                                      WDWTITLE((*TEXT &PTITLE))
      A                                      CA12(12 'Cancel')
+     A                                      CF04(04 'Prompt')
      A                                      OVERLAY
+     A                                      RTNCSRLOC(&PCSRRCD &PCSRFLD)
      A N22 21                               SFLDSP
      A N22                                  SFLDSPCTL
      A  22                                  SFLCLR
      A N22 21                               SFLEND(*MORE)
      A            PRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
      A            PTITLE        30A  P
+     A            PCSRRCD       10A  H
+     A            PCSRFLD       10A  H
      A                                  1  2'Position to  . . .'
      A            PPOS           8A  B  1 22
-     A                                  2  2'1=Select   F12=Cancel'
+     A                                  1 31'+'
+     A                                      COLOR(BLU)
+     A                                  2  2'1=Select   F4=Prompt   F12=Cancel'
      A                                      COLOR(BLU)
      A            PMSG          55A  O  3  2COLOR(WHT)
      A                                  5  2'Opt'

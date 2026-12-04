@@ -13,6 +13,11 @@
 //   minor - by an item or a MINOR-scope attribute binding.
 // The user is told what refers to it and offered 7=Deactivate instead.
 //
+// F4 on the list's position-to field (marked '+') prompts the classes of
+// the level shown: major classes, or the minor classes of the major
+// (IVPCLSR); the list is repositioned to the selection.  The detail screen
+// has no field with a list of values (its codes are new keys).
+//
 // The program runs under commitment control (COMMIT(*CHG)); every change is
 // ended with an explicit COMMIT or ROLLBACK.
 //////////////////////////////////////////////////////////////////////////
@@ -22,6 +27,8 @@ ctl-opt datfmt(*iso) timfmt(*iso);
 ctl-opt option(*srcstmt : *nodebugio);
 
 dcl-f ivclsd workstn sfile(clssfl : rrn) sfile(msgsfl : msgrrn);
+
+/copy ivp_pr.rpgle
 
 dcl-ds pgmStatus psds qualified;
   programName char(10) pos(334);
@@ -78,6 +85,8 @@ dcl-s minorLevel ind;                  // on = minors of CURMAJOR
 dcl-s curMajor char(8);
 dcl-s posCode char(8);
 dcl-s wPos char(8);
+dcl-s wPrmMajor char(8);               // F4 on position-to
+dcl-s wPrmMinor char(8);
 dcl-s drillTo char(8);
 
 // Detail, delete and deactivate processing.
@@ -132,13 +141,18 @@ dow not exitPgm;
       exsr loadList;
 
     other;
+      // F4 prompts the position-to field; the selection repositions the
+      // list as if typed, and options are not taken on F4.
+      if *in04;
+        exsr promptPos;
+      endif;
       wPos = %upper(%trim(spos));
       if wPos <> posCode;
         posCode = wPos;
         exsr loadList;
       elseif *in05;
         exsr loadList;
-      else;
+      elseif not *in04;
         exsr takeOptions;
       endif;
   endsl;
@@ -246,14 +260,37 @@ begsr loadList;
 endsr;
 
 //------------------------------------------------------------------------
+// F4 on the list: the position-to field lists the classes of the level
+// shown.  Any other field has no list of values.
+//------------------------------------------------------------------------
+begsr promptPos;
+
+  if scsrfld <> 'SPOS';
+    setMsg('No list of values for this field.');
+    leavesr;
+  endif;
+  if minorLevel;
+    wPrmMajor = curMajor;
+    wPrmMinor = %upper(%trim(spos));
+    ivpclsr(wPrmMajor : wPrmMinor);
+    spos = wPrmMinor;
+  else;
+    wPrmMajor = %upper(%trim(spos));
+    ivpclsr(wPrmMajor);
+    spos = wPrmMajor;
+  endif;
+
+endsr;
+
+//------------------------------------------------------------------------
 // Display the list.
 //------------------------------------------------------------------------
 begsr showList;
 
   if minorLevel;
-    fkeys = 'F3=Exit   F5=Refresh   F6=Add   F12=Major classes';
+    fkeys = 'F3=Exit   F4=Prompt   F5=Refresh   F6=Add   F12=Major classes';
   else;
-    fkeys = 'F3=Exit   F5=Refresh   F6=Add   F12=Cancel';
+    fkeys = 'F3=Exit   F4=Prompt   F5=Refresh   F6=Add   F12=Cancel';
   endif;
   write footer;
   exsr showMsgs;
@@ -445,6 +482,11 @@ begsr editClass;
       exitPgm = *on;
       leavesr;
     endif;
+    // Display mode offers no prompts: F4 keeps the record on screen.
+    if *in04 and mode = 'D';
+      setMsg('No list of values for this field.');
+      iter;
+    endif;
     if *in12 or mode = 'D';
       leavesr;
     endif;
@@ -458,6 +500,12 @@ begsr editClass;
       endif;
     endif;
     cls.descr = %trim(ddesc);
+
+    // No field of this screen has a list of values.
+    if *in04;
+      setMsg('No list of values for this field.');
+      iter;
+    endif;
 
     exsr validateClass;
     if errFound;

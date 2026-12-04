@@ -23,38 +23,18 @@ exec sql set option commit = *chg, closqlcsr = *endmod, datfmt = *iso;
 dcl-c LEVELS 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 dcl-c CODE_CHARS 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
-// Zone types and location types with their descriptions, in display order.
-dcl-ds zoneTypes qualified;
-  *n char(37) inz('DRY    Ambient dry storage');
-  *n char(37) inz('COOLER Refrigerated');
-  *n char(37) inz('FREEZERFrozen');
-  *n char(37) inz('DOCK   Receiving and shipping dock');
-  *n char(37) inz('QUAR   Quarantine and QC hold');
-  entry char(37) dim(5) pos(1);
-end-ds;
-
-dcl-ds locTypes qualified;
-  *n char(35) inz('PICK Pick face');
-  *n char(35) inz('BULK Bulk reserve storage');
-  *n char(35) inz('STAGEStaging lane');
-  *n char(35) inz('DOCK Dock door');
-  *n char(35) inz('QUAR Quarantine bay');
-  entry char(35) dim(5) pos(1);
-end-ds;
+// Zone types and location types with their descriptions, in display
+// order, come from the application's fixed code lists (lists ZONETYPE and
+// LOCTYPE), the same entries the F4 prompt IVPCODR shows.
+/copy ivcod_cp.rpgle
 
 //---------------------------------------------------------------------
 dcl-proc ivloc_zoneTypeValid export;
   dcl-pi *n ind;
     zoneType char(7) const;
   end-pi;
-  dcl-s i int(10);
 
-  for i = 1 to %elem(zoneTypes.entry);
-    if %subst(zoneTypes.entry(i) : 1 : 7) = zoneType and zoneType <> '';
-      return *on;
-    endif;
-  endfor;
-  return *off;
+  return zoneType <> '' and codeIndex('ZONETYPE' : zoneType) > 0;
 end-proc;
 
 //---------------------------------------------------------------------
@@ -62,14 +42,8 @@ dcl-proc ivloc_locTypeValid export;
   dcl-pi *n ind;
     locType char(5) const;
   end-pi;
-  dcl-s i int(10);
 
-  for i = 1 to %elem(locTypes.entry);
-    if %subst(locTypes.entry(i) : 1 : 5) = locType and locType <> '';
-      return *on;
-    endif;
-  endfor;
-  return *off;
+  return locType <> '' and codeIndex('LOCTYPE' : locType) > 0;
 end-proc;
 
 //---------------------------------------------------------------------
@@ -78,13 +52,15 @@ dcl-proc ivloc_zoneTypeDesc export;
     index int(10) const;
     zoneType char(7);
   end-pi;
+  dcl-s e int(10);
 
   zoneType = '';
-  if index < 1 or index > %elem(zoneTypes.entry);
+  e = nthEntry('ZONETYPE' : index);
+  if e = 0;
     return '';
   endif;
-  zoneType = %subst(zoneTypes.entry(index) : 1 : 7);
-  return %trim(%subst(zoneTypes.entry(index) : 8));
+  zoneType = %subst(ivcodList.entry(e) : 11 : 7);
+  return %trim(%subst(ivcodList.entry(e) : 31 : 30));
 end-proc;
 
 //---------------------------------------------------------------------
@@ -93,13 +69,54 @@ dcl-proc ivloc_locTypeDesc export;
     index int(10) const;
     locType char(5);
   end-pi;
+  dcl-s e int(10);
 
   locType = '';
-  if index < 1 or index > %elem(locTypes.entry);
+  e = nthEntry('LOCTYPE' : index);
+  if e = 0;
     return '';
   endif;
-  locType = %subst(locTypes.entry(index) : 1 : 5);
-  return %trim(%subst(locTypes.entry(index) : 6));
+  locType = %subst(ivcodList.entry(e) : 11 : 5);
+  return %trim(%subst(ivcodList.entry(e) : 31 : 30));
+end-proc;
+
+//---------------------------------------------------------------------
+// Entry number of CODE in list LISTID, 0 when it is not in the list.
+dcl-proc codeIndex;
+  dcl-pi *n int(10);
+    listId char(10) const;
+    code char(10) const;
+  end-pi;
+  dcl-s e int(10);
+
+  for e = 1 to IVCOD_ENTRIES;
+    if %subst(ivcodList.entry(e) : 1 : 10) = listId
+       and %subst(ivcodList.entry(e) : 11 : 10) = code;
+      return e;
+    endif;
+  endfor;
+  return 0;
+end-proc;
+
+//---------------------------------------------------------------------
+// Entry number of the N-th code of list LISTID, 0 past its end.
+dcl-proc nthEntry;
+  dcl-pi *n int(10);
+    listId char(10) const;
+    n int(10) const;
+  end-pi;
+  dcl-s e int(10);
+  dcl-s seen int(10);
+
+  for e = 1 to IVCOD_ENTRIES;
+    if %subst(ivcodList.entry(e) : 1 : 10) = listId;
+      seen += 1;
+      if seen = n;
+        return e;
+      endif;
+    endif;
+  endfor;
+  return 0;
 end-proc;
 
 //---------------------------------------------------------------------

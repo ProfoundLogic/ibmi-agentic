@@ -10,7 +10,8 @@
 // ITEM_ATTRIBUTES returns it through IVAT_resolve: for every rule the
 // scope and binding that set it, and the scope and binding that locked
 // it.  F11 switches between the rules view and the values view.
-// Read only.
+// F4 prompts the field under the cursor: the item (IVATPRR, shown at
+// once) or the target (IVPCODR, applied like Enter).  Read only.
 /////////////////////////////////////////////////////////////////////
 
 ctl-opt dftactgrp(*no) actgrp(*new);
@@ -21,6 +22,7 @@ dcl-f ivabefd workstn sfile(effsfl : rrn) sfile(effmsgsfl : msgrrn);
 exec sql set option commit = *none, closqlcsr = *endmod, naming = *sys;
 
 /copy ivatrsv_pr.rpgle
+/copy ivp_pr.rpgle
 
 dcl-pi *n;
   pItem char(15) const options(*nopass);
@@ -74,7 +76,13 @@ dcl-s minor char(8);
 dcl-s missing int(10);
 dcl-s missText varchar(200);
 dcl-s selected char(30);
+dcl-s wCode char(10);            // F4: IVPCODR's value parameter
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
 dcl-s i int(10);
+// What the item and target fields show: as typed, until Enter or a
+// selection applies them to item/target (the values resolved).
+dcl-s draftItem char(15);
+dcl-s draftTarget char(4);
 
 item = '';
 if %parms() >= 1;
@@ -83,6 +91,8 @@ endif;
 target = 'ITEM';
 view = 'R';
 exsr resolve;
+draftItem = item;
+draftTarget = target;
 
 dow 1 = 1;
   exsr loadList;
@@ -96,24 +106,41 @@ dow 1 = 1;
     write effnone;
   endif;
   exsr showMsgs;
-  eitem = item;
-  etarget = target;
+  eitem = draftItem;
+  etarget = draftTarget;
   exfmt effctl;
   exsr clearMsgs;
   *in71 = *off;
   *in72 = *off;
+  draftItem = eitem;
+  draftTarget = etarget;
 
   if *in03 or *in12;
     leave;
   endif;
+  // F4: a selection is applied as if typed (Enter below), together with
+  // the other field as typed.  F12 in the prompt leaves both fields as
+  // typed: nothing is resolved or checked.
   if *in04;
-    selected = '';
-    ivatprr('ITEM' : '' : selected);
-    if selected <> '';
-      item = selected;
-      exsr resolve;
-    endif;
-    iter;
+    select;
+      when csrfld = 'EITEM';
+        selected = '';
+        ivatprr('ITEM' : '' : selected);
+        if selected = '';
+          iter;
+        endif;
+        draftItem = selected;
+      when csrfld = 'ETARGET';
+        wCode = %upper(%trim(draftTarget));
+        ivpcodr('ATRTARGET' : wCode : '' : '' : wPicked);
+        if wPicked <> 'Y';
+          iter;
+        endif;
+        draftTarget = wCode;
+      other;
+        writeMsg('No list of values for this field.');
+        iter;
+    endsl;
   endif;
   if *in11;
     if view = 'R';
@@ -124,15 +151,19 @@ dow 1 = 1;
     iter;
   endif;
 
-  // Enter: a new item or target re-resolves.
-  if %upper(%trim(etarget)) <> 'ITEM' and %upper(%trim(etarget)) <> 'LOT';
+  // Enter: a new item or target re-resolves.  A wrong target keeps both
+  // fields as typed, to correct.
+  if %upper(%trim(draftTarget)) <> 'ITEM' and
+     %upper(%trim(draftTarget)) <> 'LOT';
     writeMsg('Target must be ITEM or LOT.');
     *in72 = *on;
     iter;
   endif;
-  item = %upper(%trim(eitem));
-  target = %upper(%trim(etarget));
+  item = %upper(%trim(draftItem));
+  target = %upper(%trim(draftTarget));
   exsr resolve;
+  draftItem = item;
+  draftTarget = target;
 enddo;
 
 *inlr = *on;

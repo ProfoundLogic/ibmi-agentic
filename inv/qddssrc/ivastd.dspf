@@ -23,20 +23,28 @@
      A                                      SFLSIZ(0013)
      A                                      SFLPAG(0012)
      A                                      CF05(05 'Refresh')
+     A                                      CF04(04 'Prompt')
      A                                      CF06(06 'Add')
      A                                      OVERLAY
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
      A N31 30                               SFLDSP
      A                                      SFLDSPCTL
      A  31                                  SFLCLR
      A N31 30                               SFLEND(*MORE)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'IVASTR'
      A                                  1 27'Work with Attribute Sets'
      A                                      DSPATR(HI)
      A                                  3  2'Position to set  . . . . . .'
      A            SPOSTO        12A  B  3 32
+     A                                  3 45'+'
+     A                                      COLOR(BLU)
      A                                  4  2'Active (Y, N, blank) . . . .'
      A            SFACTIVE       1A  B  4 32
      A  53                                  DSPATR(RI PC)
+     A                                  4 34'+'
+     A                                      COLOR(BLU)
      A                                  6  2'Type options, press Enter.'
      A                                      COLOR(BLU)
      A                                  7  2'2=Change  4=Deactivate  5=Display -
@@ -56,8 +64,8 @@
      A                                      DSPATR(HI)
      A          R SETFOOT   
      A                                      OVERLAY
-     A                                 23  2'F3=Exit   F5=Refresh   F6=Add   F1-
-     A                                      2=Cancel'
+     A                                 23  2'F3=Exit   F4=Prompt   F5=Refresh  -
+     A                                       F6=Add   F12=Cancel'
      A                                      COLOR(BLU)
      A          R SETNONE   
      A                                      OVERLAY
@@ -67,6 +75,10 @@
      A          R SETDTL    
      A                                      OVERLAY
      A                                      CHGINPDFT(UL)
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
      A                                  1  2'IVASTR'
      A            DTITLE        40A  O  1 27DSPATR(HI)
      A                                  3  2'Set code . . . . . . . . .'
@@ -84,6 +96,8 @@
      A  61                                  DSPATR(PR)
      A N61                                  DSPATR(UL)
      A  73                                  DSPATR(RI PC)
+     A N61                              5 32'+'
+     A                                      COLOR(BLU)
      A                                  5 36'Y, N'
      A                                      COLOR(BLU)
      A                                  7  2'Used by  . . . . . . . . .'

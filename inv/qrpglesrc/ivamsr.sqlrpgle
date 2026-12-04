@@ -19,6 +19,12 @@
 // nothing is capped.  When the subfile would pass 9,999 records it is
 // cleared and the list continues from the next row.
 //
+// F4 prompts the filter under the cursor (each marked "+"): the class
+// windows IVPCLSR, the item status list IVPCODR (blank = all statuses).
+// A newly prompted major clears a minor that is not in it.  The prompted
+// filter is applied at once; when the filters end up as they were (F12,
+// or the same value picked) the list is kept, with any options typed.
+//
 // 8=Attributes (CALL IVIATR PARM(item)) and 5=Display item (CALL IVITEMR
 // PARM(item)).  On return the list and the totals are read again, so a
 // gap that was filled disappears.
@@ -116,6 +122,9 @@ dcl-s msgMark int(10);
 dcl-s m int(10);
 dcl-s errFound ind;
 dcl-s exitPgm ind;
+dcl-s wCode char(10);                  // F4 on a fixed code (IVPCODR)
+dcl-s wPicked char(1);                 // IVPCODR: Y = a code was selected
+dcl-s oldMaj char(8);                  // major before its F4 prompt
 
 exec sql set option commit = *none, closqlcsr = *endmod, datfmt = *iso,
                     naming = *sys;
@@ -390,25 +399,43 @@ begsr reload;
 endsr;
 
 //------------------------------------------------------------------------
-// F4 on a class filter.
+// F4 on a filter: major class, minor class or status.
 //------------------------------------------------------------------------
 begsr promptFilter;
 
   wMaj = %upper(%trim(smaj));
   wMin = %upper(%trim(smin));
+  wSts = %upper(ssts);
   select;
     when scsrfld = 'SMAJ';
+      oldMaj = wMaj;
       ivpclsr(wMaj);
+      // A different major drops a minor that does not belong to it.
+      if wMaj <> oldMaj and wMin <> '' and not minorExists(wMaj : wMin);
+        wMin = '';
+      endif;
     when scsrfld = 'SMIN';
       ivpclsr(wMaj : wMin);
+    when scsrfld = 'SSTS';
+      wCode = wSts;
+      ivpcodr('ITEMSTAT' : wCode : '' : 'All statuses (no filter)' : wPicked);
+      if wPicked = 'Y';
+        wSts = wCode;
+      endif;
     other;
-      setMsg('F4 is available on the major class and minor class filters.');
+      setMsg('No list of values for this field.');
       leavesr;
   endsl;
-  // The prompted class is applied at once, with the status as typed.
+  // The prompted filter is applied at once, with the others as typed.
+  // When that leaves the applied filters as they were (F12, or the same
+  // value picked) the list is not reloaded, so options typed in it stay
+  // and run on Enter.
+  if wMaj = fMaj and wMin = fMin and wSts = fSts;
+    leavesr;
+  endif;
   fMaj = wMaj;
   fMin = wMin;
-  fSts = %upper(ssts);
+  fSts = wSts;
   exsr validateFilters;
   if not filterError;
     exsr loadList;

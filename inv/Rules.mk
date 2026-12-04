@@ -35,21 +35,21 @@ inv.bnddir:       inv.bnddir | ivatrsv.srvpgm
 #   IVIATR   item attribute values, CALL IVIATR PARM('<item>') -> IVIAMSR multi-select,
 #            IVIAEDR full-length CHAR editor
 ivatprd.file:     qddssrc/ivatprd.dspf
-ivatprr.pgm:      qrpglesrc/ivatprr.sqlrpgle qddssrc/ivatprd.dspf | ivatprd.file ivatrdef.file ivatrset.file ivmajcls.file ivmincls.file ivitem.file ivatrval.file
+ivatprr.pgm:      qrpglesrc/ivatprr.sqlrpgle qddssrc/ivatprd.dspf | ivatprd.file ivatrdef.file ivatrset.file ivmajcls.file ivmincls.file ivitem.file ivatrval.file ivatrbnd.file
 ivatdd.file:      qddssrc/ivatdd.dspf
-ivatdr.pgm:       qrpglesrc/ivatdr.sqlrpgle qddssrc/ivatdd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivatdd.file inv.bnddir
+ivatdr.pgm:       qrpglesrc/ivatdr.sqlrpgle qddssrc/ivatdd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivatdd.file inv.bnddir ivpcodr.pgm ivatprr.pgm
 ivatlvd.file:     qddssrc/ivatlvd.dspf
-ivatlvr.pgm:      qrpglesrc/ivatlvr.sqlrpgle qddssrc/ivatlvd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivatlvd.file inv.bnddir
+ivatlvr.pgm:      qrpglesrc/ivatlvr.sqlrpgle qddssrc/ivatlvd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivatlvd.file inv.bnddir ivpcodr.pgm
 ivastd.file:      qddssrc/ivastd.dspf
-ivastr.pgm:       qrpglesrc/ivastr.sqlrpgle qddssrc/ivastd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivastd.file inv.bnddir
+ivastr.pgm:       qrpglesrc/ivastr.sqlrpgle qddssrc/ivastd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivastd.file inv.bnddir ivpcodr.pgm ivpsetr.pgm
 ivasmd.file:      qddssrc/ivasmd.dspf
-ivasmr.pgm:       qrpglesrc/ivasmr.sqlrpgle qddssrc/ivasmd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivasmd.file inv.bnddir
+ivasmr.pgm:       qrpglesrc/ivasmr.sqlrpgle qddssrc/ivasmd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivasmd.file inv.bnddir ivpcodr.pgm ivatprr.pgm
 ivabnd.file:      qddssrc/ivabnd.dspf
-ivabnr.pgm:       qrpglesrc/ivabnr.sqlrpgle qddssrc/ivabnd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivabnd.file inv.bnddir
+ivabnr.pgm:       qrpglesrc/ivabnr.sqlrpgle qddssrc/ivabnd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivabnd.file inv.bnddir ivpcodr.pgm ivatprr.pgm ivpclsr.pgm ivpitmr.pgm
 ivabefd.file:     qddssrc/ivabefd.dspf
-ivabefr.pgm:      qrpglesrc/ivabefr.sqlrpgle qddssrc/ivabefd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | ivabefd.file inv.bnddir
+ivabefr.pgm:      qrpglesrc/ivabefr.sqlrpgle qddssrc/ivabefd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | ivabefd.file inv.bnddir ivpcodr.pgm ivatprr.pgm
 iviatd.file:      qddssrc/iviatd.dspf
-iviatr.pgm:       qrpglesrc/iviatr.sqlrpgle qddssrc/iviatd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | iviatd.file inv.bnddir
+iviatr.pgm:       qrpglesrc/iviatr.sqlrpgle qddssrc/iviatd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm qrpglesrc/ivp_pr.rpgle | iviatd.file inv.bnddir ivpcodr.pgm ivatprr.pgm iviamsr.pgm iviaedr.pgm
 iviamsd.file:     qddssrc/iviamsd.dspf
 iviamsr.pgm:      qrpglesrc/iviamsr.sqlrpgle qddssrc/iviamsd.dspf qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm | iviamsd.file inv.bnddir
 iviaedd.file:     qddssrc/iviaedd.dspf
@@ -71,17 +71,17 @@ ivitmatr.file:  qsqlsrc/ivitmatr.table.sql | ivitem.file ivatrdef.file
 #            bin range creation (one commit), reused by later programs
 #   IVWHSR   warehouses (menu option 4) -> IVZONR zones -> IVLOCR bins
 #   IVRSNR   reason codes (menu option 5)
-ivlocs.module:  qrpglesrc/ivlocs.sqlrpgle qrpglesrc/ivlocs_pr.rpgle | ivwhse.file ivzone.file ivloc.file
+ivlocs.module:  qrpglesrc/ivlocs.sqlrpgle qrpglesrc/ivlocs_pr.rpgle qrpglesrc/ivcod_cp.rpgle | ivwhse.file ivzone.file ivloc.file
 ivlocs.srvpgm:  ivlocs.module qsrvsrc/ivlocs.bnd
 ivlocbd.bnddir: ivlocbd.bnddir
 ivwhsd.file:    qddssrc/ivwhsd.dspf
 ivzond.file:    qddssrc/ivzond.dspf
 ivlocd.file:    qddssrc/ivlocd.dspf
 ivrsnd.file:    qddssrc/ivrsnd.dspf
-ivwhsr.pgm:     qrpglesrc/ivwhsr.sqlrpgle qddssrc/ivwhsd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivwhsd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
-ivzonr.pgm:     qrpglesrc/ivzonr.sqlrpgle qddssrc/ivzond.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivzond.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
-ivlocr.pgm:     qrpglesrc/ivlocr.sqlrpgle qddssrc/ivlocd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm | ivlocd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file
-ivrsnr.pgm:     qrpglesrc/ivrsnr.sqlrpgle qddssrc/ivrsnd.dspf | ivrsnd.file ivreason.file
+ivwhsr.pgm:     qrpglesrc/ivwhsr.sqlrpgle qddssrc/ivwhsd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm qrpglesrc/ivp_pr.rpgle | ivwhsd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file ivpcodr.pgm ivpwhsr.pgm
+ivzonr.pgm:     qrpglesrc/ivzonr.sqlrpgle qddssrc/ivzond.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm qrpglesrc/ivp_pr.rpgle | ivzond.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file ivpcodr.pgm ivpzonr.pgm
+ivlocr.pgm:     qrpglesrc/ivlocr.sqlrpgle qddssrc/ivlocd.dspf qrpglesrc/ivlocs_pr.rpgle ivlocs.srvpgm qrpglesrc/ivp_pr.rpgle | ivlocd.file ivlocbd.bnddir ivwhse.file ivzone.file ivloc.file ivpcodr.pgm ivplocr.pgm
+ivrsnr.pgm:     qrpglesrc/ivrsnr.sqlrpgle qddssrc/ivrsnd.dspf qrpglesrc/ivp_pr.rpgle | ivrsnd.file ivreason.file ivpcodr.pgm ivprsnr.pgm
 
 # Indexes
 ivitmcls.file:  qsqlsrc/ivitmcls.index.sql ivitem.file
@@ -119,20 +119,39 @@ ivpuomr.pgm:    qrpglesrc/ivpuomr.sqlrpgle qddssrc/ivpuomd.dspf \
 ivpitmr.pgm:    qrpglesrc/ivpitmr.sqlrpgle qddssrc/ivpitmd.dspf \
                 | ivpitmd.file ivitem.file
 
+# Shared F4 prompts used by every screen (see "Screen standards: prompting"
+# in README.md): IVPCODR lists a fixed code list from the copy member
+# IVCOD_CP; IVPWHSR, IVPZONR, IVPLOCR, IVPRSNR and IVPSETR list warehouses,
+# zones, bins, reason codes and attribute sets in the shared window IVPLSTD.
+ivpcodd.file:   qddssrc/ivpcodd.dspf
+ivplstd.file:   qddssrc/ivplstd.dspf
+ivpcodr.pgm:    qrpglesrc/ivpcodr.rpgle qddssrc/ivpcodd.dspf \
+                qrpglesrc/ivcod_cp.rpgle | ivpcodd.file
+ivpwhsr.pgm:    qrpglesrc/ivpwhsr.sqlrpgle qddssrc/ivplstd.dspf \
+                | ivplstd.file ivwhse.file
+ivpzonr.pgm:    qrpglesrc/ivpzonr.sqlrpgle qddssrc/ivplstd.dspf \
+                | ivplstd.file ivzone.file
+ivplocr.pgm:    qrpglesrc/ivplocr.sqlrpgle qddssrc/ivplstd.dspf \
+                | ivplstd.file ivloc.file
+ivprsnr.pgm:    qrpglesrc/ivprsnr.sqlrpgle qddssrc/ivplstd.dspf \
+                | ivplstd.file ivreason.file
+ivpsetr.pgm:    qrpglesrc/ivpsetr.sqlrpgle qddssrc/ivplstd.dspf \
+                | ivplstd.file ivatrset.file
+
 ivitemr.pgm:    qrpglesrc/ivitemr.sqlrpgle qddssrc/ivitemd.dspf \
                 qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
                 qrpglesrc/ivatrsv_pr.rpgle ivatrsv.srvpgm \
                 | ivitemd.file ivitem.file ivitmcst.file ivitmatr.file \
                   ivatrbnd.file ivuomcnv.file ivmajcls.file ivmincls.file \
-                  ivuom.file ivpclsr.pgm ivpuomr.pgm inv.bnddir iviatr.pgm
+                  ivuom.file ivpclsr.pgm ivpuomr.pgm inv.bnddir iviatr.pgm ivpcodr.pgm ivpitmr.pgm
 ivclsr.pgm:     qrpglesrc/ivclsr.sqlrpgle qddssrc/ivclsd.dspf \
                 qrpglesrc/ivscr_cp.rpgle \
-                | ivclsd.file ivmajcls.file ivmincls.file ivitem.file \
-                  ivatrbnd.file
+                qrpglesrc/ivp_pr.rpgle | ivclsd.file ivmajcls.file ivmincls.file ivitem.file \
+                  ivatrbnd.file ivpclsr.pgm
 ivuomr.pgm:     qrpglesrc/ivuomr.sqlrpgle qddssrc/ivuomd.dspf \
                 qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
                 | ivuomd.file ivuom.file ivuomcnv.file ivitem.file \
-                  ivpuomr.pgm ivpitmr.pgm
+                  ivpuomr.pgm ivpitmr.pgm ivpcodr.pgm
 
 # Attribute search and exceptions
 #   IVASRR   attribute search (menu option 9): up to three criteria checked
@@ -150,8 +169,8 @@ ivasrr.pgm:     qrpglesrc/ivasrr.sqlrpgle qddssrc/ivasrd.dspf \
                 | ivasrd.file inv.bnddir ivitem.file ivitmatr.file \
                   ivatrdef.file ivmajcls.file ivmincls.file \
                   ivatprr.pgm iviamsr.pgm iviaedr.pgm iviatr.pgm ivitemr.pgm \
-                  ivpclsr.pgm
+                  ivpclsr.pgm ivpcodr.pgm
 ivamsr.pgm:     qrpglesrc/ivamsr.sqlrpgle qddssrc/ivamsd.dspf \
                 qrpglesrc/ivp_pr.rpgle qrpglesrc/ivscr_cp.rpgle \
                 | ivamsd.file ivitmatrf.srvpgm ivitem.file ivatrbnd.file \
-                  ivmajcls.file ivmincls.file iviatr.pgm ivitemr.pgm ivpclsr.pgm
+                  ivmajcls.file ivmincls.file iviatr.pgm ivitemr.pgm ivpclsr.pgm ivpcodr.pgm
