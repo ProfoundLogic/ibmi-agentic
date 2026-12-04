@@ -1,0 +1,58 @@
+     A*  IVPLSTD - F4 prompt window shared by the table prompts IVPWHSR
+     A*  (warehouse), IVPZONR (zone), IVPLOCR (bin), IVPRSNR (reason code)
+     A*  and IVPSETR (attribute set): code, description and active flag.
+     A*  WINDOW(*DFT): the system places the window next to the cursor
+     A*  and keeps it inside the 24 x 80 display, wherever the cursor is.
+     A*  Indicators: 21 rows to show, 22 clear, 24 another batch follows
+     A*  (keeps "More..." on the last page so Page Down can load it).
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R PLSFL                     SFL
+     A            POPT           1A  B  6  3
+     A            PCODE         12A  O  6  6
+     A            PDESC         40A  O  6 19
+     A            PACT           1A  O  6 61
+     A          R PLCTL                     SFLCTL(PLSFL)
+     A                                      SFLSIZ(9999)
+     A                                      SFLPAG(0009)
+     A                                      WINDOW(*DFT 16 63)
+     A                                      WDWTITLE((*TEXT &PTITLE))
+     A                                      CA12(12 'Cancel')
+     A                                      ROLLUP(25)
+     A                                      CF04(04 'Prompt')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(&PCSRRCD &PCSRFLD)
+     A N22 21                               SFLDSP
+     A N22                                  SFLDSPCTL
+     A  22                                  SFLCLR
+     A N22 21N24                            SFLEND(*MORE)
+     A            PRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
+     A            PTITLE        40A  P
+     A            PCSRRCD       10A  H
+     A            PCSRFLD       10A  H
+     A                                  1  2'Position to  . . .'
+     A            PPOS          12A  B  1 22
+     A                                  1 35'+'
+     A                                      COLOR(BLU)
+     A            PSCOPE        60A  O  2  2
+     A                                  3  2'1=Select   F4=Prompt   F12=Cancel'
+     A                                      COLOR(BLU)
+     A            PMSG          60A  O  4  2COLOR(WHT)
+     A                                  5  2'Opt'
+     A                                      COLOR(WHT)
+     A                                  5  6'Code'
+     A                                      COLOR(WHT)
+     A                                  5 19'Description'
+     A                                      COLOR(WHT)
+     A                                  5 60'Act'
+     A                                      COLOR(WHT)
+     A* An empty list leaves the rows of the last one painted: the subfile
+     A* control record clears only its own lines.  Written before the
+     A* control record whenever the list is empty, this record owns lines
+     A* 6-14 of the window and so takes the old rows (and their option
+     A* fields) away.
+     A          R PLNONE                    WINDOW(PLCTL)
+     A                                      OVERLAY
+     A                                  6  2' '
+     A                                 14 60' '
+     A          R DUMMY                     ASSUME
+     A                                  1  2' '

@@ -1,0 +1,176 @@
+     A* IVASMD - Members of one attribute set (IVASMR, called from IVASTR).
+     A* MBRCTL/MBRSFL list, MBRDTL add/change/display, MBRCFM remove.
+     A* Every format that is written or EXFMT'd has OVERLAY except MBRCLR,
+     A* which is written only to clear the screen when switching between the
+     A* list and the detail, or after an F4 window.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R MBRCLR    
+     A                                  1  2' '
+     A* ---------------------------------------------------------------- list
+     A          R MBRSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B  9  2
+     A  50                                  DSPATR(RI PC)
+     A            SSEQ           4Y 0O  9  6EDTCDE(3)
+     A            SATTR         20A  O  9 11
+     A            SLABEL        17A  O  9 32
+     A            SREQ           1A  O  9 51
+     A            SDFT          11A  O  9 54
+     A            SGROUP        14A  O  9 66
+     A          R MBRCTL                    SFLCTL(MBRSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      CF04(04 'Prompt')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A            SRCDNBR        4S 0H      SFLRCDNBR(CURSOR *TOP)
+     A                                  1  2'IVASMR'
+     A                                  1 27'Work with Set Members'
+     A                                      DSPATR(HI)
+     A                                  3  2'Set  . . . :'
+     A            HSET          12A  O  3 15
+     A            HDESC         40A  O  3 29
+     A                                  4  2'Active . . :'
+     A            HACTIVE        1A  O  4 15
+     A                                  4 30'Position to sequence .'
+     A            SPOSSEQ        4Y 0B  4 53EDTCDE(3)
+     A                                  6  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  7  2'2=Change  4=Remove  5=Display'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      DSPATR(HI)
+     A                                  8  7'Seq'
+     A                                      DSPATR(HI)
+     A                                  8 11'Attribute'
+     A                                      DSPATR(HI)
+     A                                  8 32'Label'
+     A                                      DSPATR(HI)
+     A                                  8 50'Req'
+     A                                      DSPATR(HI)
+     A                                  8 54'Default'
+     A                                      DSPATR(HI)
+     A                                  8 66'Group'
+     A                                      DSPATR(HI)
+     A          R MBRFOOT   
+     A                                      OVERLAY
+     A                                 23  2'F3=Exit   F5=Refresh   F6=Add memb-
+     A                                      er   F12=Cancel'
+     A                                      COLOR(BLU)
+     A          R MBRNONE   
+     A                                      OVERLAY
+     A                                 10  6'(This set has no members.  Press F-
+     A                                      6 to add one.)'
+     A* ---------------------------------------------------------------- detail
+     A          R MBRDTL    
+     A                                      OVERLAY
+     A                                      CHGINPDFT(UL)
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H      
+     A            CSRFLD        10A  H      
+     A                                  1  2'IVASMR'
+     A            DTITLE        40A  O  1 27DSPATR(HI)
+     A                                  3  2'Set  . . . . . . . . . . .'
+     A            DSET          12A  O  3 29
+     A            DSETDESC      35A  O  3 44
+     A                                  5  2'Attribute  . . . . . . . .'
+     A            DATTR         20A  B  5 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  71                                  DSPATR(RI PC)
+     A N60                              5 50'+'
+     A                                      COLOR(BLU)
+     A                                  6  2'Label  . . . . . . . . . .'
+     A            DLABEL        40A  O  6 29
+     A                                  7  2'Definition . . . . . . . .'
+     A            DTYPEINF      48A  O  7 29
+     A                                  9  2'Sequence . . . . . . . . .'
+     A            DSEQ           4Y 0B  9 29EDTCDE(3)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  72                                  DSPATR(RI PC)
+     A                                  9 36'0-9999'
+     A                                      COLOR(BLU)
+     A                                 10  2'Required . . . . . . . . .'
+     A            DREQ           1A  B 10 29
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  73                                  DSPATR(RI PC)
+     A N61                             10 31'+'
+     A                                      COLOR(BLU)
+     A                                 10 36'Y, N'
+     A                                      COLOR(BLU)
+     A                                 11  2'Default value  . . . . . .'
+     A            DDFT          50A  B 11 29CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  74                                  DSPATR(RI PC)
+     A* 62: the attribute has a list of values (LIST or BOOL).
+     A N61 62                          11 80'+'
+     A                                      COLOR(BLU)
+     A            DDFTHNT       48A  O 12 29COLOR(BLU)
+     A                                 13  2'Display group  . . . . . .'
+     A            DGROUP        20A  B 13 29CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  75                                  DSPATR(RI PC)
+     A                                 15  2'Created  . . . . . . . . .'
+     A            DCREATED      45A  O 15 29
+     A                                 16  2'Changed  . . . . . . . . .'
+     A            DCHANGED      45A  O 16 29
+     A                                 18  2'Bindings of the set may override r-
+     A                                      equired, default and'
+     A                                 19  2'sequence; the default is checked b-
+     A                                      y the attribute engine.'
+     A            DKEYS         78A  O 23  2COLOR(BLU)
+     A* -------------------------------------------------------------- remove
+     A          R MBRCFM    
+     A                                      OVERLAY
+     A                                  1  2'IVASMR'
+     A                                  1 27'Remove Set Member'
+     A                                      DSPATR(HI)
+     A                                  3  2'Set  . . . . . . . . . . .'
+     A            CSET          12A  O  3 30
+     A                                  4  2'Attribute  . . . . . . . .'
+     A            CATTR         20A  O  4 30
+     A                                  5  2'Label  . . . . . . . . . .'
+     A            CLABEL        40A  O  5 30
+     A                                  6  2'Required / default . . . .'
+     A            CRULE         45A  O  6 30
+     A                                  8  2'The set stops bringing this attrib-
+     A                                      ute to the classes and items'
+     A                                  9  2'it is bound to.  Stored item value-
+     A                                      s are kept; where nothing'
+     A                                 10  2'else binds the attribute they show-
+     A                                       as no longer applying.'
+     A                                 12  2'Press Enter to remove, F12 to canc-
+     A                                      el.'
+     A                                      COLOR(WHT)
+     A                                 23  2'F3=Exit   F12=Cancel'
+     A                                      COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R MBRMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R MBRMSGCTL                 SFLCTL(MBRMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line, written instead of the message subfile when there
+     A* are no messages, so an old message does not stay on the screen.
+     A          R MBRMSGCLR 
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2

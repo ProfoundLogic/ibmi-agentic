@@ -1,0 +1,234 @@
+     A* IVATDD - Work with attribute definitions (IVATDR, menu option 6).
+     A* DEFCTL/DEFSFL list, DEFDTL add/change/display, DEFCFM deactivate.
+     A* Every format that is written or EXFMT'd has OVERLAY except DEFCLR,
+     A* which is written only to clear the screen when switching between the
+     A* list and the detail.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R DEFCLR    
+     A                                  1  2' '
+     A* ---------------------------------------------------------------- list
+     A          R DEFSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B  9  2
+     A  50                                  DSPATR(RI PC)
+     A            SCODE         20A  O  9  6
+     A            SLABEL        26A  O  9 27
+     A            STYPE          4A  O  9 54
+     A            SLEN           3Y 0O  9 59EDTCDE(3)
+     A            SDEC           1Y 0O  9 63EDTCDE(3)
+     A            STARGET        4A  O  9 65
+     A            SACTIVE        1A  O  9 71
+     A            SSYS           1A  O  9 75
+     A          R DEFCTL                    SFLCTL(DEFSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CF05(05 'Refresh')
+     A                                      CF04(04 'Prompt')
+     A                                      CF06(06 'Add')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'IVATDR'
+     A                                  1 25'Work with Attribute Definitions'
+     A                                      DSPATR(HI)
+     A                                  3  2'Position to attribute  . . .'
+     A            SPOSTO        20A  B  3 32
+     A                                  3 53'+'
+     A                                      COLOR(BLU)
+     A                                  4  2'Target (ITEM, LOT, blank)  .'
+     A            SFTARGET       4A  B  4 32
+     A  52                                  DSPATR(RI PC)
+     A                                  4 37'+'
+     A                                      COLOR(BLU)
+     A                                  4 42'Active (Y, N, blank)  .'
+     A            SFACTIVE       1A  B  4 66
+     A  53                                  DSPATR(RI PC)
+     A                                  4 68'+'
+     A                                      COLOR(BLU)
+     A                                  6  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  7  2'2=Change  4=Deactivate  5=Display -
+     A                                       8=List values'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      DSPATR(HI)
+     A                                  8  6'Attribute'
+     A                                      DSPATR(HI)
+     A                                  8 27'Label'
+     A                                      DSPATR(HI)
+     A                                  8 54'Type'
+     A                                      DSPATR(HI)
+     A                                  8 59'Len'
+     A                                      DSPATR(HI)
+     A                                  8 63'D'
+     A                                      DSPATR(HI)
+     A                                  8 65'Tgt'
+     A                                      DSPATR(HI)
+     A                                  8 70'Act'
+     A                                      DSPATR(HI)
+     A                                  8 74'Sys'
+     A                                      DSPATR(HI)
+     A          R DEFFOOT   
+     A                                      OVERLAY
+     A                                 23  2'F3=Exit   F4=Prompt   F5=Refresh  -
+     A                                       F6=Add   F12=Cancel'
+     A                                      COLOR(BLU)
+     A          R DEFNONE   
+     A                                      OVERLAY
+     A                                 10  6'(No attribute definitions match th-
+     A                                      e filters.)'
+     A* ---------------------------------------------------------------- detail
+     A          R DEFDTL    
+     A                                      OVERLAY
+     A                                      CHGINPDFT(UL)
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'IVATDR'
+     A            DTITLE        40A  O  1 25DSPATR(HI)
+     A                                  3  2'Attribute code . . . . . .'
+     A            DCODE         20A  B  3 30
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  71                                  DSPATR(RI PC)
+     A                                  4  2'Label  . . . . . . . . . .'
+     A            DLABEL        40A  B  4 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  72                                  DSPATR(RI PC)
+     A                                  5  2'Data type  . . . . . . . .'
+     A            DTYPE          4A  B  5 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  73                                  DSPATR(RI PC)
+     A N61                              5 35'+'
+     A                                      COLOR(BLU)
+     A                                  5 37'CHAR, NUM, DATE, BOOL, LIST'
+     A                                      COLOR(BLU)
+     A                                  6  2'Length . . . . . . . . . .'
+     A            DLEN           3Y 0B  6 30EDTCDE(3)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  74                                  DSPATR(RI PC)
+     A                                  6 37'CHAR 1-100, NUM digits, LIST 1-30'
+     A                                      COLOR(BLU)
+     A                                  7  2'Decimals . . . . . . . . .'
+     A            DDEC           1Y 0B  7 30EDTCDE(3)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  75                                  DSPATR(RI PC)
+     A                                  7 37'0-6, NUM only'
+     A                                      COLOR(BLU)
+     A                                  8  2'Display unit . . . . . . .'
+     A            DUNIT         10A  B  8 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  76                                  DSPATR(RI PC)
+     A                                  9  2'Minimum value  . . . . . .'
+     A            DMIN          18A  B  9 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  77                                  DSPATR(RI PC)
+     A                                  9 50'NUM only, blank = none'
+     A                                      COLOR(BLU)
+     A                                 10  2'Maximum value  . . . . . .'
+     A            DMAX          18A  B 10 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  78                                  DSPATR(RI PC)
+     A                                 11  2'Pattern (regex, CHAR) . . .'
+     A            DPAT1         50A  B 11 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  79                                  DSPATR(RI PC)
+     A            DPAT2         50A  B 12 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A                                 13  2'Multi-value (LIST only) . .'
+     A            DMULTI         1A  B 13 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  80                                  DSPATR(RI PC)
+     A N61                             13 32'+'
+     A                                      COLOR(BLU)
+     A                                 13 37'Y, N'
+     A                                      COLOR(BLU)
+     A                                 14  2'Target . . . . . . . . . .'
+     A            DTARGET        4A  B 14 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  81                                  DSPATR(RI PC)
+     A N61                             14 35'+'
+     A                                      COLOR(BLU)
+     A                                 14 37'ITEM, LOT'
+     A                                      COLOR(BLU)
+     A                                 15  2'Active . . . . . . . . . .'
+     A            DACTIVE        1A  B 15 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  82                                  DSPATR(RI PC)
+     A N61                             15 32'+'
+     A                                      COLOR(BLU)
+     A                                 15 37'Y, N'
+     A                                      COLOR(BLU)
+     A                                 16  2'System attribute . . . . .'
+     A            DSYS           1A  O 16 30
+     A            DSYSTXT       44A  O 16 37COLOR(BLU)
+     A                                 18  2'Used by  . . . . . . . . .'
+     A            DUSAGE        50A  O 18 30
+     A                                 19  2'Created  . . . . . . . . .'
+     A            DCREATED      45A  O 19 30
+     A                                 20  2'Changed  . . . . . . . . .'
+     A            DCHANGED      45A  O 20 30
+     A            DKEYS         78A  O 23  2COLOR(BLU)
+     A* ---------------------------------------------------------- deactivate
+     A          R DEFCFM    
+     A                                      OVERLAY
+     A                                  1  2'IVATDR'
+     A                                  1 25'Deactivate Attribute Definition'
+     A                                      DSPATR(HI)
+     A                                  3  2'Attribute code . . . . . .'
+     A            CCODE         20A  O  3 30
+     A                                  4  2'Label  . . . . . . . . . .'
+     A            CLABEL        40A  O  4 30
+     A                                  5  2'Data type  . . . . . . . .'
+     A            CTYPE          4A  O  5 30
+     A                                  7  2'Used by  . . . . . . . . .'
+     A            CUSAGE        50A  O  7 30
+     A                                  9  2'An inactive attribute no longer ap-
+     A                                      plies to any item.  Values'
+     A                                 10  2'already stored are kept; they show-
+     A                                       as no longer applying'
+     A                                 11  2'until they are removed or the attr-
+     A                                      ibute is reactivated.'
+     A                                 13  2'Press Enter to deactivate, F12 to -
+     A                                      cancel.'
+     A                                      COLOR(WHT)
+     A                                 23  2'F3=Exit   F12=Cancel'
+     A                                      COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R DEFMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R DEFMSGCTL                 SFLCTL(DEFMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line: written when there is no message to show, so an
+     A* earlier message does not stay on row 24.
+     A          R DEFMSGCLR 
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2

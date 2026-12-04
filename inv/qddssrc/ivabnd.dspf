@@ -1,0 +1,250 @@
+     A* IVABND - Work with attribute bindings (IVABNR, menu option 8).
+     A* BNDCTL/BNDSFL list, BNDDTL add/change/display, BNDCFM delete.
+     A* Every format that is written or EXFMT'd has OVERLAY except BNDCLR,
+     A* which is written only to clear the screen when switching between the
+     A* list and the detail.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R BNDCLR    
+     A                                  1  2' '
+     A* ---------------------------------------------------------------- list
+     A          R BNDSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B  9  2
+     A  50                                  DSPATR(RI PC)
+     A            SID            5Y 0O  9  5EDTCDE(3)
+     A            SSCOPE         5A  O  9 11
+     A            SKEY          17A  O  9 17
+     A            SWHAT         22A  O  9 35
+     A            SOVR          15A  O  9 58
+     A            SLOCKED        1A  O  9 74
+     A            STARGET        4A  O  9 76
+     A          R BNDCTL                    SFLCTL(BNDSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CF04(04 'Prompt')
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      CF11(11 'Effective view')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A            SRCDNBR        4S 0H      SFLRCDNBR(CURSOR *TOP)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'IVABNR'
+     A                                  1 25'Work with Attribute Bindings'
+     A                                      DSPATR(HI)
+     A                                  3  2'Scope (MAJOR, MINOR, ITEM, blank) -
+     A                                      .'
+     A            SFSCOPE        5A  B  3 39
+     A  52                                  DSPATR(RI PC)
+     A                                  3 45'+'
+     A                                      COLOR(BLU)
+     A                                  4  2'Key (major, major/minor or item) .'
+     A            SFKEY         17A  B  4 39
+     A                                  4 57'+'
+     A                                      COLOR(BLU)
+     A                                  5  2'Target (ITEM, LOT, blank)  . . . .'
+     A            SFTARGET       4A  B  5 39
+     A  53                                  DSPATR(RI PC)
+     A                                  5 44'+'
+     A                                      COLOR(BLU)
+     A                                  5 46'Position to key'
+     A            SPOSTO        17A  B  5 62
+     A                                  5 80'+'
+     A                                      COLOR(BLU)
+     A                                  6  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  6 30'2=Change  4=Delete  5=Display'
+     A                                      COLOR(BLU)
+     A                                  7  2'Overrides: R=required  D=default  -
+     A                                      S=sequence    L=locked'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      DSPATR(HI)
+     A                                  8  8'Id'
+     A                                      DSPATR(HI)
+     A                                  8 11'Scope'
+     A                                      DSPATR(HI)
+     A                                  8 17'Key'
+     A                                      DSPATR(HI)
+     A                                  8 35'Set/attribute'
+     A                                      DSPATR(HI)
+     A                                  8 58'Overrides'
+     A                                      DSPATR(HI)
+     A                                  8 74'L'
+     A                                      DSPATR(HI)
+     A                                  8 76'Tgt'
+     A                                      DSPATR(HI)
+     A          R BNDFOOT   
+     A                                      OVERLAY
+     A                                 23  2'F3=Exit  F4=Prompt  F5=Refresh  F6-
+     A                                      =Add  F11=Effective view  F12=Cance-
+     A                                      l'
+     A                                      COLOR(BLU)
+     A          R BNDNONE   
+     A                                      OVERLAY
+     A                                 10  6'(No bindings match the filters.)'
+     A* ---------------------------------------------------------------- detail
+     A          R BNDDTL    
+     A                                      OVERLAY
+     A                                      CHGINPDFT(UL)
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H      
+     A            CSRFLD        10A  H      
+     A                                  1  2'IVABNR'
+     A            DTITLE        40A  O  1 25DSPATR(HI)
+     A                                  3  2'Binding id . . . . . . . .'
+     A            DBINDID       10A  O  3 29
+     A                                  4  2'Scope  . . . . . . . . . .'
+     A            DSCOPE         5A  B  4 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  71                                  DSPATR(RI PC)
+     A N60                              4 35'+'
+     A                                      COLOR(BLU)
+     A                                  4 40'MAJOR, MINOR, ITEM'
+     A                                      COLOR(BLU)
+     A                                  5  2'Major class  . . . . . . .'
+     A            DMAJOR         8A  B  5 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  72                                  DSPATR(RI PC)
+     A N60                              5 38'+'
+     A                                      COLOR(BLU)
+     A                                  5 40'MAJOR and MINOR scope'
+     A                                      COLOR(BLU)
+     A                                  6  2'Minor class  . . . . . . .'
+     A            DMINOR         8A  B  6 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  73                                  DSPATR(RI PC)
+     A N60                              6 38'+'
+     A                                      COLOR(BLU)
+     A                                  6 40'MINOR scope only'
+     A                                      COLOR(BLU)
+     A                                  7  2'Item . . . . . . . . . . .'
+     A            DITEM         15A  B  7 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  74                                  DSPATR(RI PC)
+     A N60                              7 45'+'
+     A                                      COLOR(BLU)
+     A                                  7 47'ITEM scope only'
+     A                                      COLOR(BLU)
+     A                                  9  2'Attribute set  . . . . . .'
+     A            DSET          12A  B  9 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  75                                  DSPATR(RI PC)
+     A N60                              9 42'+'
+     A                                      COLOR(BLU)
+     A                                  9 44'A set or one attribute'
+     A                                      COLOR(BLU)
+     A                                 10  2'Attribute  . . . . . . . .'
+     A            DATTR         20A  B 10 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  76                                  DSPATR(RI PC)
+     A N60                             10 50'+'
+     A                                      COLOR(BLU)
+     A            DWHAT         48A  O 11 29COLOR(BLU)
+     A                                 13  2'Override required  . . . .'
+     A            DOVRREQ        1A  B 13 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  77                                  DSPATR(RI PC)
+     A N60                             13 31'+'
+     A                                      COLOR(BLU)
+     A                                 13 36'Blank = inherit, Y, N'
+     A                                      COLOR(BLU)
+     A                                 14  2'Override default . . . . .'
+     A* 62: the bound attribute has a list of values (LIST or BOOL).
+     A            DOVRDFT       50A  B 14 29CHECK(LC)
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  78                                  DSPATR(RI PC)
+     A N60 62                          14 80'+'
+     A                                      COLOR(BLU)
+     A                                 15 29'Blank = inherit the default'
+     A                                      COLOR(BLU)
+     A                                 16  2'Override sequence  . . . .'
+     A            DOVRSEQ        4A  B 16 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  79                                  DSPATR(RI PC)
+     A                                 16 36'Blank = inherit, 0-9999'
+     A                                      COLOR(BLU)
+     A                                 17  2'Locked . . . . . . . . . .'
+     A            DLOCKED        1A  B 17 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  80                                  DSPATR(RI PC)
+     A N60                             17 31'+'
+     A                                      COLOR(BLU)
+     A                                 17 36'Y = lower scopes cannot change the-
+     A                                       rule'
+     A                                      COLOR(BLU)
+     A                                 18  2'Target . . . . . . . . . .'
+     A            DTARGET        4A  B 18 29
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  81                                  DSPATR(RI PC)
+     A N60                             18 34'+'
+     A                                      COLOR(BLU)
+     A                                 18 36'ITEM, LOT'
+     A                                      COLOR(BLU)
+     A                                 20  2'Created  . . . . . . . . .'
+     A            DCREATED      45A  O 20 29
+     A                                 21  2'Changed  . . . . . . . . .'
+     A            DCHANGED      45A  O 21 29
+     A            DKEYS         78A  O 23  2COLOR(BLU)
+     A* -------------------------------------------------------------- delete
+     A          R BNDCFM    
+     A                                      OVERLAY
+     A                                  1  2'IVABNR'
+     A                                  1 25'Delete Attribute Binding'
+     A                                      DSPATR(HI)
+     A                                  3  2'Binding id . . . . . . . .'
+     A            CBINDID       10A  O  3 30
+     A                                  4  2'Scope and key  . . . . . .'
+     A            CKEY          30A  O  4 30
+     A                                  5  2'Set or attribute . . . . .'
+     A            CWHAT         30A  O  5 30
+     A                                  6  2'Overrides  . . . . . . . .'
+     A            COVR          48A  O  6 30
+     A                                  7  2'Locked, target . . . . . .'
+     A            CLOCKTGT      20A  O  7 30
+     A                                  9  2'Deleting a binding changes the rul-
+     A                                      es of every item it reached.'
+     A                                 10  2'System values such as COST_METHOD -
+     A                                      follow the new rules at once.'
+     A                                 12  2'Press Enter to delete, F12 to canc-
+     A                                      el.'
+     A                                      COLOR(WHT)
+     A                                 23  2'F3=Exit   F12=Cancel'
+     A                                      COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R BNDMSGSFL                 SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R BNDMSGCTL                 SFLCTL(BNDMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line: written when there is no message to show, so an
+     A* earlier message does not stay on row 24.
+     A          R BNDMSGCLR 
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2

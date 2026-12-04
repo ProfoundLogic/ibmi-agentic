@@ -1,0 +1,253 @@
+     A*  IVUOMD - Units of measure and conversions: unit list, conversion
+     A*  list (conversions FROM one unit), detail screens for both and a
+     A*  delete confirmation, used by IVUOMR.
+     A*  A '+' after an input field marks a field F4 can prompt; it is
+     A*  hidden while the field is protected (N32, or N33 for the key).
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R UOMSFL                    SFL
+     A  51                                  SFLNXTCHG
+     A            LOPT           2A  B  9  2
+     A  50                                  DSPATR(RI PC)
+     A            LUOM           3A  O  9  6
+     A            LDESC         30A  O  9 12
+     A            LTYPE          6A  O  9 44
+     A            LDEC           1Y 0O  9 54EDTCDE(3)
+     A            LACT           1A  O  9 58
+     A            LITMCNT        5Y 0O  9 62EDTCDE(3)
+     A            LCNVCNT        5Y 0O  9 69EDTCDE(3)
+     A          R UOMCTL                    SFLCTL(UOMSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
+     A N22 21                               SFLDSP
+     A N22                                  SFLDSPCTL
+     A  22                                  SFLCLR
+     A N22 21                               SFLEND(*MORE)
+     A            SRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
+     A                                  1 28'Work with Units of Measure'
+     A                                      COLOR(WHT)
+     A                                  3  2'Position to unit  . .'
+     A            SPOS           3A  B  3 25
+     A                                  3 29'+'
+     A                                      COLOR(BLU)
+     A                                  5  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A                                  6  4'2=Change   4=Delete   5=Display   -
+     A                                      8=Conversions'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      COLOR(WHT)
+     A                                  8  6'Unit'
+     A                                      COLOR(WHT)
+     A                                  8 12'Description'
+     A                                      COLOR(WHT)
+     A                                  8 44'Type'
+     A                                      COLOR(WHT)
+     A                                  8 52'Dec'
+     A                                      COLOR(WHT)
+     A                                  8 57'Act'
+     A                                      COLOR(WHT)
+     A                                  8 62'Items'
+     A                                      COLOR(WHT)
+     A                                  8 69'Convs'
+     A                                      COLOR(WHT)
+     A          R CNVSFL                    SFL
+     A  53                                  SFLNXTCHG
+     A            COPT           2A  B  9  2
+     A  52                                  DSPATR(RI PC)
+     A            CITEM         15A  O  9  6
+     A            CTO            3A  O  9 23
+     A            CFACT         15Y 6O  9 28EDTCDE(3)
+     A            CREV          15Y 6O  9 46EDTCDE(3)
+     A  54                                  DSPATR(ND)
+     A            CCHK          12A  O  9 65
+     A            CKEY          15A  H
+     A          R CNVCTL                    SFLCTL(CNVSFL)
+     A                                      SFLSIZ(0013)
+     A                                      SFLPAG(0012)
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      CA12(12 'Cancel')
+     A                                      OVERLAY
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
+     A N24 23                               SFLDSP
+     A N24                                  SFLDSPCTL
+     A  24                                  SFLCLR
+     A N24 23                               SFLEND(*MORE)
+     A            CRCDNBR        4S 0H      SFLRCDNBR(CURSOR)
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
+     A                                  1 28'Work with Unit Conversions'
+     A                                      COLOR(WHT)
+     A                                  3  2'From unit . . . . . :'
+     A            HFROM          3A  O  3 25COLOR(WHT)
+     A            HFROMD        30A  O  3 30
+     A                                  4  2'Item  . . . . . . . .'
+     A            FITEM         15A  B  4 25
+     A  61                                  DSPATR(RI PC)
+     A                                  4 41'+'
+     A                                      COLOR(BLU)
+     A                                  4 43'blank=global, *ALL=all items'
+     A                                      COLOR(BLU)
+     A            FITEMD        40A  O  5 25
+     A                                  6  4'2=Change   4=Delete   5=Display'
+     A                                      COLOR(BLU)
+     A                                  8  2'Opt'
+     A                                      COLOR(WHT)
+     A                                  8  6'Item'
+     A                                      COLOR(WHT)
+     A                                  8 23'To'
+     A                                      COLOR(WHT)
+     A                                  8 38'Factor'
+     A                                      COLOR(WHT)
+     A                                  8 55'Reverse'
+     A                                      COLOR(WHT)
+     A                                  8 65'Reciprocal?'
+     A                                      COLOR(WHT)
+     A          R FOOTER                    OVERLAY
+     A            FKEYS         76A  O 22  2COLOR(BLU)
+     A          R NOROWS                    OVERLAY
+     A                                 10  6'(No entries to show)'
+     A                                      COLOR(BLU)
+     A                                 21 79' '
+     A          R UOMDTL                    OVERLAY
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CA12(12 'Cancel')
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
+     A            DTITLE        40A  O  1 21COLOR(WHT)
+     A                                  3  2'Unit code . . . . . .'
+     A            UCODE          3A  B  3 25
+     A  33                                  DSPATR(PR)
+     A N33                                  DSPATR(UL)
+     A  60                                  DSPATR(RI PC)
+     A                                  4  2'Description . . . . .'
+     A            UDESC         30A  B  4 25CHECK(LC)
+     A  32                                  DSPATR(PR)
+     A N32                                  DSPATR(UL)
+     A  61                                  DSPATR(RI PC)
+     A                                  5  2'Unit type . . . . . .'
+     A            UTYPE          6A  B  5 25
+     A  32                                  DSPATR(PR)
+     A N32                                  DSPATR(UL)
+     A  62                                  DSPATR(RI PC)
+     A N32                              5 32'+'
+     A                                      COLOR(BLU)
+     A                                  5 34'COUNT, WEIGHT, VOLUME'
+     A                                      COLOR(BLU)
+     A                                  6  2'Decimals allowed  . .'
+     A            UDEC           1Y 0B  6 25EDTCDE(3)
+     A  32                                  DSPATR(PR)
+     A N32                                  DSPATR(UL)
+     A  63                                  DSPATR(RI PC)
+     A                                  6 33'0 - 6'
+     A                                      COLOR(BLU)
+     A                                  7  2'Active  . . . . . . .'
+     A            UACT           1A  B  7 25
+     A  32                                  DSPATR(PR)
+     A N32                                  DSPATR(UL)
+     A  64                                  DSPATR(RI PC)
+     A N32                              7 27'+'
+     A                                      COLOR(BLU)
+     A                                  7 33'Y=Yes, N=No'
+     A                                      COLOR(BLU)
+     A                                  9  2'Used by items . . . :'
+     A            UITMCNT        5Y 0O  9 25EDTCDE(3)
+     A                                 10  2'Used in conversions :'
+     A            UCNVCNT        5Y 0O 10 25EDTCDE(3)
+     A                                 12  2'Last changed  . . . :'
+     A            UCHGBY        18A  O 12 25
+     A            UCHGAT        19A  O 12 45
+     A                                 21 79' '
+     A          R CNVDTL                    OVERLAY
+     A                                      CA03(03 'Exit')
+     A                                      CF04(04 'Prompt')
+     A                                      CA12(12 'Cancel')
+     A                                      RTNCSRLOC(&SCSRRCD &SCSRFLD)
+     A            SCSRRCD       10A  H
+     A            SCSRFLD       10A  H
+     A            XTITLE        40A  O  1 21COLOR(WHT)
+     A                                  3  2'Item  . . . . . . . .'
+     A            XITEM         15A  B  3 25
+     A  33                                  DSPATR(PR)
+     A N33                                  DSPATR(UL)
+     A  60                                  DSPATR(RI PC)
+     A N33                              3 41'+'
+     A                                      COLOR(BLU)
+     A                                  3 43'(blank = all items)'
+     A                                      COLOR(BLU)
+     A            XITEMD        40A  O  4 25
+     A                                  5  2'From unit . . . . . .'
+     A            XFROM          3A  B  5 25
+     A  33                                  DSPATR(PR)
+     A N33                                  DSPATR(UL)
+     A  61                                  DSPATR(RI PC)
+     A N33                              5 29'+'
+     A                                      COLOR(BLU)
+     A            XFROMD        30A  O  5 31
+     A                                  6  2'To unit . . . . . . .'
+     A            XTO            3A  B  6 25
+     A  33                                  DSPATR(PR)
+     A N33                                  DSPATR(UL)
+     A  62                                  DSPATR(RI PC)
+     A N33                              6 29'+'
+     A                                      COLOR(BLU)
+     A            XTOD          30A  O  6 31
+     A                                  7  2'Factor  . . . . . . .'
+     A            XFACT         15Y 6B  7 25EDTCDE(L)
+     A  32                                  DSPATR(PR)
+     A N32                                  DSPATR(UL)
+     A  63                                  DSPATR(RI PC)
+     A            XMEAN         54A  O  8 25
+     A                                 10  2'Reverse conversion  :'
+     A            XREV          54A  O 10 25
+     A            XREVCHK       54A  O 11 25
+     A  55                                  COLOR(RED)
+     A                                 13  2'Last changed  . . . :'
+     A            XCHGBY        18A  O 13 25
+     A            XCHGAT        19A  O 13 45
+     A                                 21 79' '
+     A          R CONFIRM                   OVERLAY
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A            CTITLE        50A  O  1 16COLOR(WHT)
+     A            CLN01         76A  O  3  3
+     A            CLN02         76A  O  4  3
+     A            CLN03         76A  O  5  3
+     A            CLN04         76A  O  6  3
+     A            CLN05         76A  O  7  3
+     A            CLN06         76A  O  8  3
+     A            CLN07         76A  O  9  3
+     A            CLN08         76A  O 10  3
+     A            CLN09         76A  O 11  3
+     A            CLN10         76A  O 12  3
+     A            CLN11         76A  O 13  3
+     A            CLN12         76A  O 14  3
+     A            CWARN         76A  O 16  3COLOR(RED)
+     A            CHINT         76A  O 18  3COLOR(WHT)
+     A                                 21 79' '
+     A          R MSGSFL                    SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R MSGCTL                    SFLCTL(MSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A          R MSGCLR                    OVERLAY
+     A            MCLEAR         1A  O 24  2

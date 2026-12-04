@@ -1,0 +1,150 @@
+     A* IVATLVD - Work with the values of a LIST attribute (IVATLVR).
+     A* LVCTL/LVSFL list, LVDTL add/change/display, LVCFM deactivate.
+     A* Every format that is written or EXFMT'd has OVERLAY except LVCLR,
+     A* which only clears the screen between the list and the detail.
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A                                      CA03(03 'Exit')
+     A                                      CA12(12 'Cancel')
+     A          R LVCLR     
+     A                                  1  2' '
+     A* ---------------------------------------------------------------- list
+     A          R LVSFL                     SFL
+     A  51                                  SFLNXTCHG
+     A            SOPT           2A  B  8  2
+     A  50                                  DSPATR(RI PC)
+     A            SSEQ           4Y 0O  8  6EDTCDE(3)
+     A            SVALUE        30A  O  8 12
+     A            SLABEL        30A  O  8 44
+     A            SACTIVE        1A  O  8 76
+     A          R LVCTL                     SFLCTL(LVSFL)
+     A                                      SFLSIZ(0014)
+     A                                      SFLPAG(0013)
+     A                                      CF05(05 'Refresh')
+     A                                      CF06(06 'Add')
+     A                                      CF09(09 'Renumber')
+     A                                      CF04(04 'Prompt')
+     A                                      OVERLAY
+     A N31 30                               SFLDSP
+     A                                      SFLDSPCTL
+     A  31                                  SFLCLR
+     A N31 30                               SFLEND(*MORE)
+     A                                  1  2'IVATLVR'
+     A                                  1 25'Work with List Values'
+     A                                      DSPATR(HI)
+     A                                  2  2'Attribute  . . :'
+     A            HCODE         20A  O  2 19
+     A            HLABEL        40A  O  2 40
+     A            HNOTE         60A  O  3 19COLOR(BLU)
+     A                                  4  2'Position to sequence'
+     A            SPOSSEQ        4Y 0B  4 25EDTCDE(3)
+     A                                  4 31'The list starts at this sequence'
+     A                                      COLOR(BLU)
+     A                                  5  2'Type options, press Enter.'
+     A                                      COLOR(BLU)
+     A            HOPTS         60A  O  6  2COLOR(BLU)
+     A                                  7  2'Opt'
+     A                                      DSPATR(HI)
+     A                                  7  6'Seq'
+     A                                      DSPATR(HI)
+     A                                  7 12'Value'
+     A                                      DSPATR(HI)
+     A                                  7 44'Label'
+     A                                      DSPATR(HI)
+     A                                  7 75'Act'
+     A                                      DSPATR(HI)
+     A          R LVFOOT    
+     A                                      OVERLAY
+     A            SKEYS         78A  O 23  2COLOR(BLU)
+     A          R LVNONE    
+     A                                      OVERLAY
+     A                                  9  6'(This attribute has no list values-
+     A                                       yet.)'
+     A* ---------------------------------------------------------------- detail
+     A          R LVDTL     
+     A                                      OVERLAY
+     A                                      CF04(04 'Prompt')
+     A                                      RTNCSRLOC(&CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'IVATLVR'
+     A            DTITLE        40A  O  1 25DSPATR(HI)
+     A                                  3  2'Attribute  . . . . . . . .'
+     A            DATTR         20A  O  3 30
+     A            DATTRLBL      40A  O  4 30
+     A                                  6  2'Value  . . . . . . . . . .'
+     A            DVALUE        30A  B  6 30
+     A  60                                  DSPATR(PR)
+     A N60                                  DSPATR(UL)
+     A  71                                  DSPATR(RI PC)
+     A                                  7 30'A-Z, 0-9, _ and -; no spaces or co-
+     A                                      mmas'
+     A                                      COLOR(BLU)
+     A                                  8  2'Label  . . . . . . . . . .'
+     A            DLABEL        40A  B  8 30CHECK(LC)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  72                                  DSPATR(RI PC)
+     A                                  9  2'Sequence . . . . . . . . .'
+     A            DSEQ           4Y 0B  9 30EDTCDE(3)
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  73                                  DSPATR(RI PC)
+     A                                  9 36'Display order, 0-9999'
+     A                                      COLOR(BLU)
+     A                                 10  2'Active . . . . . . . . . .'
+     A            DACTIVE        1A  B 10 30
+     A  61                                  DSPATR(PR)
+     A N61                                  DSPATR(UL)
+     A  74                                  DSPATR(RI PC)
+     A N61                             10 32'+'
+     A                                      COLOR(BLU)
+     A                                 10 36'Y, N'
+     A                                      COLOR(BLU)
+     A                                 12  2'Used by  . . . . . . . . .'
+     A            DUSAGE        40A  O 12 30
+     A                                 13  2'Created  . . . . . . . . .'
+     A            DCREATED      45A  O 13 30
+     A                                 14  2'Changed  . . . . . . . . .'
+     A            DCHANGED      45A  O 14 30
+     A            DKEYS         78A  O 23  2COLOR(BLU)
+     A* ---------------------------------------------------------- deactivate
+     A          R LVCFM     
+     A                                      OVERLAY
+     A                                  1  2'IVATLVR'
+     A                                  1 25'Deactivate List Value'
+     A                                      DSPATR(HI)
+     A                                  3  2'Attribute  . . . . . . . .'
+     A            CATTR         20A  O  3 30
+     A                                  4  2'Value  . . . . . . . . . .'
+     A            CVALUE        30A  O  4 30
+     A                                  5  2'Label  . . . . . . . . . .'
+     A            CLABEL        40A  O  5 30
+     A                                  6  2'Used by  . . . . . . . . .'
+     A            CUSAGE        40A  O  6 30
+     A                                  8  2'An inactive value can no longer be-
+     A                                       chosen.  Items that hold it'
+     A                                  9  2'keep it and can still be saved whi-
+     A                                      le it is left unchanged.'
+     A                                 11  2'Press Enter to deactivate, F12 to -
+     A                                      cancel.'
+     A                                      COLOR(WHT)
+     A                                 23  2'F3=Exit   F12=Cancel'
+     A                                      COLOR(BLU)
+     A* ---------------------------------------------------- message subfile
+     A          R LVMSGSFL                  SFL
+     A                                      SFLMSGRCD(24)
+     A            SMSGKEY                   SFLMSGKEY
+     A            SPGMQ                     SFLPGMQ(10)
+     A          R LVMSGCTL                  SFLCTL(LVMSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A* Blank message line: written when there is no message to show, so an
+     A* earlier message does not stay on row 24.
+     A          R LVMSGCLR  
+     A                                      OVERLAY
+     A            SMSGBLANK     78A  O 24  2
