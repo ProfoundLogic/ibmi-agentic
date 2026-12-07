@@ -14,10 +14,12 @@ The module has:
 - a Python generator that writes the seed (byte-identical on every run);
 - a loader, a reset script and a verification script with 82 checks.
 
-The programs built on top of this data are a Linehaul Load Builder, a
-Departure Schedule Board, their Node.js conversion and a scenario test suite.
-They are not part of this module. Everything they need to know about the data
-is in [docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md).
+Two programs built on top of this data are part of this module, each with
+its own section below: the Linehaul Load Builder (`TLLOADR`, cfdemo menu
+option 12) and the Departure Schedule Board (`TLDEPTR`, option 13). Their
+Node.js conversion and the scenario test suite are not part of this module.
+Everything the programs need to know about the data is in
+[docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md).
 
 The branch network is Arco's real one: 119 sites from the company's public
 branch page. Everything else is invented: shippers, consignees, drivers,
@@ -288,3 +290,23 @@ skipped, never reused. Run
 `tools/reset-trklog.sh LIBRARY` afterwards to get the seed back. Screens,
 keys, options, messages, rules and database writes are specified in
 [docs/TLLOADR-SPEC.md](docs/TLLOADR-SPEC.md).
+
+## Departure Schedule Board (TLDEPTR)
+
+Program `TLDEPTR` (display file `TLDEPTD`, message file `TLDEPTM`) shows the
+departures of a site and date, and schedules, unschedules, departs and
+arrives trips. It is cfdemo menu option 13. Its build targets are in their
+own section at the end of `Rules.mk`. Build it after the data files:
+
+```bash
+codermake trklog/tldeptr.pgm      # also builds tldeptd.file and tldeptm.msgf
+```
+
+Every update (schedule save, options 4, 7 and 9) is one commitment-control
+transaction over `TLTRIP`, `TLDRVR` and `TLSHIP`; a lock not obtained rolls
+the whole action back. Without commitment control the program is read only.
+A schedule save locks the trip, then its drivers, then the `TLCTL` record as
+a mutex, and checks everything again before it writes. Run
+`tools/reset-trklog.sh LIBRARY` afterwards to get the seed back. Screens,
+keys, options, messages, rules and database writes are specified in
+[docs/TLDEPTR-SPEC.md](docs/TLDEPTR-SPEC.md).

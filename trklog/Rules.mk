@@ -70,3 +70,15 @@ tlloadr.pgm: qrpglesrc/tlloadr.rpgle qddssrc/tlloadd.dspf | tlloadd.file tlloadm
     tlctl.file tlsite.file tlline.file tllinel1.file tlship.file tlshipl1.file \
     tltrlr.file tltrlrl1.file tltrip.file tltripl5.file tltrpl.file \
     tladrm.file tladrx.file tlcode.file
+
+# ---------------------------------------------------------------------------
+# Departure Schedule Board: TLDEPTR (display file TLDEPTD, messages TLDEPTM)
+# Behavioural contract: trklog/docs/TLDEPTR-SPEC.md
+# ---------------------------------------------------------------------------
+tldeptm.msgf: tldeptm.msgf
+tldeptd.file: qddssrc/tldeptd.dspf | tldeptm.msgf
+tldeptr.pgm: qrpglesrc/tldeptr.rpgle tldeptd.file | tldeptm.msgf \
+    tlctl.file tlsite.file tlline.file tltrlr.file tltrac.file tldrvr.file \
+    tlship.file tlban.file tltrip.file tltrpl.file \
+    tltripl1.file tltripl2.file tltripl3.file tltripl4.file \
+    tltracl1.file tldrvrl1.file
