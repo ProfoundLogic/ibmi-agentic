@@ -1246,8 +1246,14 @@
      C                   ENDSR
      C*================================================================
      C* CAPOPT - remember the options typed on the page (READC)
+     C*          An empty page wrote no subfile record: the subfile is
+     C*          not active and READC would end in a device error, so
+     C*          there is nothing to read
      C*================================================================
      C     CAPOPT        BEGSR
+     C                   IF        PRRN = 0
+     C                   LEAVESR
+     C                   ENDIF
      C                   READC     POOLSFL
      C                   DOW       NOT %EOF(TLLOADD)
      C                   IF        SIDX > 0 AND SIDX <= NPOOL

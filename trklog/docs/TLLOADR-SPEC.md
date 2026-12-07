@@ -495,7 +495,12 @@ keeps `SHTCAT` and `SHADRQ`, which the confirm compares (section 10.2).
 Before acting on any key except F3, F5 and F12, the program reads the changed
 subfile records (`READC`) and stores each typed option against its pool
 element. Options typed on one page therefore survive paging and are shown
-again when the page comes back. They are carried out only by Enter.
+again when the page comes back. They are carried out only by Enter. When the
+page has no rows (empty pool) there is nothing to read: the `READC` is
+skipped, because the subfile holds no record and reading it would end the
+program with a device error. Every key then acts as in the table below
+(Pagina giù `TLL0041`, Pagina su `TLL0040`, F9 and F10 without a trailer
+`TLL0026`, F9 with a trailer `TLL0036`, Enter has no option to carry out).
 
 | Key | Action |
 |---|---|

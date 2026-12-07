@@ -82,3 +82,12 @@ tldeptr.pgm: qrpglesrc/tldeptr.rpgle tldeptd.file | tldeptm.msgf \
     tlship.file tlban.file tltrip.file tltrpl.file \
     tltripl1.file tltripl2.file tltripl3.file tltripl4.file \
     tltracl1.file tldrvrl1.file
+
+# ---------------------------------------------------------------------------
+# Load Builder, Node.js edition: launcher TLLOADND with EJS display TLLOADNDD
+# (cfdemo menu option 14).  The launcher embeds the Node.js edition of
+# TLLOADR (nodeapps/trklog) through the CoderFlow task proxy; its screen
+# assets are htdocs/profoundui/userdata/ui/tlloadnd/.
+# ---------------------------------------------------------------------------
+tlloadndd.file: qddssrc/tlloadndd.json
+tlloadnd.pgm: qrpglesrc/tlloadnd.rpgle qddssrc/tlloadndd.json | tlloadndd.file

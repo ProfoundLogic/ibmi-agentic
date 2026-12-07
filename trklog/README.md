@@ -16,8 +16,9 @@ The module has:
 
 Two programs built on top of this data are part of this module, each with
 its own section below: the Linehaul Load Builder (`TLLOADR`, cfdemo menu
-option 12) and the Departure Schedule Board (`TLDEPTR`, option 13). Their
-Node.js conversion and the scenario test suite are not part of this module.
+option 12) and the Departure Schedule Board (`TLDEPTR`, option 13). The
+Node.js edition of TLLOADR lives in `nodeapps/trklog/`; its IBM i launcher
+`TLLOADND` (option 14) is built here, see the last section.
 Everything the programs need to know about the data is in
 [docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md).
 
@@ -291,6 +292,11 @@ skipped, never reused. Run
 keys, options, messages, rules and database writes are specified in
 [docs/TLLOADR-SPEC.md](docs/TLLOADR-SPEC.md).
 
+On a line with no loadable shipment the pool is empty and no subfile record
+is written; TLLOADR then skips reading the options typed on the page, so
+every key works (PgDn `TLL0041`, PgUp `TLL0040`, F9/F10 without a trailer
+`TLL0026`, F9 with one `TLL0036`, F10 the review).
+
 ## Departure Schedule Board (TLDEPTR)
 
 Program `TLDEPTR` (display file `TLDEPTD`, message file `TLDEPTM`) shows the
@@ -310,3 +316,24 @@ a mutex, and checks everything again before it writes. Run
 `tools/reset-trklog.sh LIBRARY` afterwards to get the seed back. Screens,
 keys, options, messages, rules and database writes are specified in
 [docs/TLDEPTR-SPEC.md](docs/TLDEPTR-SPEC.md).
+
+## Load Builder, Node.js edition (TLLOADND)
+
+`nodeapps/trklog/` is a Node.js edition of TLLOADR that behaves the same,
+screen for screen and record for record (its README has the details and
+the differential test against the RPG). It runs in the CoderFlow task
+container on port 8472. Program `TLLOADND` (display file `TLLOADNDD`, an
+EJS screen with assets in `htdocs/profoundui/userdata/ui/tlloadnd/`) is
+cfdemo menu option 14: it shows the Node.js edition in an iframe on the
+library it runs from and as the signed-on user profile, and returns to the
+menu when the program ends, with the program's error message if it ended
+with one. Its build targets are in their own section at the end of
+`Rules.mk`:
+
+```bash
+codermake trklog/tlloadnd.pgm     # also builds tlloadndd.file
+```
+
+The Node.js edition needs the TL* files journaled (it keeps record locks
+under commitment control) and never runs against `AIDEMOBASE`.
+

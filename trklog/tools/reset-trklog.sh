@@ -19,6 +19,10 @@ if ! [[ "$LIB" =~ ^[A-Z\$#@][A-Z0-9_\$#@]{0,9}$ ]]; then
     echo "usage: $0 LIBRARY" >&2
     exit 2
 fi
+if [ "$LIB" = "AIDEMOBASE" ]; then
+    echo "$0: AIDEMOBASE is the shared base library and is never reset; use the task library" >&2
+    exit 2
+fi
 HOST=${TRKLOG_SSH:-dev}
 START=$(date +%s%N)
 # The remote shell expands $ inside double quotes; IBM i names may contain $.
