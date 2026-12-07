@@ -11,7 +11,7 @@
  *                          &user=<USRPRF>, the start request carries that user,
  *                          the TLLOADR header screen appears inside it
  *   3. a prefilled field erased, a longer value overtyped with a shorter one:
- *                          no old character shows under the input
+ *                          only the new value shows (the branded UI)
  *   4. F3 inside the Node.js page -> launcher submits action EXIT, no error
  *   5. new display, Back to menu -> action EXIT, iframe removed, session ended
  *   5b. Back to menu while the first screen is still loading -> the abandoned
@@ -19,7 +19,13 @@
  *   6. an unhandled error (RNX0103 from a negative weight, set from SQL), the
  *      inquiry answered C -> action EXIT with the application error text in
  *      ERRMSG, which TLLOADND sends to the menu
+ *   7. the plain view at /plain/ through the proxy: header screen, F3 ends
  *
+ * The iframe shows the branded web UI (ui/web, served at /) for both
+ * launchers (the board, with no branded views yet, through the shell's
+ * generic renderer): screens are found by their data-screen attribute or
+ * their text and the shell's state, input fields by their capture idx
+ * (data-idx).
  * Needs the Node.js server (start.sh) and the emulator running, and
  * playwright-core with a Chromium build:
  *   PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
@@ -46,12 +52,25 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
 
 async function health() { const r = await fetch('http://127.0.0.1:8472/api/health'); return r.json(); }
 
-/** Text painted in the screen rows (not the inputs) at row r, columns c1..c2. */
-function cellsUnder(frame, row, col, size) {
-  return frame.evaluate(([r, c, n]) => {
-    const rows = document.querySelectorAll('#screen .t5250-row');
-    return rows[r - 1].textContent.slice(c - 1, c - 1 + n);
-  }, [row, col, size]);
+/** Wait until the branded UI shows this screen (data-screen) and is idle. */
+function screenShown(frame, name) {
+  return frame.waitForFunction((n) => {
+    const app = document.getElementById('trk-app');
+    return app && app.getAttribute('data-state') === 'idle' && !!document.querySelector(`#trk-view [data-screen="${n}"]`);
+  }, name, { timeout: 30000 });
+}
+/** Wait for text anywhere in the branded UI's screen area. */
+function viewText(frame, re) {
+  return frame.waitForFunction((src) => {
+    const app = document.getElementById('trk-app');
+    return app && app.getAttribute('data-state') === 'idle' && new RegExp(src).test(document.getElementById('trk-view').textContent);
+  }, re.source, { timeout: 30000 });
+}
+/** The screen's input fields in capture idx order. */
+async function inputs(frame) {
+  const list = await frame.$$('#trk-view input[data-idx]');
+  const idx = await Promise.all(list.map((e) => e.getAttribute('data-idx')));
+  return list.map((e, i) => [Number(idx[i]), e]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 }
 
 async function sql(text) {
@@ -64,8 +83,13 @@ async function query(text) {
   try { return await b.query(text); } finally { b.close(); }
 }
 
-const screenText = (frame) => frame.evaluate(() => document.getElementById('screen').textContent);
-const waitText = (frame, re) => frame.waitForFunction((src) => new RegExp(src).test(document.getElementById('screen').textContent), re.source, { timeout: 30000 });
+/** The branded UI's text: the screen area and the message line (line 24). */
+const screenText = (frame) => frame.evaluate(() => document.getElementById('trk-app').textContent);
+/** Wait, idle, for text in the branded UI (the board is drawn by its generic renderer). */
+const waitText = (frame, re) => frame.waitForFunction((src) => {
+  const app = document.getElementById('trk-app');
+  return app && app.getAttribute('data-state') === 'idle' && new RegExp(src).test(app.textContent);
+}, re.source, { timeout: 30000 });
 
 /*
  * TLDEPTND (cfdemo option 15), the same rules as TLLOADND:
@@ -107,18 +131,18 @@ async function boardLauncher(page, errors, shot, before) {
   const src = await page.getAttribute('#tdn-app', 'src');
   check('iframe URL from the page path, with program, library and user', src.startsWith(`/tasks/${TASK}/vscode/proxy/8472/?program=TLDEPTR&library=${LIB}&user=${USER}&t=`), src);
   await waitText(frame, /Quadro partenze linee/);
-  check('TLDEPTR board inside the iframe', /Viaggi:\s+11/.test(await screenText(frame)));
+  check('TLDEPTR board inside the iframe', /Viaggi:\s*11/.test(await screenText(frame)));
   check('start request carries the signed-on user', starts.length === 1 && JSON.parse(starts[0]).user === USER, starts.join(' '));
   check('status panels hidden while the program runs', !(await page.isVisible('#tdn-check')) && !(await page.isVisible('#tdn-down')));
   await shot('board-launcher-2-running');
 
   // 3. option 2 on 1000061 (6th input: site, date, 1000056, 1000057, 1000060, 1000061)
-  let ins = await frame.$$('.t5250-input');
+  let ins = await inputs(frame);
   await ins[5].fill('2');
   await ins[5].focus();
   await page.keyboard.press('Enter');
   await waitText(frame, /Programmazione viaggio/);
-  ins = await frame.$$('.t5250-input');
+  ins = await inputs(frame);
   await ins[1].fill('GE531ZE');
   await ins[2].fill('D0005');
   await ins[0].focus();
@@ -171,19 +195,19 @@ async function boardLauncher(page, errors, shot, before) {
   await page.goto(url(USER));
   const f3 = await frameOf();
   await waitText(f3, /Quadro partenze linee/);
-  let h = await f3.$$('.t5250-input');
+  let h = await inputs(f3);
   await h[5].fill('2');
   await h[5].focus();
   await page.keyboard.press('Enter');
   await waitText(f3, /Programmazione viaggio/);
-  h = await f3.$$('.t5250-input');
+  h = await inputs(f3);
   await h[1].fill('GE531ZE');
   await h[2].fill('D0005');
   await h[0].focus();
   await page.keyboard.press('Enter');
   await waitText(f3, /Display Program Messages/);
   await shot('board-launcher-6-inquiry');
-  const r = await f3.$$('.t5250-input');
+  const r = await inputs(f3);
   await r[0].fill('C');
   await r[0].focus();
   await page.keyboard.press('Enter');
@@ -234,38 +258,38 @@ async function boardLauncher(page, errors, shot, before) {
   const src = await frameEl.getAttribute('src');
   check('iframe URL from the page path, with library and user', src.startsWith(`/tasks/${TASK}/vscode/proxy/8472/?program=TLLOADR&library=${LIB}&user=${USER}&t=`), src);
   const frame = await frameEl.contentFrame();
-  await frame.waitForFunction(() => /Costruzione carico di linea/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
-  check('TLLOADR header screen inside the iframe', true);
+  await screenShown(frame, 'SELHDR');
+  check('TLLOADR header screen inside the iframe (branded UI)', /Costruzione carico di linea/.test(await frame.textContent('#trk-title')));
   check('start request carries the signed-on user', starts.length === 1 && JSON.parse(starts[0]).user === USER, starts.join(' '));
   check('message hidden while the program runs', !(await page.isVisible('#tlnd-msg')));
   await shot('launcher-2-running');
 
-  // 3. erase the prefilled date (row 6, col 33), overtype the line with less
-  const ins = await frame.$$('.t5250-input');
+  // 3. erase the prefilled date, overtype the line with less
+  const ins = await inputs(frame);
   const dateBefore = await ins[1].inputValue();
-  const underBefore = await cellsUnder(frame, 6, 33, 10);
   await ins[1].fill('');
-  check('erased date: no old characters under the field', dateBefore === '04/12/2026' && underBefore.trim() === '' && (await ins[1].inputValue()) === '',
-    `prefilled "${dateBefore}", cells under the field "${underBefore}"`);
+  const formText = await frame.textContent('.trk-form');
+  check('erased date: the field is empty and the date shows nowhere else in the form', dateBefore === '04/12/2026' && (await ins[1].inputValue()) === '' && !formText.includes('04/12/2026'),
+    `prefilled "${dateBefore}"`);
   await ins[0].fill('mi1');
   await ins[1].fill('04/12/2026');
   await ins[2].fill('mi1-ce1');
-  await frame.focus('.t5250-input');
+  await ins[0].focus();
   await page.keyboard.press('Enter');
-  await frame.waitForFunction(() => /Linea: MI1-CE1/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+  await screenShown(frame, 'POOL');
+  check('Enter -> the pool of MI1-CE1', /MI1-CE1/.test(await frame.textContent('.trk-insight--line')));
   await page.keyboard.press('F12');
-  await frame.waitForFunction(() => /Filiale di origine/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
-  const ins2 = await frame.$$('.t5250-input');
+  await screenShown(frame, 'SELHDR');
+  const ins2 = await inputs(frame);
   const lineBefore = await ins2[2].inputValue();
   await ins2[2].fill('BG1');
-  const under = await cellsUnder(frame, 7, 33, 7);
-  const shown = await frame.evaluate(() => document.getElementById('screen').textContent);
-  check('overtyped line MI1-CE1 -> BG1: only the new value shows', lineBefore.trim() === 'MI1-CE1' && (await ins2[2].inputValue()) === 'BG1' && under.trim() === '' && !/MI1-CE1/.test(shown.replace(/Carpiano - Caserta/, '')),
-    `before "${lineBefore}", cells under the field "${under}"`);
+  const shown = await frame.textContent('.trk-form');
+  check('overtyped line MI1-CE1 -> BG1: only the new value shows', lineBefore.trim() === 'MI1-CE1' && (await ins2[2].inputValue()) === 'BG1' && !/MI1-CE1/.test(shown),
+    `before "${lineBefore}"`);
   await shot('launcher-3-overtyped');
 
   // 4. F3 inside the Node.js page
-  await frame.focus('.t5250-input');
+  await ins2[0].focus();
   await page.keyboard.press('F3');
   await page.waitForFunction(() => window.__submits.length > 0, null, { timeout: 30000 });
   check('F3 in the Node.js program -> action EXIT, no error', JSON.stringify(await page.evaluate(() => window.__submits)) === '[{"action":"EXIT","errmsg":""}]',
@@ -274,7 +298,7 @@ async function boardLauncher(page, errors, shot, before) {
   // 4. a new display, then Back to menu while the program runs
   await page.goto(`${EMU}/tasks/${TASK}/genie?datalib=${LIB}`);
   const f2 = await (await page.waitForSelector('#tlnd-frame iframe', { timeout: 15000 })).contentFrame();
-  await f2.waitForFunction(() => /Costruzione carico di linea/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+  await screenShown(f2, 'SELHDR');
   const during = (await health()).sessions;
   await page.click('.tlnd-bar .tlnd-btn');
   await page.waitForFunction(() => window.__submits.length > 0, null, { timeout: 10000 });
@@ -306,24 +330,24 @@ async function boardLauncher(page, errors, shot, before) {
   try {
     await page.goto(`${EMU}/tasks/${TASK}/genie?datalib=${LIB}&usrprf=${USER}`);
     const f3 = await (await page.waitForSelector('#tlnd-frame iframe', { timeout: 15000 })).contentFrame();
-    await f3.waitForFunction(() => /Filiale di origine/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
-    const h = await f3.$$('.t5250-input');
+    await screenShown(f3, 'SELHDR');
+    const h = await inputs(f3);
     await h[0].fill('mi1');
     await h[2].fill('mi1-ce1');
-    await f3.focus('.t5250-input');
+    await h[0].focus();
     await page.keyboard.press('Enter');
-    await f3.waitForFunction(() => /Linea: MI1-CE1/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+    await screenShown(f3, 'POOL');
     await page.keyboard.press('F6');
-    await f3.waitForFunction(() => /XA189RN/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
-    const w = await f3.$$('.t5250-input');
+    await f3.waitForFunction(() => document.querySelector('[data-window="TRLCTL"]') && /XA189RN/.test(document.querySelector('[data-window="TRLCTL"]').textContent), null, { timeout: 30000 });
+    const w = await inputs(f3);
     await w[0].fill('1');
     await w[0].focus();
     await page.keyboard.press('Enter');
-    await f3.waitForFunction(() => /scelto/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+    await f3.waitForFunction(() => /scelto/.test(document.getElementById('trk-msg').textContent) && document.getElementById('trk-app').getAttribute('data-state') === 'idle', null, { timeout: 30000 });
     await page.keyboard.press('F9');
-    await f3.waitForFunction(() => /Display Program Messages/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+    await viewText(f3, /Display Program Messages/);
     await shot('launcher-6-inquiry');
-    const r = await f3.$$('.t5250-input');
+    const r = await inputs(f3);
     await r[0].fill('C');
     await r[0].focus();
     await page.keyboard.press('Enter');
@@ -335,6 +359,16 @@ async function boardLauncher(page, errors, shot, before) {
   } finally {
     await sql(`update ${LIB}/TLSHIP set SHKG = (select SHKG from ${LIB}/TLSHIPZ z where z.SHSHIP = 261200934) where SHSHIP = 261200934`);
   }
+  // 7. the plain view is still there, at /plain/, through the proxy
+  await page.goto(`${EMU}/tasks/${TASK}/vscode/proxy/8472/plain/?program=TLLOADR&library=${LIB}&user=${USER}`);
+  await page.waitForFunction(() => document.getElementById('screen') && /Costruzione carico di linea/.test(document.getElementById('screen').textContent), null, { timeout: 30000 });
+  check('plain view at /plain/: TLLOADR header screen', true);
+  const plainRunning = (await health()).sessions;
+  await page.focus('.t5250-input');
+  await page.keyboard.press('F3');
+  let plainGone = plainRunning;
+  for (let i = 0; i < 40 && plainGone >= plainRunning; i++) { await new Promise((r2) => setTimeout(r2, 250)); plainGone = (await health()).sessions; }
+  check('plain view: F3 ends the program', plainGone < plainRunning && plainGone <= before, `sessions ${plainRunning} while running, ${plainGone} after`);
   check('no JavaScript errors', errors.length === 0, errors.join(' | '));
 
   await browser.close();

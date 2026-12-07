@@ -26,6 +26,8 @@
   var library = (qs.get('library') || '').trim().toUpperCase();
   var user = (qs.get('user') || '').trim().toUpperCase();   // job user profile (TLLOADND: PSDS)
   var embedded = window.parent && window.parent !== window;
+  // served at /plain/ (the branded UI owns /): the API is one level up
+  var API = /\/plain\/(index\.html)?$/.test(location.pathname) ? '../api/' : 'api/';
 
   var el = {
     screen: document.getElementById('screen'),
@@ -62,7 +64,7 @@
     if (library) body.library = library;
     if (user) body.user = user;
     busy = true;
-    api('api/5250/start', body).then(function (r) {
+    api(API + '5250/start', body).then(function (r) {
       session = r.session;
       busy = false;
       show(r);
@@ -77,7 +79,7 @@
     if (busy || ended || !session || !current) return;
     var post = buildPost(aid);
     busy = true;
-    api('api/5250/' + session + '/put', post, true).then(function (r) {
+    api(API + '5250/' + session + '/put', post, true).then(function (r) {
       busy = false;
       show(r);
     }).catch(function (e) {
@@ -88,7 +90,7 @@
 
   function endSession() {
     if (!session || ended) return;
-    var url = 'api/5250/' + session + '/end';
+    var url = API + '5250/' + session + '/end';
     session = null;
     try {
       if (navigator.sendBeacon) { navigator.sendBeacon(url, ''); return; }

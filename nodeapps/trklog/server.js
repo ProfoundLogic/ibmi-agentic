@@ -13,7 +13,8 @@
  * on it answers {ended:true} and screen/put {screen:null, ended:true}
  * instead of 404, so ending a session twice is harmless.
  * An id that was never issued is 404.
- *   GET  /                                 browser view: 24x80 terminal (public/)
+ *   GET  /                                 branded web UI (ui/, see ui/README.md)
+ *   GET  /plain/                           plain 24x80 terminal view (public/)
  *
  * The screen object is the Genie "5250" object reduced to buffer, layers,
  * error and cursor (see README "API").  Logic (programs/, lib/rpg.js),
@@ -29,6 +30,7 @@ const path = require('node:path');
 const { Session } = require('./lib/session');
 const { Sessions } = require('./lib/sessions');
 const programs = require('./programs');
+const uiRoutes = require('./ui/server/routes');   // branded UI, /plain/, /brand/, /api/ui (read-only)
 
 const PORT = Number(process.env.PORT || 8472);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -106,6 +108,7 @@ async function handle(req, res) {
     if (r.ended) sessions.delete(s.id);
     return send(res, 200, r);
   }
+  if (await uiRoutes.handle(req, res, { url, sessions, send })) return undefined;
   if (req.method === 'GET') {
     const file = p === '/' ? 'index.html' : p.slice(1);
     const full = path.join(PUBLIC, path.normalize(file));

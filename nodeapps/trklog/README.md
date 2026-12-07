@@ -24,14 +24,17 @@ for i tables through an SSH bridge.
 | Virtual 5250 display driven by the real DDS and message file | `lib/dds.js`, `lib/msgf.js`, `lib/display.js`, `lib/edit.js`, `lib/progmsg.js` |
 | Session (one job, coroutine) and HTTP API | `lib/session.js`, `server.js` |
 | Db2 bridge (runs on the IBM i) | `bridge/` |
-| Plain 24x80 browser view | `public/` |
+| Arco branded web UI, served at `/` (every program; branded views for TLLOADR) | `ui/` (see `ui/README.md`) |
+| Plain 24x80 browser view, served at `/plain/` | `public/` |
 | IBM i launchers, cfdemo menu options 14 and 15 | `trklog/qrpglesrc/tlloadnd.rpgle`, `trklog/qddssrc/tlloadndd.json`, `htdocs/profoundui/userdata/ui/tlloadnd/`; `trklog/qrpglesrc/tldeptnd.rpgle`, `trklog/qddssrc/tldeptnd.json`, `htdocs/profoundui/userdata/ui/tldeptnd/` |
-| Tests | `test/` (unit, and the board's recorded RPG flows in `test/golden/`), `tools/differential/` (RPG against Node), `tools/launcher-check.js` |
+| Tests | `test/` (unit, and the board's recorded RPG flows in `test/golden/`), `tools/differential/` (RPG against Node), `tools/launcher-check.js`, `ui/test/` (branded UI) |
 | Runtime interface, adding a second program | `docs/RUNTIME.md` |
 
 The program logic, the virtual display and the browser presentation are
-separate layers. A branded web UI only needs the API below. It does not need
-`programs/` or `lib/`.
+separate layers. The branded web UI (`ui/`) uses only the API below, plus the
+read-only view model `GET /api/ui/<id>/view` (`lib/viewmodel.js`) and
+read-only data `GET /api/ui/<id>/data/<name>`. Both describe the session and
+never change it.
 
 ## Start and stop
 
@@ -346,11 +349,11 @@ Open Access program (`PROFOUNDUI(HANDLER)`) that shows one EJS screen,
    path once the task's VS Code has been opened (that starts code-server).
 2. It calls `api/health`. If the server does not answer, it shows how to start
    it, with **Riprova** (retry) and **Torna al menu** (back to menu).
-3. It loads the browser view in an iframe with
+3. It loads the branded web UI (`/`) in an iframe with
    `?program=TLLOADR&library=<library of TLLOADND>&user=<signed-on user>`
    (TLLOADND fills both from its PSDS, positions 81 and 254). A new session
    starts on every load.
-4. The browser view posts `{type:'trklog:ended', error}` to the launcher
+4. The web UI posts `{type:'trklog:ended', error}` to the launcher
    when the program ends. The launcher submits action `EXIT` with the error
    text (blank after F3) in `ERRMSG`. TLLOADND ends; with an error it sends
    the text as an escape message (CPF9898) to its caller, so the menu shows
