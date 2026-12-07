@@ -66,11 +66,23 @@ async function handle(req, res) {
       return send(res, e.status || 500, { error: e.message });
     }
     sessions.set(s.id, s);
+    // The client may leave before the first screen (request aborted, page
+    // closed): nobody would ever learn the session id, so end it here,
+    // with its bridge, instead of leaving it to the idle timeout.
+    let left = false;
+    res.on('close', () => {
+      if (res.writableFinished) return;
+      left = true;
+      sessions.delete(s.id);
+      s.end();
+    });
     try {
       const r = await s.start();
+      if (left) return undefined;
       return send(res, 200, { session: s.id, ...r });
     } catch (e) {
       sessions.delete(s.id);
+      if (left) return undefined;
       return send(res, e.status || 500, { error: e.message });
     }
   }

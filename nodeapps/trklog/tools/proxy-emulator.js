@@ -80,6 +80,9 @@ function proxy(req, res, port, rest) {
     r.pipe(res);
   });
   up.on('error', () => { if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' }); res.end('Bad Gateway'); });
+  // a browser that leaves mid-request closes the upstream request too, as a
+  // real reverse proxy does
+  res.on('close', () => { if (!res.writableFinished) up.destroy(); });
   req.pipe(up);
 }
 

@@ -11,6 +11,8 @@
  *                          no old character shows under the input
  *   4. F3 inside the Node.js page -> launcher submits action EXIT, no error
  *   5. new display, Back to menu -> action EXIT, iframe removed, session ended
+ *   5b. Back to menu while the first screen is still loading -> the abandoned
+ *      start request ends its session at once (not at the idle timeout)
  *   6. an unhandled error (RNX0103 from a negative weight, set from SQL), the
  *      inquiry answered C -> action EXIT with the application error text in
  *      ERRMSG, which TLLOADND sends to the menu
@@ -125,6 +127,24 @@ async function sql(text) {
   let after = during;
   for (let i = 0; i < 40 && after >= during; i++) { await new Promise((r) => setTimeout(r, 250)); after = (await health()).sessions; }
   check('leaving ends the Node.js session', after < during && after <= before, `sessions ${before} before, ${during} while running, ${after} after`);
+
+  // 5b. Back to menu while the first screen is still loading: the start
+  // request is abandoned, and the server must end that session at once
+  // rather than at the idle timeout.
+  let startDone = false;
+  const onStart = (r) => { if (/\/api\/5250\/start$/.test(r.url())) startDone = true; };
+  page.on('requestfinished', onStart);
+  await page.goto(`${EMU}/tasks/${TASK}/genie?datalib=${LIB}`);
+  await page.waitForSelector('#tlnd-frame iframe', { timeout: 15000 });
+  let loading = (await health()).sessions;
+  for (let i = 0; i < 200 && loading <= before; i++) { await new Promise((r) => setTimeout(r, 25)); loading = (await health()).sessions; }
+  const earlyLeave = !startDone && loading > before;
+  await page.click('.tlnd-bar .tlnd-btn');
+  page.off('requestfinished', onStart);
+  let gone = loading;
+  for (let i = 0; i < 40 && gone > before; i++) { await new Promise((r) => setTimeout(r, 250)); gone = (await health()).sessions; }
+  check('leaving before the first screen ends the Node.js session', earlyLeave && gone <= before,
+    `sessions ${before} before, ${loading} while loading (first screen ${startDone ? 'already shown' : 'not yet shown'}), ${gone} after`);
 
   // 6. an unhandled error ends the program: its text goes back to the menu
   await sql(`update ${LIB}/TLSHIP set SHKG = -1 where SHSHIP = 261200934`);
