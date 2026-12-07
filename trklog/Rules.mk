@@ -59,3 +59,14 @@ tltrlrl1.file: qddssrc/tltrlrl1.lf qddssrc/tltrlr.pf | tltrlr.file
 # Reset live files from the pristine seed copies: CALL TLRESET PARM('<LIBRARY>')
 tlreset.pgm: qclsrc/tlreset.clle | tlctl.file tlcode.file tlsite.file tlline.file tltrns.file tltrlr.file tltrac.file tldrvr.file tlship.file tladrm.file tladrx.file tlban.file tltrip.file tltrpl.file \
     tlctlz.file tlcodez.file tlsitez.file tllinez.file tltrnsz.file tltrlrz.file tltracz.file tldrvrz.file tlshipz.file tladrmz.file tladrxz.file tlbanz.file tltripz.file tltrplz.file
+
+# ---------------------------------------------------------------------------
+# Linehaul Load Builder: program TLLOADR, display file TLLOADD, messages TLLOADM
+# (cfdemo menu option 12).  Behaviour: trklog/docs/TLLOADR-SPEC.md
+# ---------------------------------------------------------------------------
+tlloadm.msgf: tlloadm.msgf
+tlloadd.file: qddssrc/tlloadd.dspf tlloadm.msgf
+tlloadr.pgm: qrpglesrc/tlloadr.rpgle qddssrc/tlloadd.dspf | tlloadd.file tlloadm.msgf \
+    tlctl.file tlsite.file tlline.file tllinel1.file tlship.file tlshipl1.file \
+    tltrlr.file tltrlrl1.file tltrip.file tltripl5.file tltrpl.file \
+    tladrm.file tladrx.file tlcode.file

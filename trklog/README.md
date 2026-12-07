@@ -264,3 +264,27 @@ JavaScript array, `var queryFiliali`.
 
 Every file stays well under the 13,000-record default member size of a DDS
 physical file.
+
+## Linehaul Load Builder (TLLOADR)
+
+Program `TLLOADR` (display file `TLLOADD`, message file `TLLOADM`) builds a
+trailer load from a line's shipment pool and confirms it as a trip. It is
+cfdemo menu option 12. Its build targets are in their own section at the end
+of `Rules.mk`. Build it after the data files:
+
+```bash
+codermake trklog/tlloadr.pgm      # also builds tlloadd.file and tlloadm.msgf
+```
+
+Eight screen texts of `TLLOADD` come from `TLLOADM` (`MSGCON`), so a change
+to the message file rebuilds the display file too; the rule says so.
+
+Confirming a load locks the `TLCTL` record while it re-reads the load and
+writes `TLTRIP`, `TLSHIP` (each record locked while it is checked and
+claimed), `TLTRPL` and finally `TLCTL`, so two confirms never interleave. A
+confirm that fails part way through deletes what it wrote and puts the
+shipments back, and a trip number left behind by an interrupted job is
+skipped, never reused. Run
+`tools/reset-trklog.sh LIBRARY` afterwards to get the seed back. Screens,
+keys, options, messages, rules and database writes are specified in
+[docs/TLLOADR-SPEC.md](docs/TLLOADR-SPEC.md).
