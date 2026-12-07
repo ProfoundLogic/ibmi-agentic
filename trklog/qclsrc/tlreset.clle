@@ -1,0 +1,102 @@
+/*-------------------------------------------------------------------*/
+/* TLRESET - Restore the trklog demo data to its pristine seed.      */
+/*                                                                   */
+/*   CALL PGM(<LIBRARY>/TLRESET) PARM('<LIBRARY>')                   */
+/*                                                                   */
+/* Every live physical file TLxxxx has a pristine copy TLxxxxZ that  */
+/* shares its record format (DDS FORMAT keyword).  For each pair     */
+/* this program clears the live member and copies the seed copy      */
+/* back in arrival sequence, so the restored files are identical -   */
+/* same rows, same relative record numbers - after every reset.      */
+/*                                                                   */
+/* The library is a parameter: nothing here names a task library.    */
+/*                                                                   */
+/* CLRPFM needs an exclusive-allow-read lock on the member, so jobs  */
+/* that only read a file do not stop it.  A job with the file open   */
+/* for update (a 5250 program still running) does: the program tests */
+/* the lock first with ALCOBJ WAIT(0), and for a file in use deletes */
+/* the rows with SQL instead and says so in a diagnostic message.    */
+/* That path restores the same rows but leaves deleted records, so   */
+/* relative record numbers differ until the next clean reset.  End   */
+/* the programs that use the files before resetting.                 */
+/*-------------------------------------------------------------------*/
+             PGM        PARM(&LIB)
+
+             DCL        VAR(&LIB)    TYPE(*CHAR) LEN(10)
+             DCL        VAR(&FILES)  TYPE(*CHAR) LEN(140) +
+                          VALUE('TLCTL     TLCODE    TLSITE    +
+                                 TLLINE    TLTRNS    TLTRLR    +
+                                 TLTRAC    TLDRVR    TLSHIP    +
+                                 TLADRM    TLADRX    TLBAN     +
+                                 TLTRIP    TLTRPL    ')
+             DCL        VAR(&NFILES) TYPE(*INT)  LEN(4) VALUE(14)
+             DCL        VAR(&I)      TYPE(*INT)  LEN(4)
+             DCL        VAR(&POS)    TYPE(*INT)  LEN(4)
+             DCL        VAR(&FILE)   TYPE(*CHAR) LEN(10)
+             DCL        VAR(&SEED)   TYPE(*CHAR) LEN(10)
+             DCL        VAR(&NBR)    TYPE(*DEC)  LEN(10 0)
+             DCL        VAR(&ROWS)   TYPE(*DEC)  LEN(10 0) VALUE(0)
+             DCL        VAR(&ROWSC)  TYPE(*CHAR) LEN(10)
+             DCL        VAR(&SLOW)   TYPE(*CHAR) LEN(1)  VALUE('N')
+             DCL        VAR(&INUSE)  TYPE(*CHAR) LEN(1)
+             DCL        VAR(&NOTE)   TYPE(*CHAR) LEN(30) VALUE(' ')
+             DCL        VAR(&SQL)    TYPE(*CHAR) LEN(100)
+
+/* The library must exist */
+             CHKOBJ     OBJ(QSYS/&LIB) OBJTYPE(*LIB)
+             MONMSG     MSGID(CPF9800) EXEC(DO)
+               SNDPGMMSG  MSGID(CPF9898) MSGF(QCPFMSG) +
+                            MSGDTA('TLRESET: library ' *CAT &LIB +
+                            *TCAT ' not found') MSGTYPE(*ESCAPE)
+             ENDDO
+
+             DOFOR      VAR(&I) FROM(1) TO(&NFILES)
+               CHGVAR     VAR(&POS) VALUE((&I - 1) * 10 + 1)
+               CHGVAR     VAR(&FILE) VALUE(%SST(&FILES &POS 10))
+               CHGVAR     VAR(&SEED) VALUE(%TRIM(&FILE) *TCAT 'Z')
+
+/* Number of rows in the pristine copy (CPYF of an empty file fails) */
+               RTVMBRD    FILE(&LIB/&SEED) NBRCURRCD(&NBR)
+
+/* Empty the live member: CLRPFM if the member can be locked now,  */
+/* otherwise (in use for update elsewhere) an SQL DELETE           */
+               CHGVAR     VAR(&INUSE) VALUE('N')
+               ALCOBJ     OBJ((&LIB/&FILE *FILE *EXCLRD *FIRST)) +
+                            WAIT(0)
+               MONMSG     MSGID(CPF1002) EXEC(CHGVAR VAR(&INUSE) +
+                            VALUE('Y'))
+               IF         COND(&INUSE = 'N') THEN(DO)
+                 CLRPFM     FILE(&LIB/&FILE)
+                 DLCOBJ     OBJ((&LIB/&FILE *FILE *EXCLRD *FIRST))
+               ENDDO
+               ELSE       CMD(DO)
+                 CHGVAR     VAR(&SLOW) VALUE('Y')
+/* the RRN predicate stops Db2 trying (and waiting for) a fast clear */
+                 CHGVAR     VAR(&SQL) VALUE('DELETE FROM ' *CAT +
+                              %TRIM(&LIB) *TCAT '.' *CAT %TRIM(&FILE) +
+                              *BCAT 'X WHERE RRN(X) > 0')
+                 RUNSQL     SQL(&SQL) COMMIT(*NONE) NAMING(*SQL)
+                 SNDPGMMSG  MSGID(CPF9897) MSGF(QCPFMSG) +
+                              MSGDTA('TLRESET: ' *CAT %TRIM(&FILE) +
+                              *TCAT ' in use - rows deleted with +
+                              SQL instead of CLRPFM') MSGTYPE(*DIAG)
+               ENDDO
+
+               IF         COND(&NBR > 0) THEN(DO)
+                 CPYF       FROMFILE(&LIB/&SEED) TOFILE(&LIB/&FILE) +
+                              MBROPT(*ADD)
+                 CHGVAR     VAR(&ROWS) VALUE(&ROWS + &NBR)
+               ENDDO
+             ENDDO
+
+             CHGVAR     VAR(&ROWSC) VALUE(&ROWS)
+             IF         COND(&SLOW = 'Y') THEN(CHGVAR VAR(&NOTE) +
+                          VALUE(' - some files were in use'))
+             SNDPGMMSG  MSGID(CPF9897) MSGF(QCPFMSG) +
+                          MSGDTA('TLRESET: trklog data in ' *CAT +
+                          %TRIM(&LIB) *TCAT ' reset to the pristine +
+                          seed, 14 files, ' *CAT +
+                          %TRIML(&ROWSC '0') *CAT ' rows' *CAT +
+                          &NOTE) MSGTYPE(*COMP)
+
+             ENDPGM
