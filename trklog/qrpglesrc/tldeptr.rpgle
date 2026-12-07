@@ -3659,9 +3659,9 @@
      C                   ELSE
      C                   LEAVESR
      C                   ENDIF
-     C                   TESTN                   CDD                  90
-     C                   TESTN                   CMM                  91
-     C                   IF        NOT *IN90 OR NOT *IN91
+     C     '0123456789'  CHECK     CDD                                    90
+     C     '0123456789'  CHECK     CMM                                    91
+     C                   IF        *IN90 OR *IN91
      C                   LEAVESR
      C                   ENDIF
      C                   MOVE      CDD           NDD
@@ -3690,10 +3690,10 @@
      C                   ELSE
      C                   LEAVESR
      C                   ENDIF
-     C                   TESTN                   CDD                  90
-     C                   TESTN                   CMM                  91
-     C                   TESTN                   CYY                  92
-     C                   IF        NOT *IN90 OR NOT *IN91 OR NOT *IN92
+     C     '0123456789'  CHECK     CDD                                    90
+     C     '0123456789'  CHECK     CMM                                    91
+     C     '0123456789'  CHECK     CYY                                    92
+     C                   IF        *IN90 OR *IN91 OR *IN92
      C                   LEAVESR
      C                   ENDIF
      C                   MOVE      CDD           NDD

@@ -30,7 +30,11 @@ function sources(name) {
 }
 
 class Session {
-  constructor({ program, library, user, makeDb }) {
+  /**
+   * makeDb(library) -> bridge, makeIO(meta, progFiles, db, library) -> file
+   * I/O: replacements for tests (default: lib/db Bridge and lib/nativeio).
+   */
+  constructor({ program, library, user, makeDb, makeIO }) {
     this.id = crypto.randomBytes(8).toString('hex');
     this.program = String(program || '').toUpperCase();
     if (!programs[this.program]) throw Object.assign(new Error(`program ${this.program} is not available`), { status: 404 });
@@ -43,6 +47,7 @@ class Session {
       this.user = u;
     }
     this.makeDb = makeDb || ((lib) => new Bridge(lib));
+    this.makeIO = makeIO || ((meta, progFiles, db, lib) => new NativeIO(db, lib, meta.files, meta.formats, progFiles));
     this.ended = false;
     this.error = null;
     this.created = Date.now();
@@ -56,7 +61,7 @@ class Session {
     const info = await this.db.start();
     const user = this.user || (info && info.user) || 'NODEJS';
     this.display = new Display(src.dspf, src.msgfs);
-    this.io = new NativeIO(this.db, this.library, src.meta.files, src.meta.formats, src.p.module.FILES);
+    this.io = this.makeIO(src.meta, src.p.module.FILES, this.db, this.library);
     this.rt = new Runtime(src.p.module, {
       display: this.display,
       nativeio: this.io,

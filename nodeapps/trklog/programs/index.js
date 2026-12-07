@@ -14,4 +14,10 @@ module.exports = {
     msgfs: { TLLOADM: path.join(REPO, 'trklog/tlloadm.msgf') },
     ddsDir: path.join(REPO, 'trklog/qddssrc'),
   },
+  TLDEPTR: {
+    module: require('./tldeptr'),
+    dspf: path.join(REPO, 'trklog/qddssrc/tldeptd.dspf'),
+    msgfs: { TLDEPTM: path.join(REPO, 'trklog/tldeptm.msgf') },
+    ddsDir: path.join(REPO, 'trklog/qddssrc'),
+  },
 };

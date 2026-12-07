@@ -16,9 +16,10 @@ The module has:
 
 Two programs built on top of this data are part of this module, each with
 its own section below: the Linehaul Load Builder (`TLLOADR`, cfdemo menu
-option 12) and the Departure Schedule Board (`TLDEPTR`, option 13). The
-Node.js edition of TLLOADR lives in `nodeapps/trklog/`; its IBM i launcher
-`TLLOADND` (option 14) is built here, see the last section.
+option 12) and the Departure Schedule Board (`TLDEPTR`, option 13). Their
+Node.js editions live in `nodeapps/trklog/`; their IBM i launchers
+`TLLOADND` (option 14) and `TLDEPTND` (option 15) are built here, see the
+last two sections.
 Everything the programs need to know about the data is in
 [docs/DATA-DICTIONARY.md](docs/DATA-DICTIONARY.md).
 
@@ -337,3 +338,20 @@ codermake trklog/tlloadnd.pgm     # also builds tlloadndd.file
 The Node.js edition needs the TL* files journaled (it keeps record locks
 under commitment control) and never runs against `AIDEMOBASE`.
 
+## Departure Schedule Board, Node.js edition (TLDEPTND)
+
+The same Node.js server runs a Node.js edition of TLDEPTR, generated from
+`qrpglesrc/tldeptr.rpgle` by the same converter, that behaves the same screen
+for screen and record for record, commitment control and record locks
+included (`nodeapps/trklog/docs/TLDEPTR-NODE.md` has the details, the
+recorded RPG flows and the differential against the RPG). Program `TLDEPTND`
+(display file `TLDEPTND`, an EJS screen with assets in
+`htdocs/profoundui/userdata/ui/tldeptnd/`) is cfdemo menu option 15 and works
+like `TLLOADND`: the board in an iframe on the library it runs from and as
+the signed-on user profile, back to the menu when the program ends, with the
+program's error message if it ended with one. Its build targets follow
+TLLOADND's at the end of `Rules.mk`:
+
+```bash
+codermake trklog/tldeptnd.pgm     # also builds tldeptnd.file
+```

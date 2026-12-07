@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * rpg2js - converts a fixed-form RPG IV program (the subset TLLOADR uses)
- * statement by statement into a JavaScript module for lib/rpg.js.
+ * rpg2js - converts a fixed-form RPG IV program (the subset the trklog
+ * programs TLLOADR and TLDEPTR use) statement by statement into a
+ * JavaScript module for lib/rpg.js.
  *
- *   node tools/rpg2js.js <source.rpgle> <out.js>
+ *   node tools/rpg2js.js [--subroutines] <source.rpgle> <out.js>
+ *
+ * --subroutines also exposes the subroutines as main.subroutines, so unit
+ * tests can run one of them on a Runtime (test/tldeptr-calc.test.js).
  *
  * The output keeps the program's structure: one async function per BEGSR
  * with the same name, the same statements in the same order, the same
@@ -24,6 +28,7 @@ function parseF(lines) {
   const files = {};
   let cur = null;
   for (const l of lines) {
+    if (col(l, 7, 7) === '*') continue;
     const name = col(l, 7, 16).trim();
     const kw = col(l, 44, 80).trim();
     if (name) {
@@ -38,6 +43,12 @@ function parseF(lines) {
       if (m[1].toUpperCase() === 'RENAME') cur.rename[m[2].toUpperCase()] = m[3].toUpperCase();
       else cur.sfile[m[2].toUpperCase()] = m[3].toUpperCase();
     }
+    // keys only written when used, so a program without them converts as before
+    const pm = /\bPREFIX\(\s*(\w+)\s*\)/i.exec(kw);
+    if (pm) cur.prefix = pm[1].toUpperCase();
+    if (/\bUSROPN\b/i.test(kw)) cur.usropn = true;
+    const cm = /\bCOMMIT(?:\(\s*(\w+)\s*\))?/i.exec(kw);
+    if (cm) cur.commit = cm[1] ? cm[1].toUpperCase() : true;
   }
   return files;
 }
@@ -103,6 +114,7 @@ function parseD(lines) {
     }
     if (kws.DIM) def.dim = Number(kws.DIM);
     if (kws.CTDATA) def.ctdata = true;
+    if (kws.ALT) def.alt = String(kws.ALT).trim().toUpperCase();
     if (kws.INZ !== undefined && kws.INZ !== true) {
       const z = String(kws.INZ);
       if (z.startsWith("'")) def.inz = z.slice(1, -1).replace(/''/g, "'");
@@ -237,7 +249,10 @@ class Expr {
       return `$.editw('${nameTok.v}', ${JSON.stringify(w)})`;
     }
     if (b === '%TRIML') { const a = this.args(); return `$.triml(${a[0]})`; }
+    if (b === '%TRIMR') { const a = this.args(); return `$.trimr(${a[0]})`; }
     if (b === '%TRIM') { const a = this.args(); return `$.trim(${a[0]})`; }
+    if (b === '%CHAR') { const a = this.args(); return `$.char(${a[0]})`; }
+    if (b === '%OPEN') { const a = this.rawArgs(); return `$.isOpen('${a[0]}')`; }
     throw new Error('unsupported built-in ' + b);
   }
 }
@@ -310,6 +325,11 @@ function convert(src, opts) {
     if (m) return `['${m[1]}', ${expr(m[2])}]`;
     return `'${s}'`;
   };
+  /** Resulting indicators as an argument: '' when there are none. */
+  const indArg = (st) => {
+    const o = Object.entries(st.inds || {}).filter(([, x]) => x);
+    return o.length ? `, { ${o.map(([k, x]) => `${k}: '${x.toUpperCase()}'`).join(', ')} }` : '';
+  };
   const keyOf = (s) => {
     s = s.trim();
     if (klists[s.toUpperCase()]) return `[${klists[s.toUpperCase()].map((k) => `v.${k}`).join(', ')}]`;
@@ -345,6 +365,8 @@ function convert(src, opts) {
     stmts.push({
       n, f1: col(l, 12, 25).trim(), op: op.toUpperCase(), f2: col(l, 36, 49).trim(), res: col(l, 50, 63).trim(),
       x2: col(l, 36, 80).trim(),
+      // resulting indicators (fixed-form operations only): HI, LO, EQ
+      inds: { hi: col(l, 71, 72).trim(), lo: col(l, 73, 74).trim(), eq: col(l, 75, 76).trim() },
     });
   }
 
@@ -418,15 +440,28 @@ function convert(src, opts) {
       case 'ENDSL': selects.pop(); indent--; E('}', n); break;
       case 'MOVEL': E(`$.movel(${target(s.res)}, ${operand(s.f2)}, ${ext === 'P'});`, n); break;
       case 'MOVE':
-        if (/^\*ISO/i.test(s.f1)) E(`$.moveDate(${target(s.res)}, ${operand(s.f2)}, '${s.f1.toUpperCase()}');`, n);
+        if (/^\*ISO/i.test(s.f1) && defs[s.res.toUpperCase()] && defs[s.res.toUpperCase()].t !== 'D') {
+          // date -> number (YYYYMMDD)
+          E(`$.moveFromDate(${target(s.res)}, ${operand(s.f2)}, '${s.f1.toUpperCase()}');`, n);
+        } else if (/^\*ISO/i.test(s.f1)) E(`$.moveDate(${target(s.res)}, ${operand(s.f2)}, '${s.f1.toUpperCase()}');`, n);
         else E(`$.move(${target(s.res)}, ${operand(s.f2)}, ${ext === 'P'});`, n);
         break;
+      case 'MOVEA': E(`$.movea(${target(s.res)}, '${s.f2.toUpperCase()}', ${ext === 'P'});`, n); break;
+      case 'ADD': case 'SUB':
+        E(`$.${op === 'ADD' ? 'addop' : 'subop'}(${target(s.res)}, ${s.f1 ? operand(s.f1) : 'null'}, ${operand(s.f2)}${ext === 'H' ? ', true' : ''});`, n);
+        break;
+      case 'LOOKUP': {
+        const lm = /^(\w+)(?:\((\w+)\))?$/.exec(s.f2.trim().toUpperCase());
+        E(`$.lookup(${operand(s.f1)}, '${lm[1]}', ${lm[2] ? `'${lm[2]}'` : 'null'}${indArg(s) || ', {}'});`, n);
+        break;
+      }
+      case 'TESTN': E(`$.testn(${operand(s.res)}${indArg(s) || ', {}'});`, n); break;
       case 'Z-ADD': E(`$.zadd(${target(s.res)}, ${operand(s.f2)}${ext === 'H' ? ', true' : ''});`, n); break;
       case 'MULT': E(`$.mult(${target(s.res)}, ${operand(s.f1)}, ${operand(s.f2)}${ext === 'H' ? ', true' : ''});`, n); break;
       case 'DIV': E(`$.divop(${target(s.res)}, ${operand(s.f1)}, ${operand(s.f2)});`, n); break;
       case 'MVR': E(`$.mvr(${target(s.res)});`, n); break;
       case 'EVAL': {
-        const em = /^(\w+(?:\([^=]*\))?)\s*=\s*(.+)$/.exec(s.x2);
+        const em = /^(\*?\w+(?:\([^=]*\))?)\s*=\s*(.+)$/.exec(s.x2);
         if (!em) throw new Error(`line ${n}: EVAL form: ${s.x2}`);
         E(`$.eval(${target(em[1])}, ${expr(em[2])}${ext === 'H' ? ', true' : ''});`, n);
         break;
@@ -442,7 +477,16 @@ function convert(src, opts) {
         break;
       }
       case 'CHECKR': E(`$.checkr(${target(s.res)}, ${operand(s.f1)}, ${operand(s.f2)});`, n); break;
-      case 'TEST': E(`$.testDate(${operand(s.res)}, '${s.f1.toUpperCase()}');`, n); break;
+      case 'CHECK':
+        if (s.f2.includes(':')) throw new Error(`line ${n}: CHECK with a start position`);
+        E(`$.check(${s.res ? target(s.res) : 'null'}, ${operand(s.f1)}, ${operand(s.f2)}${indArg(s) || ', {}'});`, n);
+        break;
+      case 'TEST': E(`$.testDate(${operand(s.res)}, '${s.f1.toUpperCase()}'${indArg(s)});`, n); break;
+      case 'ADDDUR': {
+        const [dv, unit] = s.f2.split(':');
+        E(`$.adddur(${target(s.res)}, ${operand(s.f1)}, ${operand(dv)}, '${unit.trim().toUpperCase()}');`, n);
+        break;
+      }
       case 'SUBDUR': {
         const [r, unit] = s.res.split(':');
         E(`$.subdur(${target(r)}, ${operand(s.f1)}, ${operand(s.f2)}, '${unit.toUpperCase()}');`, n);
@@ -452,6 +496,11 @@ function convert(src, opts) {
       case 'CLEAR': E(`$.clearFormat('${s.res.toUpperCase()}');`, n); break;
       case 'CHAIN': E(`await $.chain(${keyOf(s.f1)}, '${s.f2.toUpperCase()}', '${ext}');`, n); break;
       case 'SETLL': E(`await $.setll(${/^\*LOVAL$/i.test(s.f1) ? "$.fig('*LOVAL')" : keyOf(s.f1)}, '${s.f2.toUpperCase()}');`, n); break;
+      case 'SETGT': E(`await $.setgt(${keyOf(s.f1)}, '${s.f2.toUpperCase()}');`, n); break;
+      case 'OPEN': E(`await $.open('${s.f2.toUpperCase()}', '${ext}');`, n); break;
+      case 'CLOSE': E(`await $.close('${s.f2.toUpperCase()}', '${ext}');`, n); break;
+      case 'COMMIT': E(`await $.commit('${ext}');`, n); break;
+      case 'ROLBK': E(`await $.rolbk('${ext}');`, n); break;
       case 'READE': E(`await $.reade(${keyOf(s.f1)}, '${s.f2.toUpperCase()}');`, n); break;
       case 'READ': E(`await $.read('${s.f2.toUpperCase()}');`, n); break;
       case 'READC': E(`$.readc('${s.f2.toUpperCase()}');`, n); break;
@@ -464,17 +513,17 @@ function convert(src, opts) {
       }
       case 'UPDATE': E(`await $.update('${s.f2.toUpperCase()}', '${ext}');`, n); break;
       case 'DELETE': E(`await $.delete('${s.f2.toUpperCase()}', '${ext}');`, n); break;
-      case 'UNLOCK': E(`await $.unlock('${s.f2.toUpperCase()}');`, n); break;
+      case 'UNLOCK': E(`await $.unlock('${s.f2.toUpperCase()}'${ext ? `, '${ext}'` : ''});`, n); break;
       case 'CALL': {
         s.parms = [];
-        E(`await $.call(${operand(s.f2)}, []);`, n);
+        E(`await $.call(${operand(s.f2)}, []${ext ? `, '${ext}'` : ''});`, n);
         break;
       }
       case 'PARM': {
         // appended to the CALL's parameter list
         const last = curBody[curBody.length - 1];
         const pm = s.res.toUpperCase();
-        curBody[curBody.length - 1] = last.replace(/\[(.*?)\]\);(  \/\/ \d+)?$/, (all, inner, cmt) => `[${inner ? inner + ', ' : ''}'${pm}']);${cmt || ''}`);
+        curBody[curBody.length - 1] = last.replace(/\[(.*?)\](, '[A-Z]+')?\);(  \/\/ \d+)?$/, (all, inner, e, cmt) => `[${inner ? inner + ', ' : ''}'${pm}']${e || ''});${cmt || ''}`);
         break;
       }
       default:
@@ -533,6 +582,12 @@ function convert(src, opts) {
   for (const l of mainBody) o.push('  ' + l);
   o.push('  }');
   o.push('');
+  if (opts.subroutines) {
+    // for unit tests of single subroutines (npm run convert passes --subroutines)
+    o.push('  main.subroutines = {');
+    for (const sb of subs) o.push(`    ${sb.name},`);
+    o.push('  };');
+  }
   o.push('  return main;');
   o.push('}');
   o.push('');
@@ -541,8 +596,10 @@ function convert(src, opts) {
 }
 
 if (require.main === module) {
-  const [src, dst] = process.argv.slice(2);
-  if (!src || !dst) { console.error('usage: rpg2js <source.rpgle> <out.js>'); process.exit(2); }
+  const argv = process.argv.slice(2);
+  const subroutines = argv.includes('--subroutines');
+  const [src, dst] = argv.filter((a) => a !== '--subroutines');
+  if (!src || !dst) { console.error('usage: rpg2js [--subroutines] <source.rpgle> <out.js>'); process.exit(2); }
   const repo = path.resolve(__dirname, '../../..');
   const lib = path.dirname(path.dirname(path.resolve(src)));
   const dds = require('../lib/dds');
@@ -557,8 +614,8 @@ if (require.main === module) {
     throw new Error('DDS not found for ' + f.name);
   };
   const text = fs.readFileSync(src, 'utf8');
-  const title = (/^\s*\*\s*(\w+ - .+)$/m.exec(text) || [, path.basename(src)])[1].trim();
-  const js = convert(text, { formatOf, srcRel: path.relative(repo, path.resolve(src)), title });
+  const title = (/^\s*[Hh]?\*\s*(\w+ - .+)$/m.exec(text) || [, path.basename(src)])[1].trim();
+  const js = convert(text, { formatOf, srcRel: path.relative(repo, path.resolve(src)), title, subroutines });
   fs.writeFileSync(dst, js);
   console.log(`${dst}: ${js.split('\n').length} lines`);
 }

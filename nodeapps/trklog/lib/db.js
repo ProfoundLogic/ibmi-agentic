@@ -5,7 +5,8 @@
  * Spawns `ssh -T dev ... node bridge.js <LIB>` and speaks newline JSON.
  * One Bridge per 5250 session (as each RPG session is its own job).  The
  * bridge holds named connections (bridge/bridge.js): "main" autocommits,
- * "L:<FILE>" connections keep record locks under commitment control.
+ * "L:<FILE>" connections keep record locks, "C" is commitment control,
+ * where a read for update is a hold (a FOR UPDATE cursor kept open).
  */
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
@@ -95,6 +96,16 @@ class Bridge {
   async exec(sql, params = [], conn) { await this.start(); return (await this.send({ sql, params, ...(conn ? { conn } : {}) })).count; }
   async commit(conn) { await this.start(); await this.send({ op: 'commit', ...(conn ? { conn } : {}) }); }
   async rollback(conn) { await this.start(); await this.send({ op: 'rollback', ...(conn ? { conn } : {}) }); }
+  /** Lock one row with a FOR UPDATE cursor left open on it (see bridge.js); rows: [] or [row]. */
+  async hold(key, sql, params = [], conn) {
+    await this.start();
+    const r = await this.send({ op: 'hold', key, sql, params, ...(conn ? { conn } : {}) });
+    // an older bridge.js runs the statement as a plain query: no lock is kept
+    if (r.held === undefined) throw new Error('the database bridge on the IBM i does not support record holds: deploy it again (bridge/deploy.sh)');
+    return r.rows;
+  }
+  /** Close the hold: the row is free again unless it was changed. */
+  async release(key, conn) { await this.start(); await this.send({ op: 'release', key, ...(conn ? { conn } : {}) }); }
 
   /**
    * End the bridge at once: no request is accepted from now on, pending

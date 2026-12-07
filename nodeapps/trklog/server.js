@@ -7,6 +7,12 @@
  *   POST /api/5250/<session>/put           raw Genie POST string -> { screen } | { screen:null, ended:true }
  *   GET  /api/5250/<session>/screen        { screen } (or { screen:null, ended:true })
  *   POST /api/5250/<session>/end           { ended:true }
+ *
+ * A session that has ended (F3, error, end, idle timeout) is remembered for
+ * a while (lib/sessions.js, TRKLOG_ENDED_KEEP_MINUTES, default 360): end
+ * on it answers {ended:true} and screen/put {screen:null, ended:true}
+ * instead of 404, so ending a session twice is harmless.
+ * An id that was never issued is 404.
  *   GET  /                                 browser view: 24x80 terminal (public/)
  *
  * The screen object is the Genie "5250" object reduced to buffer, layers,
@@ -21,6 +27,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Session } = require('./lib/session');
+const { Sessions } = require('./lib/sessions');
 const programs = require('./programs');
 
 const PORT = Number(process.env.PORT || 8472);
@@ -29,7 +36,7 @@ const DEFAULT_LIBRARY = (process.env.TRKLOG_LIBRARY || process.env.IBMI_BUILD_LI
 const IDLE_MS = Number(process.env.TRKLOG_IDLE_MINUTES || 120) * 60000;
 const PUBLIC = path.join(__dirname, 'public');
 
-const sessions = new Map();
+const sessions = new Sessions({ keepMs: Number(process.env.TRKLOG_ENDED_KEEP_MINUTES || 360) * 60000 });
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
@@ -89,6 +96,7 @@ async function handle(req, res) {
   const m = /^\/api\/5250\/([0-9a-f]+)\/(put|screen|end)$/.exec(p);
   if (m) {
     const s = sessions.get(m[1]);
+    if (!s && sessions.wasEnded(m[1])) return send(res, 200, m[2] === 'end' ? { ended: true } : { screen: null, ended: true });
     if (!s) return send(res, 404, { error: 'session not found' });
     if (m[2] === 'screen') return send(res, 200, s.screen());
     if (req.method !== 'POST') return send(res, 405, { error: 'use POST' });

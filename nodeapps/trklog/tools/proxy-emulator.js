@@ -2,14 +2,17 @@
 'use strict';
 /*
  * Local stand-in for "CoderFlow task proxy + Genie page", to test the
- * TLLOADND launcher screen without an IBM i or a browser session:
+ * launcher screens (TLLOADND, TLDEPTND) without an IBM i or a browser
+ * session:
  *
  *   /tasks/<id>/vscode/proxy/<port>/<path>   forwarded to 127.0.0.1:<port>/<path>,
  *                                            like the CoderFlow task proxy
  *                                            (502 when nothing listens, or
  *                                            when switched "down")
- *   /tasks/<id>/genie?datalib=LIB[&usrprf=U] a Genie-like page showing the
- *                                            launcher's EJS screen: loads the
+ *   /tasks/<id>/genie?datalib=LIB[&usrprf=U][&screen=tldeptnd]
+ *                                            a Genie-like page showing the
+ *                                            launcher's EJS screen (default
+ *                                            tlloadnd): loads the
  *                                            screen JS first, renders the
  *                                            template afterwards (as Profound
  *                                            UI does) and records pui.submit()
@@ -17,8 +20,8 @@
  *   /profoundui/userdata/ui/...              the repo's htdocs assets
  *   /__emulator/down, /__emulator/up         make the proxy fail / work
  *
- * The launcher's own files are used unchanged (template, css, js from
- * htdocs/profoundui/userdata/ui/tlloadnd).
+ * The launchers' own files are used unchanged (template, css, js from
+ * htdocs/profoundui/userdata/ui/tlloadnd and .../tldeptnd).
  *
  *   node tools/proxy-emulator.js [--port 8479]
  */
@@ -29,7 +32,9 @@ const path = require('node:path');
 const args = process.argv.slice(2);
 const PORT = Number(args[args.indexOf('--port') + 1] || 0) || 8479;
 const HTDOCS = path.resolve(__dirname, '../../../htdocs');
-const SCREEN = '/profoundui/userdata/ui/tlloadnd';
+const UI = '/profoundui/userdata/ui';
+// launcher screens: asset directory and the base name of its .ejs/.css/.js
+const SCREENS = { tlloadnd: 'launch', tldeptnd: 'tldeptnd' };
 const MIME = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ejs': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8' };
 let down = false;
 
@@ -53,11 +58,13 @@ function renderEjs(src, locals) {
   return new Function('__esc', ...names, code)(esc, ...names.map((n) => locals[n]));
 }
 
-function geniePage(datalib, usrprf) {
-  const html = renderEjs(fs.readFileSync(path.join(HTDOCS, SCREEN, 'launch.ejs'), 'utf8'), { datalib, usrprf, action: '', errmsg: '' });
+function geniePage(screen, datalib, usrprf) {
+  const dir = `${UI}/${screen}`;
+  const base = SCREENS[screen];
+  const html = renderEjs(fs.readFileSync(path.join(HTDOCS, dir, base + '.ejs'), 'utf8'), { datalib, usrprf, action: '', errmsg: '' });
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>Genie (emulated) - TLLOADND</title>
-<link rel="stylesheet" href="${SCREEN}/launch.css">
+<html><head><meta charset="utf-8"><title>Genie (emulated) - ${screen.toUpperCase()}</title>
+<link rel="stylesheet" href="${dir}/${base}.css">
 <style>[id="5250"] div { z-index: 10; white-space: nowrap; padding: 1px; } /* the Genie skin rule */</style>
 </head><body>
 <div id="5250"></div>
@@ -65,7 +72,7 @@ function geniePage(datalib, usrprf) {
   window.__submits = [];
   window.pui = { submit: function (o) { window.__submits.push(o); document.getElementById('5250').setAttribute('data-submitted', JSON.stringify(o)); } };
 </script>
-<script src="${SCREEN}/launch.js"></script>
+<script src="${dir}/${base}.js"></script>
 <script>
   // Profound UI renders the template after the screen JavaScript has run
   setTimeout(function () { document.getElementById('5250').innerHTML = ${JSON.stringify(html)}; }, 150);
@@ -92,8 +99,10 @@ http.createServer((req, res) => {
   let m = /^\/tasks\/[^/]+\/vscode\/proxy\/(\d+)(\/.*)?$/.exec(p);
   if (m) return proxy(req, res, Number(m[1]), (m[2] || '/') + url.search);
   if (/^\/tasks\/[^/]+\/genie$/.test(p)) {
+    const screen = (url.searchParams.get('screen') || 'tlloadnd').toLowerCase();
+    if (!SCREENS[screen]) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('unknown screen'); }
     res.writeHead(200, { 'Content-Type': MIME['.html'] });
-    return res.end(geniePage((url.searchParams.get('datalib') || '').toUpperCase(), (url.searchParams.get('usrprf') || '').toUpperCase()));
+    return res.end(geniePage(screen, (url.searchParams.get('datalib') || '').toUpperCase(), (url.searchParams.get('usrprf') || '').toUpperCase()));
   }
   if (p === '/__emulator/down') { down = true; res.writeHead(200); return res.end('down'); }
   if (p === '/__emulator/up') { down = false; res.writeHead(200); return res.end('up'); }
@@ -107,4 +116,4 @@ http.createServer((req, res) => {
   }
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('not found');
-}).listen(PORT, '127.0.0.1', () => console.log(`proxy emulator on http://127.0.0.1:${PORT}/tasks/<id>/genie?datalib=LIB`));
+}).listen(PORT, '127.0.0.1', () => console.log(`proxy emulator on http://127.0.0.1:${PORT}/tasks/<id>/genie?datalib=LIB[&screen=tldeptnd]`));

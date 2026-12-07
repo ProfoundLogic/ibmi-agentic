@@ -74,3 +74,17 @@ test('CAT with blanks; without (P) the old trailing characters stay', () => {
   r.$.cat('A10', 'AB', 'CD', 0, false);
   assert.equal(r.v.A10, 'ABCDXXXXXX');
 });
+
+test('CHECK: first character not in the comparator; EQ indicator when found', () => {
+  const rt = new Runtime({ FILES: {}, DSS: {}, CONSTS: {}, CTDATA: {}, KLISTS: {}, DEFS: { POS: { t: 'P', len: 3, dec: 0 } }, program: () => async () => {} }, { display: null });
+  const $ = rt.$;
+  $.check(null, '0123456789', '12', { eq: '90' });
+  assert.equal(rt.in['90'], false);
+  $.check(null, '0123456789', '1A', { eq: '90' });
+  assert.equal(rt.in['90'], true);
+  $.check('POS', '0123456789', '2026', {});
+  assert.equal(D.cmp(rt.v.POS, D.dec('0')), 0);
+  $.check('POS', '0123456789', '20 6', { eq: '91' });
+  assert.equal(D.cmp(rt.v.POS, D.dec('3')), 0);
+  assert.equal(rt.in['91'], true);
+});

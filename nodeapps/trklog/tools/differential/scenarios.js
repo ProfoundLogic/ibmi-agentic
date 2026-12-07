@@ -1,6 +1,7 @@
 'use strict';
 /*
- * Differential scenarios: each starts from trklog/tools/reset-trklog.sh,
+ * Differential scenarios of the Load Builder (run.js --program TLLOADR,
+ * the default): each starts from trklog/tools/reset-trklog.sh,
  * calls TLLOADR and replays the same keys on the RPG (Genie) and the
  * Node.js edition (API).  A step is either a Genie POST string or a
  * function of the current screen that returns one, so "option 1 on the
@@ -11,20 +12,23 @@
  * Seed archetypes: trklog/docs/TLLOADR-SPEC.md section 15.
  */
 const { inputs, home, post, rowOf } = require('./screen');
+const { describe } = require('./fingerprint');
 
 const AID = { ENTER: 241, F3: 51, F4: 52, F5: 53, F6: 54, F7: 55, F9: 57, F10: 58, F11: 59, F12: 60, PGUP: 244, PGDN: 245 };
 
 /** Header: fill site, date, line (any omitted value is left as on screen) and press a key. */
-const hdr = (site, date, line, aid = AID.ENTER, at) => (s) => {
+const hdr = (...a) => describe('hdr', a, hdrStep(...a));
+const hdrStep = (site, date, line, aid = AID.ENTER, at) => (s) => {
   const f = {};
   if (site !== undefined) f[0] = site;
   if (date !== undefined) f[1] = date;
   if (line !== undefined) f[2] = line;
   return post(f, at || { row: 5, col: 33 }, aid);
 };
-const key = (aid, at) => (s) => post({}, at || home(s), aid);
+const key = (aid, at) => describe('key', [aid, at], (s) => post({}, at || home(s), aid));
 /** Option `opt` on the row showing `text` (pool, windows). */
-const pick = (text, opt = '1', aid = AID.ENTER) => (s) => {
+const pick = (...a) => describe('pick', a, pickStep(...a));
+const pickStep = (text, opt = '1', aid = AID.ENTER) => (s) => {
   const r = rowOf(s, text);
   if (!r) throw new Error(`"${text}" not on screen`);
   const f = inputs(s).find((x) => x.absRow === r);
@@ -32,12 +36,14 @@ const pick = (text, opt = '1', aid = AID.ENTER) => (s) => {
   return post({ [f.idx]: opt }, { row: f.absRow, col: f.absCol }, aid);
 };
 /** Option on the first row of the top layer. */
-const first = (opt = '1') => (s) => {
+const first = (...a) => describe('first', a, firstStep(...a));
+const firstStep = (opt = '1') => (s) => {
   const f = inputs(s)[0];
   return post({ [f.idx]: opt }, { row: f.absRow, col: f.absCol }, AID.ENTER);
 };
 /** Several options at once on the pool page. */
-const opts = (pairs, aid = AID.ENTER) => (s) => {
+const opts = (...a) => describe('opts', a, optsStep(...a));
+const optsStep = (pairs, aid = AID.ENTER) => (s) => {
   const fields = {};
   let at = home(s);
   for (const [text, opt] of pairs) {
@@ -54,7 +60,7 @@ const expect = (step, text) => ({ post: step, expect: text });
 /** An SQL statement between two keys, on both sides ({LIB}: the library). */
 const sql = (text) => ({ sql: text });
 /** Reply to the Display Program Messages inquiry. */
-const reply = (value) => () => post({ 0: value }, { row: 20, col: 18 }, AID.ENTER);
+const reply = (value) => describe('reply', [value], () => post({ 0: value }, { row: 20, col: 18 }, AID.ENTER));
 const ADDED1 = 'Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.';
 const toPool = (site, date, line) => [hdr(site, date, line)];
 const trailer = (plate) => [key(AID.F6), pick(plate)];
@@ -440,7 +446,45 @@ module.exports = [
       key(AID.F3),
     ],
   },
+  {
+    // SSTATO with DSPATR(HI) (53, in the draft) and COLOR(RED) (54, not
+    // loadable) both on: the colour replaces the high-intensity bit
+    name: 'draft-row-not-loadable',
+    title: 'A draft shipment held from SQL, then option 5: the row is "In carico" (53) and not loadable (54), red',
+    steps: [
+      ...toPool('mi1', '04/12/2026', 'mi1-rm1'),
+      ...trailer('XE108JP'),
+      opts([['261201043', '1']]),
+      sql("update {LIB}/TLSHIP set SHSTAT = 'H' where SHSHIP = 261201043"),
+      pick('261201043', '5'),
+      expect(key(AID.F12), /261201043.*In carico/),
+      key(AID.F3),
+    ],
+  },
+  {
+    // REVIEW has no ROLLUP/ROLLDOWN and no subfile: with a message on line
+    // 24 the device rolls the message subfile wherever the cursor is (one
+    // message: past its end), as TLDEPTR's schedule screen does
+    name: 'review-message-roll',
+    title: 'Review with one message (F11, no prohibited pair): Page Down/Up in the body and on line 24, Enter clears it',
+    steps: [
+      ...toPool('mi1', '04/12/2026', 'mi1-ce1'),
+      ...trailer('XE226AA'),
+      opts([['261200934', '1'], ['261200935', '1']]),
+      key(AID.F10),
+      expect(key(AID.F11), 'Nel carico non ci sono coppie di etichette vietate'),
+      key(AID.PGDN, { row: 9, col: 2 }),
+      key(AID.PGUP, { row: 9, col: 2 }),
+      key(AID.PGDN, { row: 24, col: 2 }),
+      key(AID.ENTER),
+      key(AID.PGDN, { row: 9, col: 2 }),
+      key(AID.F12),
+      key(AID.F3),
+    ],
+  },
 ];
 
+module.exports.tables = ['TLCTL', 'TLTRIP', 'TLTRPL', 'TLSHIP'];
+module.exports.userCheck = true;
 module.exports.AID = AID;
 module.exports.helpers = { hdr, key, pick, first, opts, expect, sql, reply, toPool, trailer };

@@ -36,9 +36,11 @@ const RNQ = {
 // the hardware detects arrive as machine exceptions (MCH) and the RPG
 // runtime maps them to its status: a numeric overflow is MCH1210 although
 // the inquiry is RNQ0103 (verified on the RPG, differential scenario
-// error-inquiry); a fixed-point divide by zero is MCH1211.  Errors the RPG
-// runtime detects itself (RNX0112, RNX0121, RNX1255) keep their RNX id.
-const SIGNALLED = { 102: 'MCH1211', 103: 'MCH1210' };
+// error-inquiry).  Errors the RPG runtime detects itself keep their RNX
+// id: RNX0112, RNX0121, RNX1255, and a divide by zero, which RPG tests for
+// before it divides: RNX0102, not MCH1211 (verified on the RPG,
+// differential scenario divide-by-zero-cancel of TLDEPTR).
+const SIGNALLED = { 103: 'MCH1210' };
 
 function isFunctionCheck(err) {
   return !!(err && err.rpgStatus && RNQ[err.rpgStatus]);

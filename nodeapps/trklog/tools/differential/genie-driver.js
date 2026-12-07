@@ -5,6 +5,8 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { libraryList, checkJobLibrary } = require('../genie-libl');
+
 const SKILL = process.env.GENIE_SKILL_DIR ||
   path.join(process.env.HOME, '.claude/skills/ibmi-interactive-session');
 
@@ -21,28 +23,42 @@ class GenieSession {
   screen(raw) { return raw && raw['5250'] ? raw['5250'] : null; }
   text(raw) { const s = this.screen(raw); return s ? s.buffer.join('\n') : ''; }
 
-  // Start, skip the program-messages notice, call the program from the
-  // cfdemo menu command line (the MENU built into the task library).
-  startProgram(cmd) {
+  // Start and skip the program-messages notice: the cfdemo menu (the MENU
+  // built into the task library, with a command line).
+  toMenu() {
     let raw = this.start();
     for (let i = 0; i < 3 && /Display Program Messages/.test(this.text(raw)); i++) {
       raw = this.put('crow=1&ccol=1&aid=241');
     }
     if (!/Agentic Coding Demo Menu/.test(this.text(raw))) throw new Error('menu not reached:\n' + this.text(raw));
-    return this.put('0=' + encodeURIComponent(cmd) + '&crow=22&ccol=7&aid=241');
+    return raw;
   }
 
-  // F3 until the menu shows, then sign off and end.
+  /** From the menu: reject unless this job runs against `lib` (genie-libl.js). */
+  async checkLibrary(lib) {
+    return checkJobLibrary(libraryList((post) => this.screen(this.put(post))), lib);
+  }
+
+  /** From the menu: run a command on its command line. */
+  call(cmd) { return this.put('0=' + encodeURIComponent(cmd) + '&crow=22&ccol=7&aid=241'); }
+
+  startProgram(cmd) { this.toMenu(); return this.call(cmd); }
+
+  // Unwind to the menu (F12 closes a window or prompt, F3 ends a program),
+  // sign off and end; the session is ended even when a step fails.
   signOff() {
     try {
       let raw = this.get();
-      for (let i = 0; i < 6 && !/Agentic Coding Demo Menu/.test(this.text(raw)); i++) {
+      for (let i = 0; i < 8 && !/Agentic Coding Demo Menu|Sign On/.test(this.text(raw)); i++) {
         const s = this.screen(raw);
-        let r = 1, c = 1;
-        if (s && s.layers.length > 1) { r = s.layers[s.layers.length - 1].row + 1; c = s.layers[s.layers.length - 1].col + 2; }
-        raw = this.put(`crow=${r}&ccol=${c}&aid=` + (i % 2 ? 60 : 51));
+        if (!s) break;
+        const win = s.layers.length > 1 ? s.layers[s.layers.length - 1] : null;
+        const at = win ? `crow=${win.row + 1}&ccol=${win.col + 2}` : 'crow=1&ccol=1';
+        raw = this.put(`${at}&aid=${win || i % 2 ? 60 : 51}`);
       }
       if (/Agentic Coding Demo Menu/.test(this.text(raw))) this.put('0=90&crow=22&ccol=7&aid=241');
+    } catch (e) {
+      /* the session is ended below */
     } finally { this.end(); }
   }
 }

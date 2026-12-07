@@ -19,7 +19,26 @@
  *  - Genie recognises a window when its right border is not in the last
  *    column; then it is a separate layer with window-relative positions and
  *    the fields under it become output-only.  Otherwise it is flat in layer 0.
- *  - Subfiles with SFLSIZ > SFLPAG page by the system (no program involved).
+ *  - Subfiles with SFLSIZ > SFLPAG page by the system (no program involved);
+ *    with SFLSIZ = SFLPAG the program pages (PAGEDOWN/PAGEUP = ROLLUP/ROLLDOWN).
+ *  - A subfile record may take several lines: the page is SFLPAG records of
+ *    that many lines each.
+ *  - SFLNXTCHG: a record written or updated with it is read again by READC.
+ *  - A message subfile (SFLPGMQ) whose control record has SFLINZ is filled
+ *    from the program message queue when the control record is written.
+ *  - Page Down/Up (ROLLUP/ROLLDOWN) goes, in this order (as recorded from
+ *    the RPG through Genie, test/golden/tldeptr F21-F23):
+ *      1. cursor on the line of a message subfile showing at least one
+ *         message: the device rolls the messages (past either end: "Roll up
+ *         or down past the first or last record in file."), even when the
+ *         record being read has PAGEDOWN/PAGEUP;
+ *      2. the record's own PAGEDOWN/PAGEUP (ROLLUP/ROLLDOWN): the program;
+ *      3. the record's own subfile, shown: the system pages it;
+ *      4. a message subfile showing messages: the device rolls it, wherever
+ *         the cursor is;
+ *      5. otherwise "Function key not allowed.".
+ *  - SFLMSGID on a control record shows that message on the message line
+ *    (of the window, for a window record) while its indicator is on.
  *  - Response keys not defined for the record being read are refused with
  *    "Function key not allowed." and the program never sees them.
  */
@@ -69,8 +88,11 @@ function compileRecord(rec, file) {
     const m = /^C([AF])(\d\d)$/.exec(k.kw);
     if (m) r.keys['F' + Number(m[2])] = { type: 'C' + m[1], ind: Number(k.params[0]), cond: k.ind };
   }
-  r.rollup = has('ROLLUP') ? Number(has('ROLLUP').params[0]) : null;
-  r.rolldown = has('ROLLDOWN') ? Number(has('ROLLDOWN').params[0]) : null;
+  // PAGEDOWN / PAGEUP are the same keys as ROLLUP / ROLLDOWN
+  const up = has('ROLLUP') || has('PAGEDOWN');
+  const down = has('ROLLDOWN') || has('PAGEUP');
+  r.rollup = up ? Number(up.params[0]) : null;
+  r.rolldown = down ? Number(down.params[0]) : null;
   const rc = has('RTNCSRLOC');
   r.rtncsrloc = rc ? rc.params.filter((p) => typeof p === 'string' && p.startsWith('&')).map((p) => p.slice(1).toUpperCase()) : null;
   const mr = has('SFLMSGRCD');
@@ -80,6 +102,10 @@ function compileRecord(rec, file) {
   const rows = rec.fields.filter((f) => f.row).map((f) => f.row);
   r.minRow = rows.length ? Math.min(...rows) : null;
   r.maxRow = rows.length ? Math.max(...rows) : null;
+  // lines one subfile record takes
+  r.lines = r.isSfl && rows.length ? r.maxRow - r.minRow + 1 : 1;
+  r.sflinz = !!has('SFLINZ');
+  r.pgmq = !!has('SFLPGMQ') || rec.fields.some((f) => f.kw.some((k) => k.kw === 'SFLPGMQ'));
   return r;
 }
 
@@ -144,23 +170,40 @@ class Display {
     return f.len;
   }
 
+  /**
+   * The 5250 attribute byte of a field: 0x20 plus RI 0x01, HI 0x02, UL 0x04,
+   * BL 0x08, CS 0x10; HI+UL+RI (0x07) is non-display.  On a colour display
+   * the colour is encoded in the HI, BL and CS bits (WHT = HI, RED = BL,
+   * TRQ = CS, YLW = CS+HI, PNK = CS+BL, BLU = CS+BL+HI), so an active COLOR
+   * replaces whatever DSPATR(HI/BL/CS) set, in any keyword order, and only
+   * RI and UL are added to it (TLLOADD's SSTATO with DSPATR(HI) and
+   * COLOR(RED) both on is 28, not 2A: checked on the RPG, differential
+   * scenario draft-row-not-loadable).  ND keeps the colour bits and sets
+   * the three low bits.  Input fields are underlined.
+   */
   attrOf(f, ind) {
-    let a = 0x20;
+    let bits = 0;
+    let color = null;
+    let nd = false;
     let pc = false;
     for (const k of f.kw) {
       if (!indOn(ind, k.ind)) continue;
-      if (k.kw === 'COLOR') a = (a & 0x07) | (COLORS[k.params[0]] ?? 0x20);
+      if (k.kw === 'COLOR') color = COLORS[k.params[0]] ?? 0x20;
       if (k.kw === 'DSPATR') {
         for (const p of k.params) {
-          if (p === 'RI') a |= 0x01;
-          if (p === 'HI') a |= 0x02;
-          if (p === 'UL') a |= 0x04;
-          if (p === 'ND') a |= 0x07;
+          if (p === 'RI') bits |= 0x01;
+          if (p === 'HI') bits |= 0x02;
+          if (p === 'UL') bits |= 0x04;
+          if (p === 'BL') bits |= 0x08;
+          if (p === 'CS') bits |= 0x10;
+          if (p === 'ND') nd = true;
           if (p === 'PC') pc = true;
         }
       }
     }
-    if (f.usage === 'B' || f.usage === 'I') a |= 0x04;
+    if (f.usage === 'B' || f.usage === 'I') bits |= 0x04;
+    let a = color === null ? 0x20 | bits : (color & 0x3A) | (bits & 0x05);
+    if (nd) a |= 0x07;
     return { attr: a, pc };
   }
 
@@ -229,7 +272,7 @@ class Display {
     if (sflShown && rec.sfl) {
       const s = rec.sfl;
       const top = s.minRow;
-      const bottom = top + (rec.sflpag || 1) - 1;
+      const bottom = top + (rec.sflpag || 1) * s.lines - 1;
       r1 = r1 === null ? top : Math.min(r1, top);
       r2 = r2 === null ? bottom : Math.max(r2, bottom);
     }
@@ -248,7 +291,7 @@ class Display {
       const r = sf.recs.get(rrn);
       if (!r) break;
       for (const f of this.shown(s, r.ind)) {
-        const fld = this.makeField({ ...f, row: f.row + i }, s, (n) => r.vals[n], r.ind, { sfl: s.name, rrn });
+        const fld = this.makeField({ ...f, row: f.row + i * s.lines }, s, (n) => r.vals[n], r.ind, { sfl: s.name, rrn });
         out.push(fld);
       }
     }
@@ -263,7 +306,7 @@ class Display {
     if (!k) return null;
     const pag = ctl.sflpag || 1;
     const total = this.sflCount(ctl.sfl.name);
-    const lastRow = (ctl.sflmsgrcd || ctl.sfl.minRow) + pag - 1;
+    const lastRow = ctl.sflmsgrcd ? ctl.sflmsgrcd + pag - 1 : ctl.sfl.minRow + pag * ctl.sfl.lines - 1;
     const more = total >= topRrn + pag;
     return { row: lastRow, col: width - 1, len: 1, attr: 0x22, text: more ? '+' : ' ', input: null, rec: ctl.name, name: null, sflend: true };
   }
@@ -287,6 +330,12 @@ class Display {
         this.subfiles[rec.sfl.name] = { recs: new Map(), readcPos: 0, active: !!(old && old.active) };
       }
       if (!this.subfiles[rec.sfl.name]) this.subfiles[rec.sfl.name] = { recs: new Map(), readcPos: 0 };
+      if (rec.sflinz && rec.sfl.sflmsgrcd) {
+        // message subfile: initialised from the program message queue
+        const recs = new Map();
+        this.msgq.forEach((m, i) => recs.set(i + 1, { vals: {}, ind: {}, mdt: false, msgText: m.text }));
+        this.subfiles[rec.sfl.name] = { recs, readcPos: 0, active: true };
+      }
     }
     const sflDsp = !!rec.sfl && rec.cond('SFLDSP').some((k) => indOn(ind, k.ind)) && this.sflCount(rec.sfl.name) > 0;
     const ctlDsp = !rec.sfl || rec.cond('SFLDSPCTL').some((k) => indOn(ind, k.ind));
@@ -301,8 +350,18 @@ class Display {
         if (rec.sflrcdnbr.kw.some((k) => k.kw === 'SFLRCDNBR' && k.params.includes('CURSOR'))) cursorRrn = n;
       }
     }
-    if (rec.window) this.writeWindow(rec, vals, ind, sflDsp, topRrn, cursorRrn);
-    else this.writeMain(rec, vals, ind, sflDsp, topRrn, cursorRrn);
+    // SFLMSGID(msgid [lib/]msgf ind): the message on the message line
+    const mk = rec.cond('SFLMSGID').find((k) => indOn(ind, k.ind));
+    let msg = null;
+    if (mk) {
+      const q = String(mk.params[1]);
+      msg = this.msgText(mk.params[0], q.includes('/') ? q.split('/')[1] : q, '');
+    }
+    if (rec.window) this.writeWindow(rec, vals, ind, sflDsp, topRrn, cursorRrn, msg);
+    else {
+      this.writeMain(rec, vals, ind, sflDsp, topRrn, cursorRrn);
+      if (msg !== null) this.error = msg;
+    }
   }
 
   writeMain(rec, vals, ind, sflDsp, topRrn, cursorRrn) {
@@ -322,6 +381,7 @@ class Display {
     if (sflDsp) {
       if (rec.sflmsgrcd) {
         list.push(...this.msgLine(rec, topRrn));
+        this.msgShown = { ctl: rec.name, top: topRrn, ind: { ...ind } };
       } else {
         list.push(...this.sflFields(rec, topRrn, ind, cursorRrn));
       }
@@ -345,7 +405,7 @@ class Display {
     return out;
   }
 
-  writeWindow(rec, vals, ind, sflDsp, topRrn, cursorRrn) {
+  writeWindow(rec, vals, ind, sflDsp, topRrn, cursorRrn, msg) {
     const W = rec.window;
     let win = this.topWindow();
     if (!win || win.rec !== rec.name) {
@@ -384,6 +444,11 @@ class Display {
       const end = this.sflEndField(rec, topRrn, ind, W.w + 1);
       if (end) list.push(end);
     }
+    // the window's message line (its last line): SFLMSGID of this write
+    win.fields = win.fields.filter((f) => !f.msgLine);
+    if (msg !== null && msg !== undefined) {
+      list.push({ row: W.h, col: 1, len: W.w, attr: 0x22, text: msg.padEnd(W.w, ' ').slice(0, W.w), input: null, rec: rec.name, name: null, msgLine: true });
+    }
     for (const f of list) {
       win.fields = win.fields.filter((g) => !(g.row === f.row && g.col === f.col));
       win.fields.push(f);
@@ -400,7 +465,7 @@ class Display {
     sf.active = true;
     const v = {};
     for (const f of s.fields) if (f.name) v[f.name] = vals(f.name);
-    const rec = { vals: v, ind: { ...ind }, mdt: false };
+    const rec = { vals: v, ind: { ...ind }, mdt: s.cond('SFLNXTCHG').some((k) => indOn(ind, k.ind)) };
     if (s.kw.some((k) => k.kw === 'SFLMSGRCD')) {
       // message subfile record: text of the message with this key
       const keyField = s.fields.find((f) => f.name && f.kw.some((k) => k.kw === 'SFLMSGKEY'));
@@ -408,6 +473,26 @@ class Display {
       rec.msgText = m ? m.text : '';
     }
     sf.recs.set(rrn, rec);
+  }
+
+  /** CHAIN to a subfile record by relative record number: { vals } or null. */
+  sflChain(sflName, rrn) {
+    const sf = this.subfiles[sflName];
+    const r = sf && sf.recs.get(rrn);
+    if (!r) return null;
+    sf.current = rrn;
+    return { rrn, vals: r.vals };
+  }
+
+  /** UPDATE of the subfile record last read (READC / CHAIN). */
+  sflUpdate(sflName, vals, ind) {
+    const s = this.recs[sflName];
+    const sf = this.subfiles[sflName];
+    const r = sf && sf.recs.get(sf.current);
+    if (!r) throw Object.assign(new Error(`UPDATE of ${sflName} without a record read (RNX1211)`), { rpgStatus: 1211 });
+    for (const f of s.fields) if (f.name) r.vals[f.name] = vals(f.name);
+    r.ind = { ...ind };
+    r.mdt = s.cond('SFLNXTCHG').some((k) => indOn(ind, k.ind));
   }
 
   /** READC: next changed subfile record, or null. */
@@ -424,6 +509,7 @@ class Display {
       const r = sf.recs.get(rrn);
       if (r.mdt) {
         sf.readcPos = rrn;
+        sf.current = rrn;
         r.mdt = false;
         return { rrn, vals: r.vals };
       }
@@ -501,6 +587,8 @@ class Display {
     const win = this.topWindow();
     const crow = p.crow || 1;
     const ccol = p.ccol || 1;
+    const roll = name === 'ROLLUP' || name === 'ROLLDOWN';
+    if (!win && roll && this.msgShownOn(crow)) return this.rollMessages(name, p);
     if (win && this.recognised(win)) {
       const W = win.W;
       const inside = crow > W.row && crow <= W.row + W.h && ccol > W.col + 1 && ccol <= W.col + W.w + 2;
@@ -518,11 +606,13 @@ class Display {
     else if (/^F\d+$/.test(name)) {
       const k = rec.keys[name];
       if (k && indOn(ind, k.cond)) resp = { ind: k.ind, data: k.type === 'CF' };
-    } else if (name === 'ROLLUP' || name === 'ROLLDOWN') {
+    } else if (roll) {
       const n = name === 'ROLLUP' ? rec.rollup : rec.rolldown;
       if (n !== null) resp = { ind: n, data: true };
       else if (rec.sfl && (win ? win.sflDsp : this.mainShown && this.mainShown.sflDsp)) {
         return this.systemRoll(rec, name, win, p);
+      } else if (!win && this.msgShownOn(null)) {
+        return this.rollMessages(name, p);
       }
     } else if (name === 'PRINT' && this.dspf.fileKw.some((k) => k.kw === 'PRINT')) {
       return { toProgram: false };
@@ -597,7 +687,7 @@ class Display {
     const ind = this.pending.ind;
     const s = rec.sfl;
     const r1 = s.minRow;
-    const r2 = s.minRow + pag - 1;
+    const r2 = s.minRow + pag * s.lines - 1;
     const list = this.sflFields(rec, top, ind, null);
     const end = this.sflEndField(rec, top, ind, win ? win.W.w + 1 : COLS);
     if (end) list.push(end);
@@ -612,6 +702,46 @@ class Display {
       this.mainShown.topRrn = top;
     }
     this.cursorShown = this.shownPos(p.crow || 1, p.ccol || 1);
+    return { toProgram: false };
+  }
+
+  /**
+   * The message subfile showing at least one message, on this line (row
+   * null: on any line), or null.
+   */
+  msgShownOn(row) {
+    const m = this.msgShown;
+    if (!m) return null;
+    const ctl = this.recs[m.ctl];
+    if ((row !== null && ctl.sflmsgrcd !== row) || !this.main.some((f) => f.rec === ctl.sfl.name)) return null;
+    return this.sflCount(ctl.sfl.name) > 0 ? m : null;
+  }
+
+  /**
+   * Page Down/Up with the cursor on the message line: the device shows the
+   * next/previous message itself, the program does not see the key.
+   */
+  rollMessages(name, p) {
+    const m = this.msgShown;
+    const ctl = this.recs[m.ctl];
+    this.applyTyped(p.fields);
+    const total = this.sflCount(ctl.sfl.name);
+    const pag = ctl.sflpag || 1;
+    const next = name === 'ROLLUP' ? m.top + pag : m.top - pag;
+    if (next < 1 || next > total) {
+      this.refuse('Roll up or down past the first or last record in file.', p.crow || 1, p.ccol || 1);
+      return { toProgram: false };
+    }
+    m.top = next;
+    this.main = this.main.filter((f) => f.rec !== ctl.sfl.name && !(f.sflend && f.rec === ctl.name));
+    const list = this.msgLine(ctl, next);
+    const end = this.sflEndField(ctl, next, m.ind, COLS);
+    if (end) list.push(end);
+    this.paintMain(list);
+    this.cursor = { row: p.crow || 1, col: p.ccol || 1 };
+    this.cursorShown = this.shownPos(this.cursor.row, this.cursor.col);
+    this.error = '';
+    this.state = ' ';
     return { toProgram: false };
   }
 
@@ -652,6 +782,7 @@ class Display {
       return o;
     };
     for (const f of this.main) put(f.row, f.col, f.text.slice(0, f.len));
+    const main = this.main.filter((f) => !this.unreported(f, this.main));
     const layers = [];
     const win = this.topWindow();
     const sortLayer = (list) => {
@@ -660,7 +791,7 @@ class Display {
       return pos.concat(negs);
     };
     if (!win) {
-      const fl = sortLayer(this.main.map((f) => out(f)));
+      const fl = sortLayer(main.map((f) => out(f)));
       let idx = 0;
       for (const o of fl) if (o.type === 'I') { o.idx = idx++; o.monocase = true; }
       layers.push({ width: COLS, height: ROWS, fields: fl });
@@ -676,7 +807,7 @@ class Display {
       for (const f of win.fields) put(W.row + f.row, W.col + 1 + f.col, f.text.slice(0, f.len));
       const content = win.fields.map((f) => out(f));
       if (this.recognised(win)) {
-        layers.push({ width: COLS, height: ROWS, fields: sortLayer(this.main.map((f) => out(f, { forceO: true }))) });
+        layers.push({ width: COLS, height: ROWS, fields: sortLayer(main.map((f) => out(f, { forceO: true }))) });
         const border = [];
         border.push({ type: 'O', row: 0, col: -1, attr: '3A', data: '.'.repeat(W.w + 4), size: W.w + 4, noRender: true });
         for (let r = 1; r <= W.h; r++) {
@@ -690,7 +821,7 @@ class Display {
         layers.push({ width: W.w, height: W.h, row: W.row, col: W.col, restrictcursor: true, fields: fl });
       } else {
         // flat: everything in layer 0 at absolute positions
-        const all = this.main.map((f) => out(f, { forceO: true }));
+        const all = main.map((f) => out(f, { forceO: true }));
         all.push({ type: 'O', row: W.row, col: W.col, attr: '3A', data: '.'.repeat(W.w + 4), size: W.w + 4 });
         for (let r = 1; r <= W.h; r++) {
           all.push({ type: 'O', row: W.row + r, col: W.col, attr: '3A', data: ':', size: 1 });
@@ -720,10 +851,27 @@ class Display {
     };
   }
 
+  /**
+   * Fields Genie does not list although the record writes them (observed
+   * in every capture, see README "Display emulation"): a blank output
+   * field of a record format that is not a subfile record, normal
+   * attribute, that starts right after a blank output field with the same
+   * attribute and ends right before another field's attribute byte (both
+   * of its boundaries belong to its neighbours).  The screen text is the
+   * same either way.  Subfile records keep such fields.
+   */
+  unreported(f, list) {
+    const blankOut = (x) => !x.input && !x.sfl && !x.sflend && x.attr === 0x20 && /^ *$/.test(x.text.slice(0, x.len));
+    if (!blankOut(f)) return false;
+    const prev = list.find((x) => x !== f && x.row === f.row && x.col + x.len + 1 === f.col);
+    if (!prev || !blankOut(prev)) return false;
+    return list.some((x) => x !== f && x.row === f.row && x.col - 1 === f.col + f.len);
+  }
+
   inSflRows(win, r) {
     const rec = this.recs[win.rec];
     if (!rec.sfl) return false;
-    return r >= rec.sfl.minRow && r < rec.sfl.minRow + (rec.sflpag || 1);
+    return r >= rec.sfl.minRow && r < rec.sfl.minRow + (rec.sflpag || 1) * rec.sfl.lines;
   }
 }
 

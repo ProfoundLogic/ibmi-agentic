@@ -36,6 +36,20 @@
  *   ends the program like an unmonitored RPG I/O error.
  * - Locks need the files to be journaled (commitment control): SQL7008 is
  *   reported as such.
+ *
+ * A file opened under commitment control (F spec COMMIT, after STRCMTCTL,
+ * see OPEN in lib/rpg.js) works like the RPG's LCKLVL(*CHG) instead: its
+ * reads for update, UPDATEs and DELETEs all run on the one connection "C"
+ * with autocommit off, so the changes stay pending and their rows locked
+ * until COMMIT (db.commit) or ROLBK (db.rollback, which also undoes them).
+ * A read for update there is a hold (db.hold): a FOR UPDATE cursor under
+ * cursor stability left open on the row.  As under *CHG, a record read for
+ * update and not changed is released by UNLOCK, by the next read for update
+ * of the same file or by CLOSE (db.release closes the cursor) while the
+ * changed records, and their pending changes, keep their locks until the
+ * COMMIT or ROLBK.
+ *
+ * PREFIX(xx_): the program's names of a file's fields carry the prefix.
  */
 const D = require('./decimal');
 const { RpgError, Fig, isNum } = require('./rpg');
@@ -86,8 +100,12 @@ class NativeIO {
     this.buf = {};        // file -> { rows, i, done }
     this.lastRrn = {};    // file -> rrn of the record locked by the last read for update
     this.lockConns = new Set();
+    this.cmt = new Set();  // files open under commitment control
     this.blockSize = 200; // records fetched per read-ahead
   }
+
+  /** Program name of a file's field (PREFIX). */
+  pname(file, name) { const pf = this.progFiles[file]; return pf && pf.prefix ? pf.prefix + name : name; }
 
   fileOf(fmt) {
     const f = this.formats[fmt];
@@ -152,13 +170,14 @@ class NativeIO {
   load(rt, file, row) {
     for (const f of this.files[file].fields) {
       const v = row[f.name];
-      if (isNum(f)) rt.set(f.name, D.dec(v === null || v === undefined ? 0 : String(v).trim()));
-      else rt.set(f.name, v === null || v === undefined ? '' : String(v));
+      const n = this.pname(file, f.name);
+      if (isNum(f)) rt.set(n, D.dec(v === null || v === undefined ? 0 : String(v).trim()));
+      else rt.set(n, v === null || v === undefined ? '' : String(v));
     }
   }
 
   recordValues(rt, file) {
-    return this.files[file].fields.map((f) => this.value(f, rt.get(f.name)));
+    return this.files[file].fields.map((f) => this.value(f, rt.get(this.pname(file, f.name))));
   }
 
   rowKey(file, row) {
@@ -182,6 +201,7 @@ class NativeIO {
 
   async sql(kind, file, text, params, conn) {
     try {
+      if (kind === 'hold') return await this.db.hold(file, text, params, conn);
       return kind === 'query' ? await this.db.query(text, params, conn) : await this.db.exec(text, params, conn);
     } catch (e) {
       if (e.sqlcode === -7008 || /SQL7008/.test(e.message)) {
@@ -203,12 +223,74 @@ class NativeIO {
     for (const f of Object.keys(this.buf)) if (this.files[f] && this.files[f].pf === pf) delete this.buf[f];
   }
 
-  lockConn(file) { const c = 'L:' + file; this.lockConns.add(c); return c; }
+  lockConn(file) {
+    const c = this.cmt.has(file) ? 'C' : 'L:' + file;
+    this.lockConns.add(c);
+    return c;
+  }
 
   async releaseLock(file) {
     if (this.lastRrn[file] === undefined) return;
     delete this.lastRrn[file];
-    await this.db.rollback(this.lockConn(file));
+    // under commitment control a rollback would undo the pending changes
+    // too: closing the hold frees this record alone, and only if unchanged
+    if (this.cmt.has(file)) await this.db.release(file, this.lockConn(file));
+    else await this.db.rollback(this.lockConn(file));
+  }
+
+  /**
+   * Read for update under commitment control: find the record (WITH NC),
+   * then hold it by RRN with a FOR UPDATE cursor (a FOR UPDATE cursor
+   * cannot have the ORDER BY of the key).  If the record changed key or
+   * went away in between, look again.
+   */
+  async holdRecord(file, find, params, kv) {
+    for (let tries = 0; tries < 5; tries++) {
+      const found = await this.sql('query', file, find, params, undefined);
+      if (!found.length) return [];
+      const rows = await this.sql('hold', file, `select ${this.cols(file)}, rrn(t) as RRN__ from ${this.table(file)} t where rrn(t) = ? for update`, [Number(found[0].RRN__)], this.lockConn(file));
+      if (rows.length && this.keyEquals(file, rows[0], kv)) return rows;
+      await this.db.release(file, this.lockConn(file));
+    }
+    return [];
+  }
+
+  /**
+   * OPEN under commitment control: only a journaled file can be (the RPG
+   * OPEN fails otherwise).  Returns false when it cannot.
+   */
+  async openCommit(file) {
+    const rows = await this.db.query(
+      'select journal_name as J from table(qsys2.object_statistics(cast(? as varchar(10)), \'*FILE\', cast(? as varchar(10)))) x with nc',
+      [this.lib, this.files[file].pf]);
+    if (!rows.length || !rows[0].J || !String(rows[0].J).trim()) return false;
+    this.cmt.add(file);
+    this.resetFile(file);
+    return true;
+  }
+
+  openPlain(file) { this.cmt.delete(file); this.resetFile(file); }
+
+  resetFile(file) { delete this.pos[file]; delete this.buf[file]; }
+
+  /** CLOSE: the file's own record lock goes (pending commitment control changes stay). */
+  async closeFile(file) {
+    await this.releaseLock(file);
+    this.cmt.delete(file);
+    this.resetFile(file);
+  }
+
+  /** COMMIT: every pending change under commitment control is final, every lock released. */
+  async commit() {
+    for (const f of Object.keys(this.lastRrn)) if (this.cmt.has(f)) delete this.lastRrn[f];
+    if (this.lockConns.has('C')) await this.db.commit('C');
+  }
+
+  /** ROLBK: the pending changes are undone, every lock released. */
+  async rollback() {
+    for (const f of Object.keys(this.lastRrn)) if (this.cmt.has(f)) delete this.lastRrn[f];
+    if (this.lockConns.has('C')) await this.db.rollback('C');
+    for (const f of this.cmt) this.changed(f);
   }
 
   async chain(rt, key, fmt, ext) {
@@ -219,12 +301,14 @@ class NativeIO {
     const lock = usage === 'U' && !ext.includes('N');
     const kv = this.keyParams(rt, key, file);
     const cmp = this.keyCompare(file, kv, '=');
-    const text = `select ${this.cols(file)}, rrn(t) as RRN__ from ${this.table(file)} t${this.where(cmp)} order by ${this.order(file)} fetch first 1 row only `
-      + (lock ? 'with rs use and keep exclusive locks' : 'with nc');
+    const hold = lock && this.cmt.has(file);
+    const text = `select ${hold ? 'rrn(t) as RRN__' : `${this.cols(file)}, rrn(t) as RRN__`} from ${this.table(file)} t${this.where(cmp)} order by ${this.order(file)} fetch first 1 row only `
+      + (lock && !hold ? 'with rs use and keep exclusive locks' : 'with nc');
     let rows;
     try {
       if (lock) await this.releaseLock(file);   // a new read for update frees the record held before
-      rows = await this.sql('query', file, text, cmp ? cmp.params : [], lock ? this.lockConn(file) : undefined);
+      if (hold) rows = await this.holdRecord(file, text, cmp ? cmp.params : [], kv);
+      else rows = await this.sql('query', file, text, cmp ? cmp.params : [], lock ? this.lockConn(file) : undefined);
     } catch (e) {
       st.found = false;
       return this.ioError(rt, ext, e, `CHAIN ${fmt}`);
@@ -261,6 +345,23 @@ class NativeIO {
     st.equal = st.found && this.keyEquals(file, rows[0], kv);
   }
 
+  /** SETGT key: positions after the last record whose key equals key. */
+  async setgt(rt, key, fmt) {
+    const file = this.fileOf(fmt);
+    const st = rt.fileStateOf(file);
+    delete this.buf[file];
+    if (key instanceof Fig) {
+      this.pos[file] = key.f === '*HIVAL' ? { kind: 'none' } : { kind: 'start' };
+      st.found = false;
+      return;
+    }
+    const kv = this.keyParams(rt, key, file);
+    this.pos[file] = { kind: 'gtkey', vals: kv };
+    const cmp = this.keyCompare(file, kv, '>');
+    const rows = await this.sql('query', file, `select 1 as X from ${this.table(file)} t${this.where(cmp)} fetch first 1 row only with nc`, cmp ? cmp.params : [], undefined);
+    st.found = rows.length > 0;
+  }
+
   /** Next record from the position (fetched in blocks), or null. */
   async next(file, consume, accept) {
     const pos = this.pos[file] || (this.pos[file] = { kind: 'start' });
@@ -269,6 +370,7 @@ class NativeIO {
     if (!b || (b.i >= b.rows.length && !b.done)) {
       let cmp = null;
       if (pos.kind === 'ge') cmp = this.keyCompare(file, pos.vals, '>=');
+      else if (pos.kind === 'gtkey') cmp = this.keyCompare(file, pos.vals, '>');
       else if (pos.kind === 'gt') cmp = this.keyCompare(file, pos.vals, '>', pos.rrn);
       const block = this.blockSize;
       const rows = await this.sql('query', file, `select ${this.cols(file)}, rrn(t) as RRN__ from ${this.table(file)} t${this.where(cmp)} order by ${this.order(file)} fetch first ${block} rows only with nc`, cmp ? cmp.params : [], undefined);
@@ -326,7 +428,11 @@ class NativeIO {
     const text = `update ${this.table(file)} t set ${f.fields.map((x) => `${x.name} = ${marker(x)}`).join(', ')} where rrn(t) = ? with cs`;
     try {
       await this.sql('exec', file, text, [...this.recordValues(rt, file), rrn], conn);
-      await this.db.commit(conn);   // final at once; the lock goes with it
+      // final at once, the lock goes with it; under commitment control both
+      // wait for the COMMIT / ROLBK (the changed row stays locked when its
+      // hold is closed)
+      if (!this.cmt.has(file)) await this.db.commit(conn);
+      else await this.db.release(file, conn);
       delete this.lastRrn[file];
       this.changed(file);
     } catch (e) {
@@ -343,7 +449,8 @@ class NativeIO {
     const conn = this.lockConn(file);
     try {
       await this.sql('exec', file, `delete from ${this.table(file)} t where rrn(t) = ? with cs`, [rrn], conn);
-      await this.db.commit(conn);
+      if (!this.cmt.has(file)) await this.db.commit(conn);
+      else await this.db.release(file, conn);
       delete this.lastRrn[file];
       this.changed(file);
     } catch (e) {
@@ -352,8 +459,15 @@ class NativeIO {
     }
   }
 
-  async unlock(rt, file) {
-    await this.releaseLock(file);
+  /** UNLOCK: a release that fails sets %ERROR with (E), otherwise ends the program. */
+  async unlock(rt, file, ext = '') {
+    if (ext.includes('E')) rt.lastError = false;
+    try {
+      await this.releaseLock(file);
+    } catch (e) {
+      return this.ioError(rt, ext, e, `UNLOCK ${file}`);
+    }
+    return undefined;
   }
 
   /** End of the program (or of the job): every record lock is released. */
@@ -406,8 +520,9 @@ function describeFiles(progFiles, ddsDir, dds) {
     files[f.name] = { pf: pfName, keys: src.d.keys, format: src.d.format, fields };
     const as = f.rename[src.d.format] || src.d.format;
     formats[as] = { file: f.name };
-    formatFields[as] = { fields };
-    for (const x of fields) if (!extDefs[x.name]) extDefs[x.name] = { t: x.t, len: x.len, dec: x.dec };
+    const pre = f.prefix || '';
+    formatFields[as] = { fields: fields.map((x) => ({ ...x, name: pre + x.name })) };
+    for (const x of fields) if (!extDefs[pre + x.name]) extDefs[pre + x.name] = { t: x.t, len: x.len, dec: x.dec };
   }
   return { files, formats, extDefs, formatFields };
 }

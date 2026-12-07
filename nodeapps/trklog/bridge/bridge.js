@@ -16,12 +16,25 @@
  *            for update keeps its row lock (WITH RS USE AND KEEP EXCLUSIVE
  *            LOCKS) until the program UPDATEs/DELETEs the row (then
  *            committed at once) or releases it (rollback)
+ *   C        commitment control (LCKLVL(*CHG)), autocommit off, cursor
+ *            stability: a read for update is a "hold", a FOR UPDATE cursor
+ *            left open on its row.  Closing it ("release") frees the row
+ *            unless it was changed; changed rows stay locked, with their
+ *            changes pending, until the commit or rollback - exactly the
+ *            *CHG record lock rules
  * So a record lock (TLCTL during a confirm) is held on its own connection
  * while every other write is already durable.
  *
  * Protocol: newline-delimited JSON on stdin/stdout.
  *   in : {"id":1,"sql":"select ...","params":["A", "12.50"],"conn":"L:TLSHIP"}
  *        {"id":2,"op":"commit","conn":"L:TLSHIP"}   {"id":3,"op":"rollback","conn":...}
+ *        {"id":4,"op":"hold","key":"TLTRIP","sql":"select ... for update","params":[..],"conn":"C"}
+ *          runs the cursor, fetches ONE row and keeps the cursor open (a
+ *          hold with the same key is closed first); out: rows [] or [row]
+ *          and "held" (lib/db.js refuses a reply without it: an older
+ *          bridge would run the cursor as a plain query and lock nothing)
+ *        {"id":5,"op":"release","key":"TLTRIP","conn":"C"}   closes that hold
+ *        A commit or rollback closes the connection's holds first.
  *        "conn" defaults to "main".
  *   out: {"id":1,"rows":[{...}]} | {"id":1,"rows":[],"count":1}
  *        {"id":1,"error":{"message","sqlstate","sqlcode"}}
@@ -72,6 +85,30 @@ async function run(conn, sql, params) {
   }
 }
 
+/** Open a cursor, fetch its first row and leave it positioned there. */
+async function hold(conn, sql, params) {
+  const st = new Statement(conn);
+  try {
+    await st.prepare(sql);
+    if (params && params.length) await st.bindParameters(params);
+    await st.execute();
+    const row = await st.fetch();
+    if (!row) { await st.close().catch(() => {}); return { st: null, rows: [] }; }
+    return { st, rows: [row] };
+  } catch (e) {
+    try { await st.close(); } catch (e2) { /* closed */ }
+    if (/SQLCODE=8014/.test(String(e && e.message))) return { st: null, rows: [] };
+    throw e;
+  }
+}
+
+async function closeHold(c, key) {
+  const st = c.holds.get(key);
+  if (!st) return;
+  c.holds.delete(key);
+  try { await st.close(); } catch (e) { /* closed */ }
+}
+
 async function txn(conn, what) {
   const st = new Statement(conn);
   try { if (what === 'commit') await st.commit(); else await st.rollback(); } finally { try { await st.close(); } catch (e) { /* closed */ } }
@@ -93,9 +130,9 @@ async function open(autocommit) {
 }
 
 async function main() {
-  const conns = new Map();   // name -> { conn: Promise<Connection>, chain, busy }
+  const conns = new Map();   // name -> { conn: Promise<Connection>, chain, busy, holds }
   const get = (name) => {
-    if (!conns.has(name)) conns.set(name, { conn: open(name === 'main'), chain: Promise.resolve(), busy: 0 });
+    if (!conns.has(name)) conns.set(name, { conn: open(name === 'main'), chain: Promise.resolve(), busy: 0, holds: new Map() });
     return conns.get(name);
   };
   const main = await get('main').conn;
@@ -117,8 +154,21 @@ async function main() {
       try {
         const conn = await c.conn;
         if (req.op === 'commit' || req.op === 'rollback') {
+          for (const k of [...c.holds.keys()]) await closeHold(c, k);
           if (req.conn && req.conn !== 'main') await txn(conn, req.op);
           send({ id: req.id, rows: [] });
+          return;
+        }
+        if (req.op === 'release') {
+          await closeHold(c, String(req.key));
+          send({ id: req.id, rows: [] });
+          return;
+        }
+        if (req.op === 'hold') {
+          await closeHold(c, String(req.key));
+          const h = await hold(conn, req.sql, req.params);
+          if (h.st) c.holds.set(String(req.key), h.st);
+          send({ id: req.id, rows: h.rows, held: !!h.st });
           return;
         }
         send({ id: req.id, ...(await run(conn, req.sql, req.params)) });

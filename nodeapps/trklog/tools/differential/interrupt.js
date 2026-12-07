@@ -79,11 +79,14 @@ async function blocker() {
 const lastLine = (scr) => (scr ? (scr.buffer[23] || '').trim() : '(no screen)');
 
 async function rpgSide() {
-  reset();
   const out = {};
   const g = new GenieSession('TLD-interrupt');
   try {
-    let raw = g.startProgram('call tlloadr');
+    // the Genie job must run against LIB before LIB is reset
+    g.toMenu();
+    await g.checkLibrary(LIB);
+    reset();
+    let raw = g.call('call tlloadr');
     const job = raw.appJob;
     let scr = reduceGenie(raw['5250']);
     for (const s of BEFORE) { raw = g.put(s(scr)); scr = reduceGenie(raw['5250']); }
@@ -100,11 +103,13 @@ async function rpgSide() {
     await blk.release();
     await sleep(2000);
     out.after = await snapshot();
-  } finally { g.end(); }
+  } finally { if (out.ended) g.end(); else g.signOff(); }
   // the next confirm, in a new job
   const g2 = new GenieSession('TLD-interrupt2');
   try {
-    let raw = g2.startProgram('call tlloadr');
+    g2.toMenu();
+    await g2.checkLibrary(LIB);
+    let raw = g2.call('call tlloadr');
     let scr = reduceGenie(raw['5250']);
     for (const s of NEXT) { raw = g2.put(s(scr)); scr = reduceGenie(raw['5250']); }
     out.next = lastLine(scr);

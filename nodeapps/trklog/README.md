@@ -1,23 +1,32 @@
-# trklog Node.js edition: TLLOADR, Linehaul Load Builder
+# trklog Node.js edition: TLLOADR and TLDEPTR
 
-A Node.js edition of the Arco trklog **Linehaul Load Builder**
-(`trklog/qrpglesrc/tlloadr.rpgle`, display file `trklog/qddssrc/tlloadd.dspf`,
-messages `trklog/tlloadm.msgf`, contract `trklog/docs/TLLOADR-SPEC.md`).
-It behaves the same as the RPG program, screen for screen and record for
-record. It runs in the CoderFlow task container and works on the same Db2 for i
-tables through an SSH bridge.
+Node.js editions of two Arco trklog programs, generated from their RPG
+source by one converter and run on one shared runtime:
+
+* the **Linehaul Load Builder** TLLOADR (`trklog/qrpglesrc/tlloadr.rpgle`,
+  display file `trklog/qddssrc/tlloadd.dspf`, messages `trklog/tlloadm.msgf`,
+  contract `trklog/docs/TLLOADR-SPEC.md`), cfdemo menu option 14;
+* the **Departure Schedule Board** TLDEPTR (`trklog/qrpglesrc/tldeptr.rpgle`,
+  display file `trklog/qddssrc/tldeptd.dspf`, messages `trklog/tldeptm.msgf`,
+  contract `trklog/docs/TLDEPTR-SPEC.md`), cfdemo menu option 15; its
+  conversion notes, RPG captures and RPG/spec discrepancies are in
+  `docs/TLDEPTR-NODE.md`.
+
+Each behaves the same as its RPG program, screen for screen and record for
+record. They run in the CoderFlow task container and work on the same Db2
+for i tables through an SSH bridge.
 
 | What | Where |
 |---|---|
-| RPG program, converted statement by statement | `programs/tlloadr.js` (generated, do not edit) |
+| RPG programs, converted statement by statement | `programs/tlloadr.js`, `programs/tldeptr.js` (generated, do not edit) |
 | Converter (fixed-form RPG IV to JavaScript) | `tools/rpg2js.js` (`npm run convert`) |
 | RPG runtime: fields, decimals, operation codes, native I/O | `lib/rpg.js`, `lib/decimal.js`, `lib/ebcdic.js`, `lib/nativeio.js` |
 | Virtual 5250 display driven by the real DDS and message file | `lib/dds.js`, `lib/msgf.js`, `lib/display.js`, `lib/edit.js`, `lib/progmsg.js` |
 | Session (one job, coroutine) and HTTP API | `lib/session.js`, `server.js` |
 | Db2 bridge (runs on the IBM i) | `bridge/` |
 | Plain 24x80 browser view | `public/` |
-| IBM i launcher, cfdemo menu option 14 | `trklog/qrpglesrc/tlloadnd.rpgle`, `trklog/qddssrc/tlloadndd.json`, `htdocs/profoundui/userdata/ui/tlloadnd/` |
-| Tests | `test/` (unit), `tools/differential/` (RPG against Node), `tools/launcher-check.js` |
+| IBM i launchers, cfdemo menu options 14 and 15 | `trklog/qrpglesrc/tlloadnd.rpgle`, `trklog/qddssrc/tlloadndd.json`, `htdocs/profoundui/userdata/ui/tlloadnd/`; `trklog/qrpglesrc/tldeptnd.rpgle`, `trklog/qddssrc/tldeptnd.json`, `htdocs/profoundui/userdata/ui/tldeptnd/` |
+| Tests | `test/` (unit, and the board's recorded RPG flows in `test/golden/`), `tools/differential/` (RPG against Node), `tools/launcher-check.js` |
 | Runtime interface, adding a second program | `docs/RUNTIME.md` |
 
 The program logic, the virtual display and the browser presentation are
@@ -48,15 +57,15 @@ bridge/deploy.sh        # once per IBM i user: copies the bridge to ~/trklog-nod
   `File TLxxx in <lib> is not journaled: record locks need commitment
   control...`.
 * Health: `GET /api/health` returns
-  `{"ok":true,"app":"trklog-node","sessions":0,"port":8472,"library":"<lib>","programs":["TLLOADR"]}`.
+  `{"ok":true,"app":"trklog-node","sessions":0,"port":8472,"library":"<lib>","programs":["TLLOADR","TLDEPTR"]}`.
 * Sessions that have been idle for `TRKLOG_IDLE_MINUTES` (default 120) are ended.
 * The database path is `ssh -T dev node ~/trklog-node-bridge/bridge.js <LIB>`
   (`TRKLOG_SSH_HOST`, `TRKLOG_BRIDGE_DIR` to change it). Each 5250 session has
   its own bridge process and so its own IBM i job and connection. No database
   credentials are stored anywhere. The job runs as the SSH user and puts the
   library first in its library list. The user profile the *program* runs as
-  (PSDS `USRPRF`, which TLLOADR records in `TLTRIP.TPCRTU`) is the `user` of
-  `start`, see below.
+  (PSDS `USRPRF`, which TLLOADR records in `TLTRIP.TPCRTU` and TLDEPTR in
+  `TLTRIP.TPSCHU`) is the `user` of `start`, see below.
 
 ## API (parity contract)
 
@@ -68,7 +77,8 @@ POST /api/5250/<id>/end                                                     -> {
 ```
 
 * `user` (optional) is the job's user profile, the one the RPG would run as:
-  the PSDS user profile (position 254) and so `TLTRIP.TPCRTU` on a confirm.
+  the PSDS user profile (position 254) and so `TLTRIP.TPCRTU` on a confirm
+  (`TPSCHU` on a schedule saved by the board).
   The launcher passes the signed-on user from its own PSDS. Without `user`
   the session runs as the bridge's SSH user, as before. It must be a valid
   IBM i name (HTTP 400 otherwise).
@@ -77,6 +87,10 @@ POST /api/5250/<id>/end                                                     -> {
   F13-F24 177-188, PageUp 244, PageDown 245, Help 243, Print 246, Clear 189).
   Values are URL-encoded. As in Genie, they are **not** folded to upper case.
 * When the program ends (F3), `put` returns `{"screen":null,"ended":true}`.
+  The id of an ended session is remembered for a while
+  (`TRKLOG_ENDED_KEEP_MINUTES`, default 360): `end` on it answers
+  `{"ended":true}` and `screen`/`put` `{"screen":null,"ended":true}`, so ending
+  twice is harmless; an id never issued is 404.
   When the program is cancelled after an error, the response also has
   `"error":{"message":"Application error.  MCH1210 unmonitored by TLLOADR at statement 0000001750, instruction X'0000'."}`
   (the text the RPG leaves on the menu's message line; the differential
@@ -97,6 +111,24 @@ POST /api/5250/<id>/end                                                     -> {
   with it. Example: POOLFTR deletes SELHDR, so SELHDR's line 9 disappears.
 * **Message subfile**: line 24 is a field at (24,2) of size 76, attr 22, plus
   the SFLEND field (24,79). MSGCLR is (24,2) size 78, attr 20.
+* **Board features** (TLDEPTD, each checked against the RPG captures):
+  * a subfile record may use several lines (BRDSFL: two per trip); the
+    program pages a subfile with SFLSIZ = SFLPAG itself on PAGEDOWN/PAGEUP
+    (the same keys as ROLLUP/ROLLDOWN);
+  * SFLNXTCHG makes READC return a record again; SFLINZ on the message
+    subfile control loads it from the program message queue; with more
+    than one message, Page Down/Up with the cursor on line 24 rolls the
+    message line without the program;
+  * SFLMSGID on a window's control record shows that message on the
+    window's last line;
+  * a record without OVERLAY clears the screen (CLRSCR);
+  * a blank output field of a non-subfile record that sits right after
+    another blank output field with the same attribute, and has the next
+    field's attribute byte right behind it, is not reported by Genie
+    (DETCTL's DTTRMK when a trip has no tractor); the capture leaves it out
+    too (`unreported` in `lib/display.js`, checked against 783 captured
+    screens);
+  * COLOR(PNK) 38, TRQ 30, YLW 32, WHT 22; EDTWRD on 4-digit minutes.
 * **Windows**:
   * A window that fits (`col + width + 3 < 80`) becomes its own layer
     (`row`, `col`, `width`, `height`, `restrictcursor`). Its fields are
@@ -112,10 +144,19 @@ POST /api/5250/<id>/end                                                     -> {
   * A key the record does not enable shows `Function key not allowed.`
   * Rolling past the end of a subfile the system pages shows
     `Roll up or down past the first or last record in file.`
+  * Page Down/Up go, in this order: to the message subfile when the cursor
+    is on its line and it shows a message; to the record's ROLLUP/ROLLDOWN
+    (PAGEDOWN/PAGEUP); to a subfile the system pages; to a message subfile
+    showing a message, wherever the cursor is. Recorded on the IBM i (board
+    flows F21-F23, Load Builder scenario `review-message-roll`).
   * CA keys return no data. Enter, CF keys and ROLLUP/ROLLDOWN return data.
   * RTNCSRLOC fills the record and field names.
-* **Attributes**: inputs are underlined (0x04). DSPATR(RI)/(HI) and COLOR
-  set the rest of the attribute byte, so BLU is 3A, RED 28 and WHT 22.
+* **Attributes**: the byte is 0x20 plus RI 01, HI 02, UL 04, BL 08, CS 10
+  (HI+UL+RI = ND). A colour is encoded in the HI/BL/CS bits (GRN 20, WHT 22,
+  RED 28, TRQ 30, YLW 32, PNK 38, BLU 3A), so an active COLOR replaces
+  DSPATR(HI/BL/CS) in any keyword order and only RI and UL are added: SSTATO
+  with DSPATR(HI) and COLOR(RED) both on is 28, as on the RPG (scenario
+  `draft-row-not-loadable`). Inputs are underlined (04).
 * **Subfile activity**: a subfile becomes active when the first record is
   written to it after the display file was opened. SFLCLR does not make it
   active, and an active subfile stays active when it is cleared. A READC on a
@@ -128,8 +169,10 @@ POST /api/5250/<id>/end                                                     -> {
   job shows:
   * Reply `C`, `D`, `F` or `S`, a blank reply, F3 or F12 cancels the program.
     The application error names the exception that was signalled: MCH1210
-    for an overflow, MCH1211 for a divide by zero, RNXnnnn for the errors
-    the RPG runtime raises itself.
+    for an overflow, RNXnnnn for the errors the RPG runtime raises itself,
+    a divide by zero included (RNX0102: RPG tests the divisor before it
+    divides; checked against the RPG, board scenario
+    `divide-by-zero-cancel`).
   * Reply `G` runs the main calculations again from the top (`*GETIN`),
     keeping every variable.
   * Any other reply shows `Reply value entered is not valid.`
@@ -172,15 +215,40 @@ rows and the next trip number. Result in `test/differential/interrupt.json`:
 both leave trip 1000071 with one claimed shipment, no trip lines and
 `CTNXTRP` 1000071; the next confirm in both is trip 1000072.
 
+TLDEPTR uses commitment control (`STRCMTCTL LCKLVL(*CHG)` through QCMDEXC,
+F spec `COMMIT`, `COMMIT`/`ROLBK`). Its commitment-controlled files (TLTRIP,
+TLSHIP, TLDRVR) use one more bridge connection, `C`, with autocommit off and
+cursor stability: their UPDATEs and DELETEs run there and stay pending, and
+`COMMIT`/`ROLBK` commit or roll back that connection. A read for update there
+is a hold, a `FOR UPDATE` cursor the bridge keeps open on the record, so the
+record locks follow LCKLVL(*CHG) exactly: a record read for update and not
+changed is released by `UNLOCK`, by the next read for update of the same file
+or by `CLOSE` (the hold is closed), while changed records stay locked, with
+their changes pending, until `COMMIT`/`ROLBK`. A lock another job holds makes
+the program wait for the file's record wait (60 s), then the program's `(E)`
+path reports it (TLD0027 and a rollback). Without a journal (TLTRIP not
+journaled) the open under commitment control fails and the board runs
+read-only with TLD0030, as the RPG does. The live differential holds a row
+from another job and compares both editions (`lock-driver-on-save`,
+`lock-shipment-on-depart`); `tools/lock-release-check.js` runs two board
+sessions and a third job against both editions: option 7 on trip 1000057
+waits for the third job, which departs the trip and commits, so option 7
+finds it `D` and UNLOCKs it (TLD0024); the other session's option 9 on the
+same trip must then complete at once (RPG 148 ms, Node 402 ms; before the
+hold the Node session waited 63 s and got TLD0027).
+
 ## Tests
 
 ```bash
-npm test                                                   # unit tests
-node tools/differential/run.js --lib "$IBMI_BUILD_LIBRARY"                         # every scenario + user check
+npm test                                                   # unit tests (both programs; the board's recorded RPG flows offline)
+node tools/differential/run.js --lib "$IBMI_BUILD_LIBRARY"                         # every TLLOADR scenario + user check
+node tools/differential/run.js --program TLDEPTR --lib "$IBMI_BUILD_LIBRARY"      # every TLDEPTR scenario
+node test/golden/tools/replay-node.js --lib "$IBMI_BUILD_LIBRARY" --user AIDEMO    # the board's recorded RPG flows against the live server
 node tools/differential/run.js --lib "$IBMI_BUILD_LIBRARY" --fresh-rpg empty-pool  # capture the RPG side again
 node tools/differential/interrupt.js --lib "$IBMI_BUILD_LIBRARY"                   # interrupted confirm
 node tools/nativeio-live-check.js --lib "$IBMI_BUILD_LIBRARY"                      # positioning on the real connector
 node tools/session-end-check.js --lib "$IBMI_BUILD_LIBRARY"                        # end one session mid-read, the other carries on
+node tools/lock-release-check.js --lib "$IBMI_BUILD_LIBRARY"                       # an UNLOCKed record is free at once (RPG and Node)
 ```
 
 * `nativeio-live-check.js` (read only) runs SETLL/READ/READE/CHAIN through
@@ -193,17 +261,35 @@ node tools/session-end-check.js --lib "$IBMI_BUILD_LIBRARY"                     
   replies that arrive later (`lib/db.js`), so the abandoned program stops at
   its next database call instead of writing to a closed pipe.
 
+* `lock-release-check.js` runs two board sessions and a third job on each
+  edition (see "Record locks and durability" above): option 7 loses its status recheck
+  under lock, UNLOCKs the trip, and the other session's option 9 must not
+  wait for it.
+
 `--lib` defaults to `IBMI_BUILD_LIBRARY`; `AIDEMOBASE` is refused.
+Before any reset or write, the tools that drive the RPG through Genie
+(`run.js`, `interrupt.js`, `lock-release-check.js` and the golden recorder
+`test/golden/tools/record-rpg.js`) read the Genie job's library list with
+DSPLIBL (`tools/genie-libl.js`). `--lib` must be on it, and no library ahead
+of it may hold a `TL*` program or file; otherwise the run stops before
+either library is touched. The recorder unwinds windows (F12), leaves the
+program, signs off and ends the session in a `finally` for every flow, even
+when the capture fails.
 
 The differential:
 
-* Runs each scenario in `tools/differential/scenarios.js` twice, each run
-  starting from `trklog/tools/reset-trklog.sh <lib>`.
+* `--program` picks the scenario set: TLLOADR (default,
+  `tools/differential/scenarios.js`) or TLDEPTR
+  (`tools/differential/scenarios-tldeptr.js`). Each set names the tables it
+  compares; `--tables` overrides them.
+* Runs each scenario of the set twice, each run starting from
+  `trklog/tools/reset-trklog.sh <lib>`.
 * The RPG run goes through Genie: the `ibmi-interactive-session` scripts,
-  `call tlloadr` from the cfdemo menu command line.
+  `call <program>` from the cfdemo menu command line.
 * The Node.js run goes through the API.
 * It compares every screen (buffer, layers, fields, error, cursor) and the
-  end state of TLCTL, TLTRIP, TLTRPL and TLSHIP, column by column, including
+  end state of the set's tables (TLCTL, TLTRIP, TLTRPL, TLSHIP; TLDRVR too
+  for the board), column by column, including
   relative record numbers, and how the program ended (the RPG's message on
   the menu line against the Node.js error text).
 * A step can carry an expectation (`expect(step, text)`): the RPG screen
@@ -211,18 +297,32 @@ The differential:
   That is how each rejection scenario proves it reaches its message
   (TLL0026-TLL0032, TLL0036, TLL0040, TLL0041, TLL0044, TLL0045, TLL0056,
   TLL0063, the F11 pairs window, the RNQ0103 inquiry). `sql(text)` changes
-  data between two keys on both sides.
+  data between two keys on both sides. `{hold, where}` has another job take
+  an exclusive lock on rows until `{release: true}` (the board's lock
+  scenarios).
+* Most board scenarios replay the keys of a recorded flow
+  (`test/golden/tldeptr/F*.json`), live on both sides; the lock and the
+  divide-by-zero scenarios are only here.
 * The Node.js session is started with the Genie job's user profile, so
   `TPCRTU` compares like any other column. The `user-check` then confirms a
   trip as `TLOPER1` (neither the Genie nor the bridge profile) and once
   without `user`, and checks `TPCRTU` follows `user`, else the bridge
-  profile.
+  profile. It reads TLTRIP itself, so it runs whatever `--tables` says
+  (`--tables TLCTL` included).
 * Captures are kept in the repository, compact JSON in
-  `test/differential/`: `<scenario>.rpg.json`, `<scenario>.node.json`,
-  `summary.json`, `interrupt.json`. The database end state is stored per
+  `test/differential/` (TLLOADR) and `test/differential/tldeptr/`:
+  `<scenario>.rpg.json`, `<scenario>.node.json`, `summary.json`,
+  `interrupt.json`. The database end state is stored per
   table as row count, digest, the rows not as in the seed and the seed rows
   gone. The RPG capture is reused until `--fresh-rpg` or the scenario's
-  steps change.
+  steps change. The key is a digest of the steps in which every closure
+  appears as its helper's name and arguments (`fingerprint.js`; the scenario
+  helpers tag their closures with `describe`, and an untagged closure is
+  refused), so Page Up against Page Down, or picks of different shipments,
+  never share a capture (`test/differential-fingerprint.test.js`). A
+  capture whose database end state lacks a table of this run (recorded with
+  a narrower `--tables`) is recorded again; a narrower run reuses a broader
+  capture.
 * It needs the server running (`--url`, default `http://localhost:8472`).
 * Do not run it while another job holds the TL* files open for update:
   `reset-trklog.sh` cannot clear them then.
@@ -232,6 +332,7 @@ The launcher check needs playwright-core and a Chromium:
 ```bash
 node tools/proxy-emulator.js --port 8479 &     # stand-in for the task proxy + Genie page
 PLAYWRIGHT_CORE=<dir>/playwright-core CHROME_PATH=<chrome> node tools/launcher-check.js --lib "$IBMI_BUILD_LIBRARY"
+PLAYWRIGHT_CORE=<dir>/playwright-core CHROME_PATH=<chrome> node tools/launcher-check.js --launcher tldeptnd --lib "$IBMI_BUILD_LIBRARY"
 ```
 
 ## The launcher (cfdemo menu option 14)
@@ -260,9 +361,20 @@ Open Access program (`PROFOUNDUI(HANDLER)`) that shows one EJS screen,
 The EJS assets live in `htdocs/profoundui/userdata/ui/tlloadnd/` and reach the
 IBM i the usual way for htdocs (they are not copied by codermake).
 
+`15. Departure Board (Node.js)` runs `call tldeptnd` and works the same way
+(TLDEPTND, EJS screen `TLDEPTND`, assets in
+`htdocs/profoundui/userdata/ui/tldeptnd/`): the same health check, Riprova and
+Torna al menu, the iframe
+`?program=TLDEPTR&library=<library of TLDEPTND>&user=<signed-on user>`, the
+error text back to the menu through CPF9898, a quiet F3. Its page keeps the
+Arco look of the board.
+
 ## Converting again
 
-`npm run convert` regenerates `programs/tlloadr.js` from the RPG source. It is
-deterministic: the same source gives the same file. Every statement ends with
+`npm run convert` regenerates `programs/tlloadr.js` and `programs/tldeptr.js`
+from the RPG sources (an RPG fix is simply converted again). It is
+deterministic: the same source gives the same file. `--subroutines` (used for
+TLDEPTR) also exposes the subroutines as `main.subroutines`, so unit tests
+can run one of them (`test/tldeptr-calc.test.js`). Every statement ends with
 `// <RPG line>`, and that is also how an unhandled error reports its RPG
 statement number.

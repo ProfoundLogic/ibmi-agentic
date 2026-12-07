@@ -1,6 +1,6 @@
 # Runtime interface for converted programs
 
-The runtime in `lib/` is not tied to TLLOADR. Everything about a program comes
+The runtime in `lib/` is not tied to TLLOADR or TLDEPTR. Everything about a program comes
 from its own module and from the DDS and message-file sources it names. That
 covers record formats, fields, keywords, keys, messages and files. This page
 describes what a converted program can use and how to add one.
@@ -24,9 +24,12 @@ The module exports `{ FILES, DEFS, DSS, CONSTS, CTDATA, KLISTS, program }`. Thes
 are the tables `tools/rpg2js.js` emits:
 
 - **`FILES`**: the F specs. For each file: `type` I/U/O/C, `keyed`, `device`
-  (DISK or WORKSTN), `add`, `rename`, and `sfile` (subfile record → RRN field).
+  (DISK or WORKSTN), `add`, `rename`, `sfile` (subfile record → RRN field),
+  and where the F spec has them `prefix` (PREFIX(xx_)), `usropn` and `commit`
+  (`true`, or the name of the field of COMMIT(field)).
   The display file is the one WORKSTN file.
-- **`DEFS`**: standalone fields and arrays: `{ t: 'A'|'P'|'S'|'D'|'I', len, dec, dim?, inz?, ctdata? }`.
+- **`DEFS`**: standalone fields and arrays: `{ t: 'A'|'P'|'S'|'D'|'I', len, dec, dim?, inz?, ctdata?, alt? }`
+  (`alt`: the array this one alternates with in the CTDATA records).
   Fields of externally described files and formats are added from the DDS
   (`describeFiles`).
 - **`DSS`**: data structures, including the PSDS (`sds: true`). Subfields have
@@ -36,9 +39,12 @@ are the tables `tools/rpg2js.js` emits:
 - **`program(rt)`**: returns `async main()`. One `main()` call is one CALL.
   Returning from it ends the program.
 
-Write a new module by hand, or extend `tools/rpg2js.js`. The converter covers
-the fixed-form subset TLLOADR uses, about 50 operation codes. It throws on
-anything it does not know.
+Extend `tools/rpg2js.js` rather than writing a module by hand: a fix to the
+RPG is then simply converted again. The converter covers the fixed-form
+subset TLLOADR and TLDEPTR use, about 70 operation codes, and throws on
+anything it does not know. With `--subroutines` the module also exposes its
+subroutines as `main.subroutines`, so a unit test can run one on a Runtime
+(`test/tldeptr-calc.test.js`).
 
 ## What a program uses
 
@@ -57,21 +63,37 @@ Inside `program(rt)` there are three things:
 | Indicators | `$.in['03']`, `$.in.LR` (booleans) |
 | Display | `await $.exfmt('REC')`; `$.write('REC')`, which for a subfile record writes at the RRN field named in `FILES[...].sfile`; `$.readc('SFL')`, then `$.eof(displayFile)` |
 | Database | `await $.chain(keys, 'FMT', ext)`, `$.setll(keys or $.fig('*LOVAL'), 'FMT')`, `$.reade(keys, 'FMT')`, `$.read('FMT')`, `$.dbWrite('FMT', ext)`, `$.update('FMT', ext)`, `$.delete('FMT', ext)`, `$.unlock('FILE')`. `keys` is an array of values; use `KLISTS` for a key list. `ext` holds the extenders: `'N'` no lock, `'E'` error flag. Results: `$.found(file)`, `$.eof(file)`, `$.equal(file)`, `$.error()` |
-| System APIs | `await $.call('QMHSNDPM', [field names])`, `'QMHRMVPM'` (program message queue → message subfile) |
+| More operations | `$.addop/subop(t, f1, f2)` (ADD/SUB), `$.movea(t, 'ARR', pad)`, `$.lookup(arg, 'ARR', 'IDX', {eq})`, `$.testn(v, {hi, lo, eq})`, `$.testDate(v, fmt, inds)`, `$.moveFromDate`, `$.adddur(t, d, n, '*D')`, `$.trim/trimr/char`, `$.isOpen('FILE')` |
+| Files and commitment control | `await $.open('FILE', ext)`, `$.close('FILE')` (USROPN files start closed; I/O on a closed file is RNX1211), `await $.setgt(keys, 'FMT')`, `await $.commit()`, `await $.rolbk()`, `$.unlock('FILE', ext)` |
+| System APIs | `await $.call('QMHSNDPM', [field names])`, `'QMHRMVPM'` (program message queue → message subfile), `'QCMDEXC'` (`STRCMTCTL` only: starts commitment control; anything else is an error). `ext 'E'` on CALL catches the error. |
 
 ## Display
 
 `lib/display.js` builds every record from the DDS. It handles:
 
-- OVERLAY, and full-screen clearing when a record has no OVERLAY.
-- Indicator-conditioned fields and keywords.
-- SFL/SFLCTL with SFLDSP, SFLDSPCTL, SFLCLR, SFLEND, SFLRCDNBR(CURSOR) and
-  ROLLUP/ROLLDOWN.
-- Message subfiles: SFLMSGRCD, SFLMSGKEY, SFLPGMQ.
+- OVERLAY, and full-screen clearing when a record has no OVERLAY (CLRSCR).
+- Indicator-conditioned fields and keywords, DSPATR(ND) included.
+- SFL/SFLCTL with SFLDSP, SFLDSPCTL, SFLCLR, SFLEND, SFLRCDNBR(CURSOR),
+  SFLNXTCHG, ROLLUP/ROLLDOWN and their other names PAGEDOWN/PAGEUP; system
+  paging (SFLSIZ > SFLPAG) and program paging (SFLSIZ = SFLPAG); subfile
+  records of several lines; CHAIN and UPDATE of a subfile record.
+- Message subfiles: SFLMSGRCD, SFLMSGKEY, SFLPGMQ, SFLINZ (loaded from the
+  program message queue). The roll keys go, in this order (recorded on the
+  IBM i, flows F21-F23 and scenario `review-message-roll`): with the cursor
+  on the line of a message subfile that shows a message, the device rolls
+  the messages (past either end: `Roll up or down past the first or last
+  record in file.`), even when the record has PAGEDOWN/PAGEUP; otherwise the
+  record's own ROLLUP/ROLLDOWN (PAGEDOWN/PAGEUP) go to the program; otherwise
+  a subfile the system pages is paged; otherwise a message subfile that
+  shows a message is rolled wherever the cursor is; otherwise `Function key
+  not allowed.`
+- SFLMSGID (on a window's control record: the window's message line).
 - WINDOW records.
-- DSPATR, COLOR, EDTCDE and EDTWRD.
+- DSPATR, COLOR (BLU, RED, WHT, PNK, TRQ, YLW), EDTCDE and EDTWRD.
 - MSGCON (message text from `msgfs`).
-- CAnn/CFnn keys, RTNCSRLOC and the cursor.
+- CAnn (no data returned) and CFnn keys, RTNCSRLOC and the cursor.
+- What Genie leaves out of its field list: see `unreported` in `capture()`
+  (a blank output field squeezed between two others of the same attribute).
 
 `exfmt` is a coroutine. `lib/session.js` suspends the program until the next
 `put`. The input then sets the response indicators, the field values (only
@@ -81,10 +103,8 @@ Screens come out in Genie's `"5250"` shape (`capture()`).
 Not implemented yet, and nothing blocks adding them in `compileRecord`,
 `writeMain` and `sflFields`:
 
-- subfile records of more than one line
 - CLRL
-- the full colour set in output fields (only the attributes TLLOADD uses
-  are mapped)
+- the colours and attributes neither display file uses
 - other DDS keywords
 
 Unknown keywords are kept by the parser and ignored by the renderer.
@@ -120,9 +140,24 @@ Unknown keywords are kept by the parser and ignored by the renderer.
   late reply is dropped, so a program abandoned by `end` stops at its next
   database call. A broken pipe rejects the requests too; it never becomes
   an unhandled error that would end the server.
-- A program that really uses commitment control (COMMIT/ROLBK) needs a
-  different mapping: run its reads for update and writes on one connection
-  with autocommit off and map COMMIT/ROLBK to `commit`/`rollback` of it.
+- Commitment control: after `STRCMTCTL` (QCMDEXC), a file whose F spec has
+  `COMMIT` is opened under commitment control (its journal is checked; a
+  file that is not journaled fails the OPEN as in the RPG). Its reads for
+  update, UPDATEs and DELETEs run on the one connection `C`, autocommit off,
+  cursor stability: changes are pending until `$.commit()` / `$.rolbk()`
+  (`db.commit('C')`, `db.rollback('C')`). A read for update there is a hold
+  (`db.hold(file, sql, params, 'C')`): the record is found WITH NC, then
+  locked by a `FOR UPDATE` cursor on its RRN that the bridge keeps open
+  (its key is checked again). As under LCKLVL(*CHG), `UNLOCK`, the next read
+  for update of the file and `CLOSE` close the hold (`db.release`), which
+  frees the record if it was not changed; changed records stay locked until
+  COMMIT/ROLBK, so a release never touches the transaction's other pending
+  changes. A lock held by another job is reported after the file's record
+  wait (WAITRCD). If the release itself fails, `UNLOCK(E)` sets %ERROR and the
+  program carries on; an `UNLOCK` without `(E)` ends with the error.
+- PREFIX(xx_) on an F spec: the program's names of the file's fields carry
+  the prefix, so a read through a logical file never overwrites the record
+  read through another.
 - The files must be journaled (a row lock needs commitment control);
   SQL7008 is reported as `... is not journaled ...`.
 - The library is checked before any database call (`checkLibrary`):
@@ -138,8 +173,9 @@ Unknown keywords are kept by the parser and ignored by the renderer.
   unmonitored RPG error. The session shows the RNQ inquiry
   (`lib/progmsg.js`). Reply C ends the session with the application error
   (`Application error.  <id> unmonitored by ...`, `<id>` the exception
-  signalled: MCH1210 for an overflow, MCH1211 for a divide by zero, RNXnnnn
-  otherwise; table `SIGNALLED`), and reply G calls `main()` again.
+  signalled: MCH1210 for an overflow, RNXnnnn otherwise, RNX0102 for a
+  divide by zero included; table `SIGNALLED`), and reply G calls `main()`
+  again.
 - Add statuses to the `RNQ` table in `lib/progmsg.js`.
 - The RPG statement number in the message comes from the `// <line>` tag of
   the throwing line in `programs/*.js`.
@@ -168,10 +204,10 @@ text the view reports back (`{type:'trklog:ended', error}`) to its menu.
 2. Register it in `programs/index.js`.
 3. Implement any DDS keyword or operation code it needs in `lib/`, with a
    unit test in `test/`.
-4. Add a differential for it. `genie-driver.js` and `screen.js` in
-   `tools/differential/` are generic. `run.js` names TLLOADR (its call
-   command and API program) and the tables it compares, and `scenarios.js`
-   holds TLLOADR's scenarios (steps may carry `expect` and `sql`). Parameterise `run.js` or copy it with the
-   program's own scenarios.
-5. Re-run `npm test` and the TLLOADR differential to prove the shared runtime
-   did not change TLLOADR.
+4. Add a differential for it: a scenario set
+   `tools/differential/scenarios-<name>.js` (steps may carry `expect`, `sql`,
+   `hold`/`release`; export `tables`), registered in `SETS` of `run.js`, then
+   `node tools/differential/run.js --program <NAME>`.
+5. Re-run `npm test`, `npm run convert` (the other programs must come out
+   byte-identical) and the other programs' differentials to prove the shared
+   runtime did not change them.

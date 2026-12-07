@@ -91,3 +91,13 @@ tldeptr.pgm: qrpglesrc/tldeptr.rpgle tldeptd.file | tldeptm.msgf \
 # ---------------------------------------------------------------------------
 tlloadndd.file: qddssrc/tlloadndd.json
 tlloadnd.pgm: qrpglesrc/tlloadnd.rpgle qddssrc/tlloadndd.json | tlloadndd.file
+
+# ---------------------------------------------------------------------------
+# Departure Schedule Board, Node.js edition: launcher TLDEPTND
+# (cfdemo menu option 15).  RPG Open Access EJS screen that embeds the
+# Node.js browser view of TLDEPTR (nodeapps/trklog) for the library it runs
+# from.  Page assets: htdocs/profoundui/userdata/ui/tldeptnd/ (deployed to
+# the web server with the approved work, not by codermake).
+# ---------------------------------------------------------------------------
+tldeptnd.file: qddssrc/tldeptnd.json
+tldeptnd.pgm: qrpglesrc/tldeptnd.rpgle qddssrc/tldeptnd.json | tldeptnd.file

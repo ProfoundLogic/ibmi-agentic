@@ -22,7 +22,7 @@ class FakeDb {
   }
 
   where(sql, params) {
-    const m = / where (.*?)(?: order by | with | fetch |$)/.exec(sql);
+    const m = / where (.*?)(?: order by | with | fetch | for update|$)/.exec(sql);
     if (!m) return () => true;
     let i = 0;
     const p = params.slice();
@@ -77,6 +77,14 @@ class FakeDb {
   }
 
   async commit(conn) { this.calls.push({ op: 'commit', conn }); }
+
+  async hold(key, sql, params = [], conn) {
+    const rows = await this.query(sql, params, conn);
+    this.calls[this.calls.length - 1] = { op: 'hold', key, conn, sql };
+    return rows.slice(0, 1);
+  }
+
+  async release(key, conn) { this.calls.push({ op: 'release', key, conn }); }
 
   async rollback(conn) { this.calls.push({ op: 'rollback', conn }); }
 }
@@ -232,6 +240,61 @@ test('a second read for update of the same file releases the first lock', async 
   assert.deepEqual(ops, ['lock', 'rollback', 'lock']);
 });
 
+test('commitment control: a read for update is a hold on "C"; UNLOCK closes it, nothing rolled back', async () => {
+  const { rt, db, io } = setup(DATA);
+  io.cmt.add('TF');
+  await rt.$.chain(['C'], 'TFR', 'E');
+  assert.equal(rt.v.DATA.trim(), 'c1');
+  const ops = () => db.calls.map((c) => (c.op ? `${c.op}:${c.conn}` : /^select/.test(c.sql) ? `find:${c.conn || 'main'}` : 'sql'));
+  assert.deepEqual(ops(), ['find:main', 'hold:C']);
+  assert.match(db.calls[1].sql, /where rrn\(t\) = \? for update$/);
+  await rt.$.unlock('TF');
+  // a rollback would undo the pending changes of the transaction too
+  assert.deepEqual(ops(), ['find:main', 'hold:C', 'release:C']);
+  // the next read for update frees the record held before the same way
+  await rt.$.chain(['A'], 'TFR', 'E');
+  await rt.$.chain(['B'], 'TFR', 'E');
+  assert.deepEqual(ops().slice(3), ['find:main', 'hold:C', 'release:C', 'find:main', 'hold:C']);
+});
+
+test('UNLOCK(E): a release that fails sets %ERROR and returns; UNLOCK without (E) ends the program', async () => {
+  for (const cmt of [true, false]) {
+    const { rt, db, io } = setup(DATA);
+    if (cmt) io.cmt.add('TF');
+    const fail = async () => { throw new Error('database bridge is closed'); };
+    await rt.$.chain(['C'], 'TFR', 'E');
+    db.release = fail; db.rollback = fail;
+    await rt.$.unlock('TF', 'E');
+    assert.equal(rt.lastError, true, `${cmt ? 'commit' : 'plain'} file: %ERROR`);
+    await rt.$.chain(['A'], 'TFR', 'E').catch(() => {});
+    io.lastRrn.TF = 1;
+    await assert.rejects(rt.$.unlock('TF'), /I\/O error on UNLOCK TF: database bridge is closed/);
+  }
+  // a successful UNLOCK(E) leaves %ERROR off
+  const { rt } = setup(DATA);
+  await rt.$.chain(['C'], 'TFR', 'E');
+  rt.lastError = true;
+  await rt.$.unlock('TF', 'E');
+  assert.equal(rt.lastError, false);
+});
+
+test('commitment control: UPDATE stays pending on "C" and its hold is closed, no commit', async () => {
+  const { rt, db, io } = setup(DATA);
+  io.cmt.add('TF');
+  await rt.$.chain(['C'], 'TFR', 'E');
+  rt.set('DATA', 'c1new');
+  await rt.$.update('TFR', 'E');
+  const tail = db.calls.slice(-2);
+  assert.match(tail[0].sql, /^update/);
+  assert.equal(tail[0].conn, 'C');
+  assert.deepEqual(tail[1], { op: 'release', key: 'TF', conn: 'C' });
+  assert.ok(!db.calls.some((c) => c.op === 'commit' || c.op === 'rollback'));
+  // nothing left to release: UNLOCK after UPDATE calls nothing
+  const n = db.calls.length;
+  await rt.$.unlock('TF');
+  assert.equal(db.calls.length, n);
+});
+
 test('the shared base library is refused before any database call', () => {
   assert.throws(() => checkLibrary('AIDEMOBASE'), /shared base library/);
   assert.throws(() => checkLibrary('aidemobase'), /shared base library/);
@@ -246,4 +309,30 @@ test('session user profile: optional, validated, upper-cased', () => {
   assert.equal(new Session({ program: 'TLLOADR', library: 'TESTLIB' }).user, undefined);
   assert.equal(new Session({ program: 'TLLOADR', library: 'TESTLIB', user: 'operator' }).user, 'OPERATOR');
   assert.throws(() => new Session({ program: 'TLLOADR', library: 'TESTLIB', user: 'bad name' }), /not valid/);
+});
+
+test('a bridge that does not acknowledge a hold is refused: it would lock nothing', async () => {
+  const { EventEmitter } = require('node:events');
+  const { PassThrough } = require('node:stream');
+  const readline = require('node:readline');
+  const { Bridge } = require('../lib/db');
+  const bridgeOf = (ack) => new Bridge('TESTLIB', {
+    spawn: () => {
+      const p = new EventEmitter();
+      p.stdin = new PassThrough(); p.stdout = new PassThrough(); p.stderr = new PassThrough();
+      p.kill = () => {};
+      p.stdout.write(JSON.stringify({ ready: true, libl: [], user: 'T' }) + '\n');
+      readline.createInterface({ input: p.stdin }).on('line', (l) => {
+        const req = JSON.parse(l);
+        p.stdout.write(JSON.stringify({ id: req.id, rows: [{ X: 1 }], ...(ack ? { held: true } : {}) }) + '\n');
+      });
+      return p;
+    },
+  });
+  const old = bridgeOf(false);
+  await assert.rejects(old.hold('TF', 'select 1 from x for update', [], 'C'), /does not support record holds/);
+  old.close();
+  const now = bridgeOf(true);
+  assert.deepEqual(await now.hold('TF', 'select 1 from x for update', [], 'C'), [{ X: 1 }]);
+  now.close();
 });

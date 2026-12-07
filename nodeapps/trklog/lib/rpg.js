@@ -16,9 +16,18 @@
  *                  the result field keeps its old characters
  *   comparisons    character: EBCDIC order, shorter operand blank padded;
  *                  numeric: exact decimal
- *   native file I/O (CHAIN, SETLL, READ, READE, WRITE, UPDATE, DELETE,
- *                  UNLOCK) through lib/nativeio.js
- *   WORKSTN I/O (WRITE, EXFMT, READC) through lib/display.js
+ *   ADD / SUB      fixed form like Z-ADD (TRUNCNBR(*YES))
+ *   MOVEA          array elements, one after the other, into a field
+ *   LOOKUP         array search from the index, EQ indicator
+ *   TESTN          numeric test of a character field (the last character
+ *                  may carry a sign zone: A-I, {, } and J-R are numeric)
+ *   TEST(D), MOVE *ISO, ADDDUR / SUBDUR *D   dates
+ *   native file I/O (CHAIN, SETLL, SETGT, READ, READE, WRITE, UPDATE,
+ *                  DELETE, UNLOCK, OPEN, CLOSE, COMMIT, ROLBK) through
+ *                  lib/nativeio.js; USROPN files start closed
+ *   WORKSTN I/O (WRITE, EXFMT, READC, CHAIN and UPDATE of a subfile
+ *                  record) through lib/display.js
+ *   CALL of the system APIs QMHSNDPM, QMHRMVPM and QCMDEXC (STRCMTCTL)
  */
 const D = require('./decimal');
 const { Dec } = D;
@@ -87,6 +96,9 @@ class Runtime {
     this.fileState = {};  // per file: found, eof, equal
     this.lastError = false;
     this.lastDiv = null;
+    this.cmtctl = false;   // commitment control started (STRCMTCTL)
+    // files open at program start: every file except the USROPN ones
+    this.open = new Set(Object.values(prog.FILES).filter((f) => !f.usropn).map((f) => f.name));
     this.setupStorage();
     const self = this;
     this.v = new Proxy({}, {
@@ -119,6 +131,14 @@ class Runtime {
         if (d.ctdata && P.CTDATA[n]) {
           P.CTDATA[n].forEach((line, i) => { if (i + 1 <= d.dim) a[i + 1] = line.slice(0, d.len).padEnd(d.len, ' '); });
         }
+        // ALT(array): the alternating array's elements follow the main
+        // array's elements in each compile-time data record
+        if (d.alt && P.CTDATA[d.alt] && this.defs[d.alt]) {
+          const main = this.defs[d.alt];
+          P.CTDATA[d.alt].forEach((line, i) => {
+            if (i + 1 <= d.dim) a[i + 1] = line.padEnd(main.len + d.len, ' ').slice(main.len, main.len + d.len);
+          });
+        }
         this.vals.set(n, a);
       } else this.vals.set(n, init());
     }
@@ -133,8 +153,11 @@ class Runtime {
     // program status data structure
     const psds = Object.entries(P.DSS).find(([, ds]) => ds.sds);
     if (psds) {
+      // by the subfield's position: 1-10 program (procedure) name, 254-263 user
+      const ps = this.opts.psds || {};
+      const byPos = { 1: ps.PGMNAM, 254: ps.USRPRF };
       for (const sub of psds[1].subs) {
-        const val = (this.opts.psds || {})[sub];
+        const val = ps[sub] !== undefined ? ps[sub] : byPos[this.defs[sub].from];
         if (val !== undefined) this.set(sub, val);
       }
     }
@@ -235,7 +258,8 @@ class Runtime {
       gt: (a, b) => cmp(a, b) > 0,
       le: (a, b) => cmp(a, b) <= 0,
       ge: (a, b) => cmp(a, b) >= 0,
-      add: (a, b) => D.add(num(a), num(b)),
+      // + on character operands concatenates
+      add: (a, b) => (typeof a === 'string' || typeof b === 'string' ? String(a) + String(b) : D.add(num(a), num(b))),
       sub: (a, b) => D.sub(num(a), num(b)),
       mul: (a, b) => D.mul(num(a), num(b)),
       div: (a, b) => D.div(num(a), num(b), 25),
@@ -245,7 +269,20 @@ class Runtime {
       equal: (f) => fs(f).equal,
       error: () => rt.lastError,
       triml: (s) => String(s).replace(/^ +/, ''),
-      trim: (s) => String(s).trim(),
+      trimr: (s) => String(s).replace(/ +$/, ''),
+      trim: (s) => String(s).replace(/^ +| +$/g, ''),
+      /** %CHAR of a number: no leading zeros, '-' sign, decimal point when it has decimals. */
+      char: (x) => {
+        if (!(x instanceof Dec)) return typeof x === 'string' ? x : rt.charOf(x, 0);
+        const neg = x.m < 0n;
+        let d = (neg ? -x.m : x.m).toString();
+        if (x.s) {
+          d = d.padStart(x.s + 1, '0');
+          d = d.slice(0, -x.s).replace(/^0+/, '') + '.' + d.slice(-x.s);
+        }
+        return (neg ? '-' : '') + d;
+      },
+      isOpen: (file) => rt.open.has(file),
       editw: (name, word) => {
         const d = rt.defs[name];
         return E.editWord(rt.get(name), d.len, d.dec || 0, word);
@@ -289,6 +326,72 @@ class Runtime {
         const old = rt.get(t.name, t.idx);
         const r = s.length >= len ? s.slice(-len) : (pad ? ' '.repeat(len - s.length) : old.slice(0, len - s.length)) + s;
         rt.set(t.name, r, t.idx);
+      },
+
+      /** MOVEA: the array's elements, one after the other, into a field (left adjusted). */
+      movea(t, arr, pad) {
+        const d = rt.defs[arr];
+        let s = '';
+        for (let i = 1; i <= d.dim; i++) s += rt.charOf(rt.get(arr, i), d.len);
+        $.movel(t, s, pad);
+      },
+
+      /** ADD / SUB: factor 1 (or the result) +/- factor 2, fixed form. */
+      addop(t, a, b, half) {
+        const cur = a === null ? rt.get(rt.resolveTarget(t).name, rt.resolveTarget(t).idx) : a;
+        $.zadd(t, D.add(num(cur), num(b)), half);
+      },
+      subop(t, a, b, half) {
+        const cur = a === null ? rt.get(rt.resolveTarget(t).name, rt.resolveTarget(t).idx) : a;
+        $.zadd(t, D.sub(num(cur), num(b)), half);
+      },
+
+      /**
+       * LOOKUP arg in an array from the index (1 without one).  Found: the
+       * index points to the element, EQ on.  Not found: the index is 1.
+       */
+      lookup(arg, arr, idx, inds) {
+        const d = rt.defs[arr];
+        const start = idx ? Math.max(1, D.toNumber(rt.get(idx))) : 1;
+        let at = 0;
+        for (let i = start; i <= d.dim; i++) if (cmp(rt.get(arr, i), arg) === 0) { at = i; break; }
+        if (idx) $.zadd(idx, at || 1);
+        if (inds.eq) rt.in[inds.eq] = at > 0;
+        if (inds.hi) rt.in[inds.hi] = false;
+        if (inds.lo) rt.in[inds.lo] = false;
+        return at > 0;
+      },
+
+      /**
+       * TESTN: HI numeric (digits; the last character may also be a zoned
+       * sign digit A-I, {, }, J-R), LO leading blanks then numeric, EQ blanks.
+       */
+      testn(value, inds) {
+        const s = rt.charOf(value, 0);
+        const digitsOk = (x) => x.length > 0 && /^[0-9]*$/.test(x.slice(0, -1)) && /[0-9A-R{}]/.test(x[x.length - 1]);
+        const blanks = /^ *$/.test(s);
+        const lead = /^ +[^ ]/.test(s) && digitsOk(s.replace(/^ +/, ''));
+        const numeric = !blanks && !/^ /.test(s) && digitsOk(s);
+        if (inds.hi) rt.in[inds.hi] = numeric;
+        if (inds.lo) rt.in[inds.lo] = lead;
+        if (inds.eq) rt.in[inds.eq] = blanks;
+      },
+
+      /** MOVE *ISO from a date field to a number: YYYYMMDD. */
+      moveFromDate(t, src, fmt) {
+        const iso = String(src);
+        $.zadd(t, D.dec(iso.slice(0, 4) + iso.slice(5, 7) + iso.slice(8, 10)));
+      },
+
+      /** ADDDUR n:*D. */
+      adddur(t, d1, n, unit) {
+        if (unit !== '*D') throw new RpgError('ADDDUR unit not supported: ' + unit, 0);
+        const iso = String(d1);
+        const ms = Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) + D.toNumber(num(n)) * 86400000;
+        const dt = new Date(ms);
+        const r = `${String(dt.getUTCFullYear()).padStart(4, '0')}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+        if (dt.getUTCFullYear() < 1 || dt.getUTCFullYear() > 9999) throw new RpgError('Date result out of range (RNX0112).', 112);
+        rt.set(rt.resolveTarget(t).name, r, rt.resolveTarget(t).idx);
       },
 
       /** MOVE with a date format in factor 1: numeric YYYYMMDD -> date field. */
@@ -371,9 +474,27 @@ class Runtime {
         $.zadd(t, pos);
       },
 
-      testDate(value, fmt) {
-        const s = rt.charOf(value, 0);
-        rt.lastError = !(fmt === '*ISO0' ? validIso0(s) : false);
+      /**
+       * CHECK: position of the first character of base not in the
+       * comparator (0: none) into t when given; the EQ indicator is on when
+       * such a character was found.
+       */
+      check(t, comparator, base, inds) {
+        const c = rt.charOf(comparator, 0);
+        const s = rt.charOf(base, 0);
+        let pos = 0;
+        for (let i = 0; i < s.length; i++) if (!c.includes(s[i])) { pos = i + 1; break; }
+        if (t) $.zadd(t, pos);
+        if (inds && inds.eq) rt.in[inds.eq] = pos > 0;
+      },
+
+      /** TEST(D): %ERROR (and the LO indicator) when the value is not a valid date. */
+      testDate(value, fmt, inds) {
+        let ok = false;
+        if (value instanceof Dec && (fmt === '*ISO' || fmt === '*ISO0')) ok = validIso0(zonedEncode(value, 8, 0));
+        else if (fmt === '*ISO0') ok = validIso0(rt.charOf(value, 0));
+        rt.lastError = !ok;
+        if (inds && inds.lo) rt.in[inds.lo] = !ok;
       },
 
       subdur(t, d1, d2, unit) {
@@ -395,14 +516,62 @@ class Runtime {
       },
 
       // ---------------------------------------------------- native files
-      async chain(key, fmt, ext) { const r = await rt.io.chain(rt, key, fmt, ext); return r; },
-      async setll(key, fmt) { return rt.io.setll(rt, key, fmt); },
-      async reade(key, fmt) { return rt.io.reade(rt, key, fmt); },
-      async read(fmt) { return rt.io.read(rt, fmt); },
-      async dbWrite(fmt, ext) { return rt.io.write(rt, fmt, ext); },
-      async update(fmt, ext) { return rt.io.update(rt, fmt, ext); },
-      async delete(fmt, ext) { return rt.io.del(rt, fmt, ext); },
-      async unlock(file) { return rt.io.unlock(rt, file); },
+      async chain(key, fmt, ext) {
+        if (rt.isSflFormat(fmt)) { rt.dspChain(key, fmt); return undefined; }
+        rt.checkOpen(fmt);
+        const r = await rt.io.chain(rt, key, fmt, ext);
+        return r;
+      },
+      async setll(key, fmt) { rt.checkOpen(fmt); return rt.io.setll(rt, key, fmt); },
+      async setgt(key, fmt) { rt.checkOpen(fmt); return rt.io.setgt(rt, key, fmt); },
+      async reade(key, fmt) { rt.checkOpen(fmt); return rt.io.reade(rt, key, fmt); },
+      async read(fmt) { rt.checkOpen(fmt); return rt.io.read(rt, fmt); },
+      async dbWrite(fmt, ext) { rt.checkOpen(fmt); return rt.io.write(rt, fmt, ext); },
+      async update(fmt, ext) {
+        if (rt.isSflFormat(fmt)) { rt.dspUpdate(fmt); return undefined; }
+        rt.checkOpen(fmt);
+        return rt.io.update(rt, fmt, ext);
+      },
+      async delete(fmt, ext) { rt.checkOpen(fmt); return rt.io.del(rt, fmt, ext); },
+      async unlock(file, ext) {
+        if (ext && ext.includes('E')) rt.lastError = false;
+        if (!rt.open.has(file)) { if (ext && ext.includes('E')) { rt.lastError = true; return undefined; } throw rt.notOpen(file); }
+        return rt.io.unlock(rt, file, ext || '');
+      },
+
+      /**
+       * OPEN: a COMMIT file is opened under commitment control when the
+       * control has been started and its COMMIT(var) is '1'.  A file that
+       * cannot be (not journaled, control not started) is not opened:
+       * %ERROR with (E), otherwise the program ends.
+       */
+      async open(file, ext) {
+        if (ext.includes('E')) rt.lastError = false;
+        const f = rt.prog.FILES[file];
+        const fail = (msg, status) => {
+          if (ext.includes('E')) { rt.lastError = true; return; }
+          throw new RpgError(msg, status);
+        };
+        if (rt.open.has(file)) return fail(`File ${file} is already open (RNX1215).`, 1215);
+        const cmt = !!f.commit && (f.commit === true || String(rt.get(f.commit)) === '1');
+        if (cmt) {
+          if (!rt.cmtctl) return fail(`Commitment definition not found for file ${file} (CPF4293).`, 1216);
+          let ok = false;
+          try { ok = await rt.io.openCommit(file); } catch (e) { ok = false; }
+          if (!ok) return fail(`File ${file} cannot be opened under commitment control: it is not journaled (CPF4326).`, 1216);
+        } else rt.io.openPlain(file);
+        rt.open.add(file);
+        return undefined;
+      },
+      async close(file, ext) {
+        if (ext.includes('E')) rt.lastError = false;
+        if (!rt.open.has(file)) return undefined;
+        rt.open.delete(file);
+        await rt.io.closeFile(file);
+        return undefined;
+      },
+      async commit(ext) { await rt.io.commit(); },
+      async rolbk(ext) { await rt.io.rollback(); },
 
       // ---------------------------------------------------- workstation
       write(fmt) { rt.dspWrite(fmt); },
@@ -410,9 +579,27 @@ class Runtime {
       readc(sfl) { rt.dspReadc(sfl); },
 
       // ---------------------------------------------------- system APIs
-      async call(pgm, parms) { rt.callApi(String(pgm).trim().toUpperCase(), parms); },
+      async call(pgm, parms, ext) {
+        if (ext && ext.includes('E')) rt.lastError = false;
+        try {
+          rt.callApi(String(pgm).trim().toUpperCase(), parms);
+        } catch (e) {
+          if (ext && ext.includes('E') && e instanceof RpgError) { rt.lastError = true; return; }
+          throw e;
+        }
+      },
     };
     return $;
+  }
+
+  isSflFormat(fmt) { return !!(this.display && this.display.recs[fmt] && this.display.recs[fmt].isSfl); }
+
+  notOpen(file) { return new RpgError(`File ${file} is not open (RNX1211).`, 1211); }
+
+  /** A file operation on a USROPN file that is closed ends the program (RNX1211). */
+  checkOpen(fmt) {
+    const file = this.io.fileOf(fmt);
+    if (!this.open.has(file)) throw this.notOpen(file);
   }
 
   fileStateOf(file) { return this.fileState[file] || (this.fileState[file] = { found: false, eof: false, equal: false }); }
@@ -461,6 +648,25 @@ class Runtime {
     return String(text);
   }
 
+  /** CHAIN to a subfile record by its relative record number. */
+  dspChain(key, sfl) {
+    const file = this.dspFile();
+    const st = this.fileStateOf(file.name);
+    const rrn = D.toNumber(Array.isArray(key) ? key[0] : key);
+    const r = this.display.sflChain(sfl, rrn);
+    st.found = !!r;
+    if (!r) return;
+    for (const [n, val] of Object.entries(r.vals)) {
+      if (!this.defs[n]) continue;
+      this.set(n, isNum(this.defs[n]) && typeof val === 'string' ? this.fromScreen(n, val) : val);
+    }
+  }
+
+  /** UPDATE of the subfile record last read (READC or CHAIN). */
+  dspUpdate(sfl) {
+    this.display.sflUpdate(sfl, this.valsFn(), this.in);
+  }
+
   dspReadc(sfl) {
     const file = this.dspFile();
     const st = this.fileStateOf(file.name);
@@ -494,6 +700,15 @@ class Runtime {
     if (pgm === 'QMHRMVPM') {
       this.display.removeAllMsgs();
       return;
+    }
+    if (pgm === 'QCMDEXC') {
+      const cmd = String(g(0)).slice(0, D.toNumber(g(1))).trim().toUpperCase();
+      if (/^STRCMTCTL\b/.test(cmd)) {
+        if (this.cmtctl) throw new RpgError('Commitment definition already exists (CPF8351).', 202);
+        this.cmtctl = true;
+        return;
+      }
+      throw new RpgError(`Command not supported by the Node.js edition: ${cmd} (CPF0006).`, 202);
     }
     throw new RpgError(`Program ${pgm} not found (CPF0001).`, 211);
   }
