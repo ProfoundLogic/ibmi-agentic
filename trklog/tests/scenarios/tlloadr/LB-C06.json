@@ -1,0 +1,187 @@
+{
+ "id": "LB-C06",
+ "title": "Trailer moved away at confirm (TLL0046): row 22 TLL0065",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 10.1 check 5",
+  "9.1 row 22 indicator 82",
+  "TLL0046",
+  "dictionary Loading a trailer: Trailer availability (TVHOME = origin)"
+ ],
+ "archetypes": [
+  "FI1-RM1 XC119HY TVHOME changed under the review"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter FI1 FI1-RM1",
+   "post": "0=FI1&2=FI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XC119HY",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200868",
+   "post": "1=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW"
+   }
+  },
+  {
+   "label": "XC119HY moved to BO1",
+   "sql": [
+    "UPDATE @@LIB@@.TLTRLR SET TVHOME = 'BO1' WHERE TVPLATE = 'XC119HY'"
+   ]
+  },
+  {
+   "label": "F10: trailer not free",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il semirimorchio XC119HY non è più libero: sceglierne un altro.",
+    "rows": {
+     "22": " Semirimorchio non più disponibile: F12, poi F6 per cambiarlo."
+    }
+   }
+  },
+  {
+   "label": "F12, F6: other FI1 trailers",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "row_contains": [
+     [
+      9,
+      "XE129SB"
+     ],
+     [
+      10,
+      "XF387FA"
+     ],
+     [
+      11,
+      "XG088LS"
+     ]
+    ],
+    "row_not_contains": [
+     [
+      9,
+      "XC119HY"
+     ],
+     [
+      10,
+      "XC119HY"
+     ],
+     [
+      11,
+      "XC119HY"
+     ],
+     [
+      12,
+      "XC119HY"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "choose XE129SB",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Semirimorchio XE129SB scelto."
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XE129SB."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPTRLR": "XE129SB"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,123 @@
+{
+ "id": "LB-R04",
+ "title": "ADR points 100.000: header capped 99.999, review 100.000, trip 99999",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 13 PPTS capped, VPTS full value, TPADRP capped",
+  "15 ADR points stored at the field limit",
+  "dictionary Loading a trailer: ADR points"
+ ],
+ "archetypes": [
+  "261200868 made class 1, category 1, quantity 2000 (x50 = 100,000)"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '1', SHUN = '0081', SHTCAT = '1', SHADRQ = 2000 WHERE SHSHIP = 261200868"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter FI1 FI1-RM1",
+   "post": "0=FI1&2=FI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE129SB",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200868",
+   "post": "1=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      5,
+      "Punti ADR 99.999 /  1.000"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      17,
+      "100.000      1.000     9999   Oltre"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XE129SB."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPADRP": 99999,
+     "TPADR": "Y"
+    }
+   }
+  ]
+ }
+}

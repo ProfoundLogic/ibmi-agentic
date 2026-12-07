@@ -1,0 +1,112 @@
+{
+ "id": "LB-P02",
+ "title": "Empty line BG1-PE1: NOROWS text, F5 (TLL0043), F12 keeps the header",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 3.3 NOROWS (TLL0060), PMORE blank",
+  "14 Empty line",
+  "6 F5 TLL0043",
+  "1.3 empty pool cursor 1/1",
+  "dictionary archetype empty-line BG1-PE1"
+ ],
+ "archetypes": [
+  "BG1-PE1 empty line"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BG1 BG1-PE1",
+   "post": "0=BG1&2=BG1-PE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "",
+    "inputs": 0,
+    "cursor": [
+     1,
+     1
+    ],
+    "rows": {
+     "10": "   Nessuna spedizione su questa linea.",
+     "21": "",
+     "9": "",
+     "11": ""
+    },
+    "row_contains": [
+     [
+      2,
+      "Linea: BG1-PE1 Bergamo - Pescara Nord"
+     ],
+     [
+      3,
+      "nessuno: premere F6"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 10,
+      "col": 4,
+      "cat": {
+       "high": true
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F5",
+   "post": "crow=1&ccol=1&aid=53",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Elenco aggiornato.",
+    "inputs": 0,
+    "cursor": [
+     1,
+     1
+    ],
+    "rows": {
+     "10": "   Nessuna spedizione su questa linea."
+    }
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "SELHDR",
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "data": "BG1"
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "data": "BG1-PE1"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Bergamo - Pescara Nord"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

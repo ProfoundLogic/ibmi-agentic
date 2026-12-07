@@ -1,0 +1,128 @@
+{
+ "id": "LB-C10",
+ "title": "Origin no longer a line origin at confirm (TLL0003), restored: TLL0049 then confirmed",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 10.1 check 3",
+  "9.1 row 22 indicator 83",
+  "TLL0003",
+  "TLL0049"
+ ],
+ "archetypes": [
+  "MI1 STORIG N then Y under the review"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE226AA",
+   "post": "3=1&crow=12&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW"
+   }
+  },
+  {
+   "label": "MI1 not an origin",
+   "sql": [
+    "UPDATE @@LIB@@.TLSITE SET STORIG = 'N' WHERE STSITE = 'MI1'"
+   ]
+  },
+  {
+   "label": "F10: site",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "La filiale MI1 non è un'origine di linee.",
+    "rows": {
+     "22": " Filiale, linea o partenza non più valide: carico non confermabile."
+    }
+   }
+  },
+  {
+   "label": "MI1 an origin again",
+   "sql": [
+    "UPDATE @@LIB@@.TLSITE SET STORIG = 'Y' WHERE STSITE = 'MI1'"
+   ]
+  },
+  {
+   "label": "F10: changed",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico è cambiato nel frattempo: controllare e premere di nuovo F10.",
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XE226AA."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  }
+ }
+}

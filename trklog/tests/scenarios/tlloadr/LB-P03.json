@@ -1,0 +1,100 @@
+{
+ "id": "LB-P03",
+ "title": "No trailer chosen: option 1, F9 and F10 give TLL0026",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 6",
+  "3.5 F10 without trailer",
+  "8 F9 without trailer",
+  "TLL0026",
+  "4.1 rejected option RI + cursor"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200559 (row 11)",
+   "post": "2=1&crow=11&ccol=2&aid=241",
+   "expect": {
+    "msg": "Scegliere prima un semirimorchio con F6.",
+    "cursor": [
+     11,
+     2
+    ],
+    "fields": [
+     {
+      "row": 11,
+      "col": 2,
+      "data": "1",
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 9,
+      "col": 2,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Scegliere prima un semirimorchio con F6.",
+    "cursor": [
+     9,
+     2
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=9&ccol=2&aid=58",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Scegliere prima un semirimorchio con F6."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

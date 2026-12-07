@@ -1,0 +1,61 @@
+{
+ "id": "LB-H08",
+ "title": "Departure date before the business date (TLL0006)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.1 check 6",
+  "TLL0006 &1 = CTBUSDT as GG/MM/AAAA",
+  "dictionary Business clock"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "date 03/12/2026",
+   "post": "0=MI1&1=03%2F12%2F2026&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La data di partenza non può essere anteriore alla data di lavoro 04/12/2026.",
+    "cursor": [
+     6,
+     33
+    ],
+    "fields": [
+     {
+      "row": 6,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 6,
+      "col": 45,
+      "data": ""
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": "Carpiano"
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

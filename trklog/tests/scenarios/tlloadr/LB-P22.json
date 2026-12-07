@@ -1,0 +1,112 @@
+{
+ "id": "LB-P22",
+ "title": "Empty line with a trailer: F9 (TLL0036), review of an empty draft (TLL0063), confirm (TLL0044)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 8 no candidates TLL0036",
+  "14 Empty line: F9 gives TLL0036",
+  "9.1 row 22 TLL0063",
+  "10.1 TLL0044",
+  "dictionary archetype BG1-PE1 the empty line (check empty-line)"
+ ],
+ "archetypes": [
+  "BG1-PE1 empty line",
+  "BG1 free trailers: XA066XD first in plate order"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BG1 BG1-PE1",
+   "post": "0=BG1&2=BG1-PE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "inputs": 0,
+    "cursor": [
+     1,
+     1
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA066XD",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      3,
+      "Semirim.: XA066XD SR"
+     ]
+    ],
+    "screen": "POOL",
+    "msg": "Semirimorchio XA066XD scelto."
+   }
+  },
+  {
+   "label": "F9 with nothing to add",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Nessuna spedizione caricabile da aggiungere."
+   }
+  },
+  {
+   "label": "F10 review of the empty draft",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "",
+    "rows": {
+     "22": " Il carico è vuoto: aggiungere spedizioni prima di confermare.",
+     "7": "         [.][.][.][.][.][.][.][.][.][.][.]"
+    },
+    "row_contains": [
+     [
+      14,
+      "Posti pallet                0         33        0   OK"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 22,
+      "col": 2,
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico è vuoto: non c'è niente da confermare."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

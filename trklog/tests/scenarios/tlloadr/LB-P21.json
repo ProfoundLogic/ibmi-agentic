@@ -1,0 +1,55 @@
+{
+ "id": "LB-P21",
+ "title": "Pagina su on the empty pool gives TLL0040",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 3.5 Pagina su on the first page",
+  "TLL0040",
+  "dictionary archetype BG1-PE1 the empty line (check empty-line)"
+ ],
+ "archetypes": [
+  "BG1-PE1 empty line"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BG1 BG1-PE1",
+   "post": "0=BG1&2=BG1-PE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "inputs": 0,
+    "cursor": [
+     1,
+     1
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "Pagina su",
+   "post": "crow=1&ccol=1&aid=244",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Si è già all'inizio dell'elenco.",
+    "rows": {
+     "10": "   Nessuna spedizione su questa linea."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

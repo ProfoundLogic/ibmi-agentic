@@ -1,0 +1,126 @@
+{
+ "id": "LB-L06",
+ "title": "ADR points: 1.000 is exempt, 1.001 needs an ADR vehicle (TLL0031)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.2 ADR vehicle when points > CTADRMX",
+  "5.1 rule 11",
+  "9.1 VPTSE Esenzione",
+  "TLL0031",
+  "dictionary Loading a trailer: ADR points = sum(SHADRQ x AMMULT), ADR vehicle when points > CTADRMX",
+  "dictionary archetype BO1-CE1 ADR near 1,000"
+ ],
+ "archetypes": [
+  "BO1-CE1 261200717 990 points",
+  "261200718 set to 10 points, 261200719 to 1 point",
+  "261200717 UN1263 cat 2 330 = 990 points",
+  "TLCTL CTADRMX 1000"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLSHIP SET SHADRQ = 10 WHERE SHSHIP = 261200718",
+   "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '3', SHUN = '1263', SHTCAT = '3', SHADRQ = 1 WHERE SHSHIP = 261200719"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BO1 BO1-CE1",
+   "post": "0=BO1&2=BO1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE317ED",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200717 (990) and 261200718 (now 10)",
+   "post": "0=1&1=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 2 spedizioni aggiunte, 0 tolte dal carico.",
+    "rows": {
+     "5": " Punti ADR  1.000 /  1.000  Veicolo ADR: No  Etichette: 3 9"
+    },
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200719 (now 1 point)",
+   "post": "2=1&crow=11&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200719: 1.001 punti ADR, oltre 1.000: XE317ED non è ADR.",
+    "cursor": [
+     11,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      17,
+      "1.000      1.000      100   Esenzione"
+     ],
+     [
+      18,
+      "Veicolo ADR richiesto      No         No"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    2,
+    2
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

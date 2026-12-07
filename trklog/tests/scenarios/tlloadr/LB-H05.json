@@ -1,0 +1,65 @@
+{
+ "id": "LB-H05",
+ "title": "Site is not a line origin (TLL0003)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.1 check 3",
+  "TLL0003",
+  "dictionary TLSITE.STORIG"
+ ],
+ "archetypes": [
+  "TLSITE TR1 Terni STORIG N"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "site TR1 (branch, STORIG N)",
+   "post": "0=TR1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La filiale TR1 non è un'origine di linee.",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": ""
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

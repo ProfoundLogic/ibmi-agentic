@@ -1,0 +1,88 @@
+{
+ "id": "LB-L05",
+ "title": "Volume bound (TLL0029): PD1-BO1 on XD871XV after F9",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 9",
+  "11.1 m3 formats",
+  "TLL0029",
+  "dictionary PD1-BO1 volume-bound",
+  "dictionary Loading a trailer: Fit m3 <= TVM3",
+  "dictionary archetype PD1-BO1 volume-bound"
+ ],
+ "archetypes": [
+  "PD1-BO1 29 sofa shipments, 109.16 m3",
+  "PD1 free trailer XD871XV SR 88,0 m3"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter PD1 PD1-BO1",
+   "post": "0=PD1&2=PD1-BO1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XD871XV",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 23 spedizioni aggiunte, 6 escluse.",
+    "row_contains": [
+     [
+      4,
+      "Vol. m3  86,63 /  88,0"
+     ],
+     [
+      4,
+      "Pos. pallet  23 / 33"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201111",
+   "post": "4=1&crow=13&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201111: volume 90,43 m3 oltre il massimo di 88,0 m3.",
+    "cursor": [
+     13,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "id": "LB-F01",
+ "title": "F5 with nothing dropped (TLL0043) drops typed options, keeps draft and trailer",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 6 refresh",
+  "3.5 F5 drops options typed but not carried out",
+  "TLL0043"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "type 1 on page 2 row 9, F5",
+   "post": "0=1&crow=9&ccol=2&aid=53",
+   "expect": {
+    "msg": "Elenco aggiornato.",
+    "cursor": [
+     9,
+     2
+    ],
+    "fields": [
+     {
+      "row": 9,
+      "col": 2,
+      "data": ""
+     },
+     {
+      "row": 9,
+      "col": 4,
+      "data": "261200557"
+     },
+     {
+      "row": 9,
+      "col": 71,
+      "data": "In carico"
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "XA189RN"
+     ],
+     [
+      3,
+      "Spedizioni:   1"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2: the typed 1 is gone",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "fields": [
+     {
+      "row": 9,
+      "col": 2,
+      "data": ""
+     },
+     {
+      "row": 9,
+      "col": 71,
+      "data": "Pronta"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

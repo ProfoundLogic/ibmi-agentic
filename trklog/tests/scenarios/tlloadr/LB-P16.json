@@ -1,0 +1,162 @@
+{
+ "id": "LB-P16",
+ "title": "Cut-off equality: clock 19:00 = cut-off 19:00, Express loaded and confirmed",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.3 equality is still in time",
+  "10 confirm",
+  "TLL0012",
+  "dictionary Loadable now: an Express shipment only while LNCUTOF is not earlier than CTBUSTM"
+ ],
+ "archetypes": [
+  "TLCTL CTBUSTM 1900",
+  "MI1-RM1 cut-off 19:00",
+  "261201047 Express"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLCTL SET CTBUSTM = 1900"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "rows": {
+     "1": " TLLOADR                 Costruzione carico di linea           04/12/2026 19:00"
+    },
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "fields": [
+     {
+      "row": 16,
+      "col": 71,
+      "data": "Pronta"
+     }
+    ],
+    "row_contains": [
+     [
+      16,
+      "261201047"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201047",
+   "post": "7=1&crow=16&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      22,
+      "Nessuna violazione: premere F10 per confermare il carico."
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XA189RN."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPLINE": "MI1-RM1",
+     "TPTRLR": "XA189RN",
+     "TPSTAT": "C",
+     "TPSHPS": 1,
+     "TPCRTD": 20261204,
+     "TPCRTT": 1900
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261201047
+    },
+    "values": {
+     "SHSTAT": "L",
+     "SHTRIP": 1000071
+    }
+   },
+   {
+    "table": "TLCTL",
+    "where": {
+     "_D": "+"
+    },
+    "values": {
+     "CTNXTRP": 1000072,
+     "CTBUSTM": 1900
+    }
+   }
+  ]
+ }
+}

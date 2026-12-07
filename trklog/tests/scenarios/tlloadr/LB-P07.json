@@ -1,0 +1,84 @@
+{
+ "id": "LB-P07",
+ "title": "Several options 5 in one Enter show one detail after the other",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 4.2 / 14 Option 5 inside a batch",
+  "4.1 pool order"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "5 on rows 10 and 9",
+   "post": "0=5&1=5&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SHPDSP",
+    "fields": [
+     {
+      "row": 3,
+      "col": 27,
+      "data": "261200557"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter: next detail",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "SHPDSP",
+    "fields": [
+     {
+      "row": 3,
+      "col": 27,
+      "data": "261200558"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter: back to the pool",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "",
+    "fields": [
+     {
+      "row": 9,
+      "col": 2,
+      "data": ""
+     },
+     {
+      "row": 10,
+      "col": 2,
+      "data": ""
+     }
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

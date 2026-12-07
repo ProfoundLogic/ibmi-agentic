@@ -1,0 +1,162 @@
+{
+ "id": "LB-F02",
+ "title": "F5 after the line's cut-off moved: draft Express dropped, Cut-off shown, F9 skips Express",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 6 F5 re-reads the line",
+  "5.3 cut-off",
+  "8 F9 candidates",
+  "TLL0042",
+  "TLL0025"
+ ],
+ "archetypes": [
+  "MI1-RM1 LNCUTOF 1900 -> 1800 with the pool open",
+  "10 Express shipments on MI1-RM1"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557 and 261201047 (Express)",
+   "post": "0=1&7=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 2 spedizioni aggiunte, 0 tolte dal carico.",
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "MI1-RM1 cut-off 18:00",
+   "sql": [
+    "UPDATE @@LIB@@.TLLINE SET LNCUTOF = 1800 WHERE LNLINE = 'MI1-RM1'"
+   ]
+  },
+  {
+   "label": "F5",
+   "post": "crow=9&ccol=2&aid=53",
+   "expect": {
+    "msg": "Elenco aggiornato: tolte dal carico 1 spedizioni non più caricabili.",
+    "row_contains": [
+     [
+      3,
+      "Cut-off Express: 18:00"
+     ],
+     [
+      3,
+      "Spedizioni:   1"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 16,
+      "col": 71,
+      "data": "Cut-off",
+      "cat": {
+       "colour": "red"
+      }
+     },
+     {
+      "row": 9,
+      "col": 71,
+      "data": "In carico"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201047",
+   "post": "7=1&crow=16&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201047 Express: cut-off 18:00 passato per la partenza di oggi.",
+    "cursor": [
+     16,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "7=&crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 20 spedizioni aggiunte, 14 escluse.",
+    "fields": [
+     {
+      "row": 16,
+      "col": 71,
+      "data": "Cut-off"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F12 to the header",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "SELHDR",
+    "fields": [
+     {
+      "row": 9,
+      "col": 33,
+      "data": "18:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    0,
+    0
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

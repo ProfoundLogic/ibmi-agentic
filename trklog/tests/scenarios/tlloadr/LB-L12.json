@@ -1,0 +1,76 @@
+{
+ "id": "LB-L12",
+ "title": "Class 6.1 then food prohibited (TLL0030, label order 6.1 con HACC)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.4 first-seen order: draft, then candidate",
+  "TLL0030",
+  "dictionary BS1-CE1 archetype",
+  "dictionary Loading a trailer: Mixed loading, HACC pseudo-label",
+  "dictionary archetype BS1-CE1 food + class 6.1"
+ ],
+ "archetypes": [
+  "BS1-CE1 261200797 UN2902 class 6.1, 261200795 wine"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BS1 BS1-CE1",
+   "post": "0=BS1&2=BS1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XD559DE",
+   "post": "3=1&crow=12&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200797 (6.1)",
+   "post": "2=1&crow=11&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200795 (wine, HACCP)",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200795: carico in comune vietato 6.1 con HACC (HACCP).",
+    "cursor": [
+     9,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

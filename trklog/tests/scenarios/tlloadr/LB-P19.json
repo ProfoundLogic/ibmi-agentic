@@ -1,0 +1,139 @@
+{
+ "id": "LB-P19",
+ "title": "Option 5 on a shipment held meanwhile: detail Bloccata, row Bloccata, TLL0022",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 4.2 element recomputed at option 5",
+  "TLL0022"
+ ],
+ "archetypes": [
+  "261201045 put on hold while the pool is open"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "hold 261201045",
+   "sql": [
+    "UPDATE @@LIB@@.TLSHIP SET SHSTAT = 'H' WHERE SHSHIP = 261201045"
+   ]
+  },
+  {
+   "label": "5 on 261201045",
+   "post": "5=5&crow=14&ccol=2&aid=241",
+   "expect": {
+    "screen": "SHPDSP",
+    "fields": [
+     {
+      "row": 3,
+      "col": 63,
+      "data": "H"
+     },
+     {
+      "row": 3,
+      "col": 65,
+      "data": "Bloccata"
+     },
+     {
+      "row": 20,
+      "col": 27,
+      "data": "No"
+     },
+     {
+      "row": 20,
+      "col": 31,
+      "data": "Bloccata"
+     },
+     {
+      "row": 20,
+      "col": 63,
+      "data": "No"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter: the row shows Bloccata",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "fields": [
+     {
+      "row": 14,
+      "col": 71,
+      "data": "Bloccata",
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "1 on 261201045",
+   "post": "5=1&crow=14&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201045 bloccata: non può essere caricata.",
+    "cursor": [
+     14,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "id": "LB-L11",
+ "title": "Food with class 8 prohibited (TLL0030 HACCP)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.4 HACC pseudo-label",
+  "5.1 rule 10",
+  "TLL0030",
+  "dictionary TLADRX rule F, PD1-RM1 archetype",
+  "dictionary Loading a trailer: Mixed loading, HACC pseudo-label",
+  "dictionary archetype PD1-RM1 food + class 8 (rule F)"
+ ],
+ "archetypes": [
+  "PD1-RM1 261201147 cheese, 261201150 UN1789 class 8"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter PD1 PD1-RM1",
+   "post": "0=PD1&2=PD1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE996CA",
+   "post": "2=1&crow=11&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201147 (HACCP)",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "row_contains": [
+     [
+      5,
+      "Etichette: HACC"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201150 (8)",
+   "post": "3=1&crow=12&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201150: carico in comune vietato HACC con 8 (HACCP).",
+    "cursor": [
+     12,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

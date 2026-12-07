@@ -1,0 +1,218 @@
+{
+ "id": "LB-H13",
+ "title": "Line window (F4 on SLINE): site checked first, rows, paging, choose",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.3 line window",
+  "2 F4 blanks the derived fields",
+  "TLL0001 (site check before the window)"
+ ],
+ "archetypes": [
+  "MI1: 21 lines in hub order, WLRDY = Ready count"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F4 on SLINE with site blank",
+   "post": "crow=7&ccol=33&aid=52",
+   "expect": {
+    "screen": "SELHDR",
+    "layers": 1,
+    "msg": "Immettere la filiale di origine.",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "site MI1, F4 on SLINE",
+   "post": "0=MI1&crow=7&ccol=33&aid=52",
+   "expect": {
+    "screen": "LINEWIN",
+    "layers": 1,
+    "inputs": 12,
+    "msg": "",
+    "cursor": [
+     4,
+     22
+    ],
+    "row_contains": [
+     [
+      4,
+      "Linee della filiale MI1 Carpiano"
+     ],
+     [
+      6,
+      "Op Linea   Hub Nome hub        Cut-o Part. LMMGVSD Pr."
+     ],
+     [
+      7,
+      "MI1-AL1 AL1 Tortona         21:00 22:00 LMMGV..   3"
+     ],
+     [
+      13,
+      "MI1-CE1 CE1 Caserta         17:00 18:00 LMMGVS.  26"
+     ],
+     [
+      18,
+      "MI1-NO1 NO1 Novara          21:00 22:00 LMMGV..   0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Pagina giu in the window",
+   "post": "crow=7&ccol=22&aid=245",
+   "expect": {
+    "screen": "LINEWIN",
+    "layers": 1,
+    "row_contains": [
+     [
+      7,
+      "MI1-PD1 PD1 Padova          21:00 22:00 LMMGV..  10"
+     ],
+     [
+      11,
+      "MI1-RM1 RM1 Roma            19:00 20:00 LMMGVS.  45"
+     ],
+     [
+      15,
+      "MI1-VR1 VR1 Verona          21:00 22:00 LMMGV..   0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Pagina su",
+   "post": "crow=7&ccol=22&aid=244",
+   "expect": {
+    "screen": "LINEWIN",
+    "row_contains": [
+     [
+      7,
+      "MI1-AL1"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "1 on MI1-CE1",
+   "post": "6=1&crow=13&ccol=22&aid=241",
+   "expect": {
+    "screen": "SELHDR",
+    "layers": 1,
+    "msg": "",
+    "fields": [
+     {
+      "row": 7,
+      "col": 33,
+      "data": "MI1-CE1"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": ""
+     },
+     {
+      "row": 9,
+      "col": 33,
+      "data": ""
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": "Carpiano"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter opens the pool",
+   "post": "crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "row_contains": [
+     [
+      2,
+      "Linea: MI1-CE1 Carpiano - Caserta"
+     ],
+     [
+      3,
+      "Cut-off Express: 17:00"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F12 back to the header",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "SELHDR",
+    "fields": [
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Carpiano - Caserta"
+     },
+     {
+      "row": 9,
+      "col": 33,
+      "data": "17:00"
+     },
+     {
+      "row": 10,
+      "col": 33,
+      "data": "18:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F4 on SLINE, F12",
+   "post": "crow=7&ccol=33&aid=52",
+   "expect": {
+    "screen": "LINEWIN"
+   }
+  },
+  {
+   "label": "F12 closes, line kept",
+   "post": "crow=7&ccol=22&aid=60",
+   "expect": {
+    "screen": "SELHDR",
+    "fields": [
+     {
+      "row": 7,
+      "col": 33,
+      "data": "MI1-CE1"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

@@ -1,0 +1,146 @@
+{
+ "id": "LB-L07",
+ "title": "ADR near 1,000 (TLL0031 1.050); with an ADR trailer it is Oltre but OK",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 11",
+  "9.1 points over the limit with an ADR trailer is not a violation",
+  "15 ADR points archetype",
+  "TLL0031",
+  "TLL0039",
+  "dictionary Loading a trailer: ADR vehicle required when points > CTADRMX",
+  "dictionary archetype BO1-CE1 ADR near 1,000"
+ ],
+ "archetypes": [
+  "BO1-CE1 261200717 + 261200718 = 1,050 points",
+  "XE317ED non-ADR, XH962ET ADR",
+  "261200717 990 + 261200718 UN3082 cat 3 60 = 1,050 points",
+  "BO1 free trailers XE317ED SR, XH962ET SR ADR"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BO1 BO1-CE1",
+   "post": "0=BO1&2=BO1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE317ED",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200717",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "row_contains": [
+     [
+      5,
+      "Punti ADR    990 /  1.000  Veicolo ADR: No"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200718",
+   "post": "1=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200718: 1.050 punti ADR, oltre 1.000: XE317ED non è ADR.",
+    "cursor": [
+     10,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN"
+   }
+  },
+  {
+   "label": "choose XH962ET (ADR)",
+   "post": "4=1&crow=13&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Semirimorchio XH962ET scelto."
+   }
+  },
+  {
+   "label": "1 on 261200718",
+   "post": "1=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "row_contains": [
+     [
+      5,
+      "Punti ADR  1.050 /  1.000  Veicolo ADR: Sì"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 42,
+      "data": "Sì",
+      "cat": {
+       "colour": "green"
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      17,
+      "1.050      1.000      105   Oltre"
+     ],
+     [
+      18,
+      "Veicolo ADR richiesto      Sì         Sì            OK"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}
