@@ -109,9 +109,30 @@
 
   // ------------------------------------------------------------------ session
   function setState(st) {
+    var waiting = st === 'busy' || st === 'starting' || st === 'reconnecting';
     el.app.setAttribute('data-state', st);
-    el.app.setAttribute('aria-busy', st === 'busy' || st === 'starting' || st === 'reconnecting' ? 'true' : 'false');
+    el.app.setAttribute('aria-busy', waiting ? 'true' : 'false');
     lockKeys(st !== 'idle');
+    freezeView(waiting);
+  }
+
+  /**
+   * While a key is being processed or the next screen is being read, the
+   * screen on the page is stale: it takes no typing, no clicks and no focus
+   * (inert), so nothing typed then can change a value or a modified tag.
+   * The next render puts the focus where the program put the cursor.
+   */
+  function freezeView(on) {
+    if (!el.view) return;
+    if (on) {
+      var ae = document.activeElement;
+      if (ae && ae !== document.body && el.view.contains(ae)) { ae.blur(); el.main.focus({ preventScroll: true }); }
+      el.view.inert = true;
+      el.view.setAttribute('inert', '');
+    } else {
+      el.view.inert = false;
+      el.view.removeAttribute('inert');
+    }
   }
 
   /** Every key button is disabled from the moment a key is sent until the next screen is drawn. */
@@ -584,7 +605,8 @@
       var sev = v.message.sev;
       var tone = sev === null || sev === undefined ? 'info' : sev >= 20 ? 'danger' : sev >= 10 ? 'warning' : 'ok';
       if (v.message.id === 'TLL0043' || v.message.id === 'TLL0040' || v.message.id === 'TLL0041' || v.message.id === 'TLL0036' || v.message.id === 'TLL0056') tone = 'info';
-      return showMessage({ tone: tone, text: I18N.msg(v.message), id: v.message.id, row: v.message.row, col: v.message.col });
+      // the message line is a cursor position only when no window is open over the screen
+      return showMessage({ tone: tone, text: I18N.msg(v.message), id: v.message.id, row: v.window ? null : v.message.row, col: v.message.col });
     }
     return showMessage(null);
   }
@@ -637,6 +659,11 @@
   // ------------------------------------------------------------------ keyboard and mouse
   function onKey(e) {
     var k = e.key;
+    if (S.busy && !S.ended) {
+      // the screen is stale until the next one is drawn: no key moves the cursor or the focus
+      if (/^(F\d{1,2}|Enter|Tab|PageUp|PageDown|Arrow\w+)$/.test(k) && el.app.contains(e.target === document.body ? el.app : e.target)) e.preventDefault();
+      return;
+    }
     var inInput = e.target && e.target.tagName === 'INPUT' && e.target.hasAttribute('data-idx');
     if (/^F\d{1,2}$/.test(k)) {
       var n = Number(k.slice(1)) + (e.shiftKey ? 12 : 0);
@@ -684,7 +711,8 @@
 
   /** A click on the program's message line puts the cursor on it. */
   function onMessageClick() {
-    if (!el.msg.hasAttribute('data-r') || S.busy || S.ended) return;
+    // behind an open window the screen, and its message line, are out of reach
+    if (!el.msg.hasAttribute('data-r') || S.busy || S.ended || (S.view && S.view.window)) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
     el.main.focus({ preventScroll: true });
     setCursor(Number(el.msg.getAttribute('data-r')), Number(el.msg.getAttribute('data-c')), false);
@@ -793,6 +821,14 @@
           f.el.focus({ preventScroll: true });
           S.progFocus = false;
           try { f.el.setSelectionRange(focus.start, focus.end, focus.dir); } catch (e) { /* not a text field */ }
+        } else {
+          // the cursor was not in a field (an output field, the message line):
+          // render() focused the field at the program's cursor, so give the
+          // focus back to the screen, or the next keystroke would type into it
+          var a = document.activeElement;
+          if (a && a !== document.body && el.view.contains(a)) a.blur();
+          el.main.focus({ preventScroll: true });
+          markCursor();
         }
       } else I18N.apply(el.app);
     });
@@ -828,6 +864,12 @@
     icon: icon,
     AID: AID,
     /** Read-only state for tests and diagnostics. */
-    get state() { return { session: S.session, pending: S.view && S.view.pending, cursor: S.cursor, busy: S.busy, ended: S.ended, posts: S.posts.slice(), gen: S.gen }; },
+    get state() {
+      return {
+        session: S.session, pending: S.view && S.view.pending, cursor: S.cursor, busy: S.busy, ended: S.ended, posts: S.posts.slice(), gen: S.gen,
+        // the input fields as the next post would see them: value and 5250 modified tag
+        fields: S.inputs.map(function (x) { return { idx: x.idx, value: x.el.value, mdt: !!x.mdt }; }),
+      };
+    },
   };
 }());

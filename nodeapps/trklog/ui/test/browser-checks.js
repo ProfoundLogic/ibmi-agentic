@@ -23,9 +23,27 @@
  *             then IT -> EN) shows the screen's counts with every tile
  *             still; when the draft arrives, only the newly occupied
  *             positions fill in, once, and the redraw for the language
- *             switch fills in nothing.
+ *             switch fills in nothing;
+ *   langcur   with the cursor on the message line (TLL0035 clicked), a
+ *             language switch (IT -> EN and EN -> IT) gives the focus back
+ *             to the screen: typing 4 and Enter posts what the same keys
+ *             post with no switch (crow=24&ccol=2&aid=241), and the draft
+ *             keeps its 23 shipments;
+ *   winmsg    the Departure Board (generic renderer), recorded flow F14 up
+ *             to the time prompt over the cut-off warning: a click on the
+ *             warning behind the window does not move the cursor, and F12
+ *             posts the in-window cursor (crow=7&ccol=14&aid=60) and closes
+ *             the prompt;
+ *   inert     while the next screen is being read (held open), and while
+ *             reconnecting after that read failed, the stale form takes no
+ *             typing, clicks or focus: values, modified tags and the cursor
+ *             stay as they were;
+ *   mapfit    on the pool after F9 (message line shown), both ends of the
+ *             selected line are inside the visible screen area at
+ *             1280 x 800 and at 1024 x 768, for MI1-RM1 and the longest
+ *             line, MI1-CT1 (ferry to Sicily).
  *
- *   node ui/test/browser-checks.js [--url http://127.0.0.1:8472] [--only lock,caret,f9,msgroll,still]
+ *   node ui/test/browser-checks.js [--url http://127.0.0.1:8472] [--only lock,caret,f9,msgroll,still,langcur,winmsg,inert,mapfit]
  *
  * playwright-core and Chromium as ui/test/browser-agent.js finds them.
  * Each check starts its own session and ends it with F3 (nothing is
@@ -321,11 +339,206 @@ async function stillCheck() {
   }
 }
 
+// ---------------------------------------------------------------- langcur
+async function langcurRun(from, to) {
+  const page = await open(from);
+  try {
+    await toPool(page, true);
+    await key(page, 'F9');
+    await page.click('#trk-msg');
+    if (to) {
+      await page.click(`.arco-lang button[data-lang="${to}"]`);
+      await page.waitForTimeout(400);
+    }
+    const focus = await page.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.getAttribute('data-field') || a.tagName) : null; });
+    const cursor = await page.evaluate(() => window.ArcoShell.state.cursor);
+    await page.keyboard.type('4');
+    const n = page.__puts.length;
+    await key(page, 'Enter');
+    await page.waitForTimeout(600);
+    const pnshp = await page.evaluate(() => { const e = document.querySelector('[data-pnshp]'); return e ? Number(e.getAttribute('data-pnshp')) : null; });
+    return { post: page.__puts.slice(n).join(' | '), focus, cursor, pnshp, errors: page.__errors.slice() };
+  } finally {
+    await finish(page);
+  }
+}
+async function langcurCheck() {
+  for (const [from, to] of [['it', 'en'], ['en', 'it']]) {
+    const control = await langcurRun(from, null);
+    const switched = await langcurRun(from, to);
+    check(`langcur ${from}->${to}: the focus goes back to the screen, the cursor stays on the message line`,
+      switched.focus === 'trk-main' && switched.cursor.row === 24 && switched.cursor.col === 2, JSON.stringify({ focus: switched.focus, cursor: switched.cursor }));
+    check(`langcur ${from}->${to}: 4 + Enter posts what it posts with no switch`,
+      control.post === 'crow=24&ccol=2&aid=241' && switched.post === control.post, `${control.post} / ${switched.post}`);
+    check(`langcur ${from}->${to}: the draft keeps its 23 shipments`, control.pnshp === 23 && switched.pnshp === 23, `${control.pnshp} / ${switched.pnshp}`);
+    check(`langcur ${from}->${to}: no page errors`, !control.errors.length && !switched.errors.length, control.errors.concat(switched.errors).join('; '));
+  }
+}
+
+// ---------------------------------------------------------------- winmsg
+/** Play one recorded 5250 post the way an operator would: type the fields, arrow keys to the cursor, press the key. */
+const AIDKEY = { 241: 'Enter', 244: 'PageUp', 245: 'PageDown' };
+for (let i = 1; i <= 12; i++) AIDKEY[48 + i] = 'F' + i;
+async function play(page, post) {
+  const p = { fields: [] };
+  for (const part of post.split('&')) {
+    const [k, v] = [part.slice(0, part.indexOf('=')), part.slice(part.indexOf('=') + 1)];
+    if (k === 'crow' || k === 'ccol' || k === 'aid') p[k] = Number(v); else p.fields.push([k, decodeURIComponent(v)]);
+  }
+  for (const [idx, v] of p.fields) {
+    const loc = page.locator(`#trk-view input[data-idx="${idx}"]`);
+    await loc.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(v);
+  }
+  for (let guard = 0; guard < 4; guard++) {
+    const c = await page.evaluate(() => window.ArcoShell.state.cursor);
+    const dr = p.crow - c.row; const dc = p.ccol - c.col;
+    if (!dr && !dc) break;
+    for (let i = 0; i < Math.abs(dr); i++) await page.keyboard.press(dr > 0 ? 'ArrowDown' : 'ArrowUp');
+    for (let i = 0; i < Math.abs(dc); i++) await page.keyboard.press(dc > 0 ? 'ArrowRight' : 'ArrowLeft');
+  }
+  const n = page.__puts.length;
+  await key(page, AIDKEY[p.aid]);
+  const canon = (x) => String(x).split('&').sort().join('&');
+  const got = page.__puts.slice(n);
+  if (got.length !== 1 || canon(got[0]) !== canon(post)) throw new Error(`posted ${got.join(' | ')}, recorded ${post}`);
+}
+async function winmsgCheck() {
+  const flow = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../test/golden/tldeptr/F14.json'), 'utf8'));
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.__errors = []; page.__puts = [];
+  page.on('pageerror', (e) => page.__errors.push(e.message));
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/5250\/[^/]+\/put$/.test(r.url())) page.__puts.push(r.postData()); });
+  try {
+    await page.goto(URL + '/?program=TLDEPTR&user=AIDEMO&lang=it');
+    await idle(page);
+    // the flow up to the time prompt (F4) over the cut-off warning (steps 1-8)
+    for (const step of flow.steps.slice(0, 8)) await play(page, step.post);
+    const st = await page.evaluate(() => ({ win: !!document.querySelector('[data-window]'), msg: document.getElementById('trk-msg').textContent, pos: document.getElementById('trk-msg').hasAttribute('data-r'), cursor: window.ArcoShell.state.cursor }));
+    check('winmsg: the time prompt is open over the cut-off warning', st.win && /cut-off/.test(st.msg) && st.cursor.row === 7 && st.cursor.col === 14, JSON.stringify(st));
+    await page.click('#trk-msg', { force: true });
+    const after = await page.evaluate(() => ({ cursor: window.ArcoShell.state.cursor, marked: document.getElementById('trk-msg').classList.contains('is-cursor') }));
+    check('winmsg: a click on the warning behind the window leaves the cursor in the window', !st.pos && after.cursor.row === 7 && after.cursor.col === 14 && !after.marked, JSON.stringify(after));
+    const n = page.__puts.length;
+    await key(page, 'F12');
+    const posted = page.__puts.slice(n);
+    const closed = await page.evaluate(() => !document.querySelector('[data-window]'));
+    check('winmsg: F12 posts the in-window cursor and closes the prompt', posted.length === 1 && posted[0] === 'crow=7&ccol=14&aid=60' && closed, `${posted.join(' | ')}, window ${closed ? 'closed' : 'still open'}`);
+    check('winmsg: no page errors', !page.__errors.length, page.__errors.join('; '));
+  } finally {
+    await finish(page);
+  }
+}
+
+// ---------------------------------------------------------------- inert
+async function inertCheck() {
+  const page = await open('it');
+  const VIEW = /\/api\/ui\/[^/]+\/view$/;
+  const held = [];
+  let reads = 0;
+  try {
+    await page.fill('input[data-field="SSITE"]', 'MI1');
+    await page.fill('input[data-field="SLINE"]', 'MI1-RM1');
+    await page.route(VIEW, (route) => { reads++; held.push(route); });
+    const n = page.__puts.length;
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.ArcoShell.state.busy && window.ArcoShell.state.posts.length > 0, null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const snap = () => page.evaluate(() => {
+      const s = window.ArcoShell.state;
+      const a = document.activeElement;
+      return {
+        state: document.getElementById('trk-app').getAttribute('data-state'),
+        fields: JSON.stringify(s.fields), dom: JSON.stringify([...document.querySelectorAll('#trk-view input[data-idx]')].map((e) => e.value)),
+        cursor: s.cursor.row + '/' + s.cursor.col, inView: !!(a && document.getElementById('trk-view').contains(a)), inert: document.getElementById('trk-view').inert,
+      };
+    });
+    const tryAll = async () => {
+      await page.click('input[data-field="SSITE"]', { force: true, timeout: 3000 }).catch(() => {});
+      await page.keyboard.type('Z9');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.type('X');
+      await page.click('input[data-field="SLINE"]', { force: true, timeout: 3000 }).catch(() => {});
+      await page.keyboard.press('Delete');
+      await page.keyboard.type('7');
+    };
+    const before = await snap();
+    await tryAll();
+    const reading = await snap();
+    const same = (a, b) => a.fields === b.fields && a.dom === b.dom && a.cursor === b.cursor;
+    check('inert: while the next screen is read, keys and clicks change no value, tag or cursor',
+      before.state === 'busy' && reading.inert && !reading.inView && same(before, reading), JSON.stringify({ before, reading }));
+    // the read fails: reconnecting, the retry held open as well
+    await held.shift().abort('connectionfailed');
+    await page.waitForFunction(() => document.getElementById('trk-app').getAttribute('data-state') === 'reconnecting', null, { timeout: 15000 });
+    // wait for the retried read, held open in its turn
+    for (let i = 0; i < 100 && reads < 2; i++) await page.waitForTimeout(100);
+    await tryAll();
+    const reconnecting = await snap();
+    check('inert: while reconnecting, keys and clicks change no value, tag or cursor',
+      reconnecting.state === 'reconnecting' && reconnecting.inert && !reconnecting.inView && same(before, reconnecting), JSON.stringify(reconnecting));
+    while (held.length) await held.shift().continue();
+    await page.unroute(VIEW);
+    await idle(page);
+    const done = await page.evaluate(() => ({ screen: (document.querySelector('[data-screen]') || { getAttribute: () => null }).getAttribute('data-screen'), inert: document.getElementById('trk-view').inert }));
+    const posted = page.__puts.slice(n);
+    check('inert: one post, then the pool, live again', posted.length === 1 && posted[0] === '0=MI1&2=MI1-RM1&crow=7&ccol=39&aid=241' && done.screen === 'POOL' && !done.inert && reads >= 2,
+      `${posted.join(' | ')}; ${done.screen}; view reads ${reads}`);
+    check('inert: no page errors', !page.__errors.length, page.__errors.join('; '));
+  } finally {
+    await page.unroute(VIEW).catch(() => {});
+    while (held.length) await held.shift().continue().catch(() => {});
+    await finish(page);
+  }
+}
+
+// ---------------------------------------------------------------- mapfit
+async function mapfitCheck() {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+    for (const line of ['MI1-RM1', 'MI1-CT1']) {
+      const page = await browser.newPage({ viewport: vp });
+      page.__errors = []; page.__puts = [];
+      page.on('pageerror', (e) => page.__errors.push(e.message));
+      try {
+        await page.goto(URL + '/?program=TLLOADR&user=AIDEMO&lang=it');
+        await idle(page);
+        await page.fill('input[data-field="SSITE"]', 'MI1');
+        await page.fill('input[data-field="SLINE"]', line);
+        await key(page, 'Enter');
+        await key(page, 'F6');
+        await page.fill('[data-window] input[data-idx="0"]', '1');
+        await key(page, 'Enter');
+        await key(page, 'F9');
+        await page.waitForFunction(() => document.querySelector('.trk-map__mark--dest'), null, { timeout: 15000 });
+        await page.waitForTimeout(500);
+        const r = await page.evaluate(() => {
+          const box = (e) => e.getBoundingClientRect();
+          const main = box(document.getElementById('trk-main'));
+          const line24 = document.getElementById('trk-msgline');
+          const bottom = Math.min(main.bottom, line24 && line24.offsetHeight ? box(line24).top : main.bottom);
+          const at = (sel) => { const b = box(document.querySelector(sel)); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
+          return { orig: at('.trk-map__mark--orig'), dest: at('.trk-map__mark--dest'), top: Math.round(main.top), bottom: Math.round(bottom), width: window.innerWidth, scrolled: document.getElementById('trk-main').scrollTop };
+        });
+        const inside = (m) => m.top >= r.top && m.bottom <= r.bottom && m.left >= 0 && m.right <= r.width;
+        check(`mapfit ${vp.width}x${vp.height} ${line}: both ends of the line above the fold`, r.scrolled === 0 && inside(r.orig) && inside(r.dest),
+          `orig ${r.orig.top}-${r.orig.bottom}, dest ${r.dest.top}-${r.dest.bottom}, visible ${r.top}-${r.bottom}`);
+        if (page.__errors.length) check(`mapfit ${vp.width} ${line}: no page errors`, false, page.__errors.join('; '));
+      } finally {
+        await finish(page);
+      }
+    }
+  }
+}
+
 (async () => {
   const { chromium } = loadPlaywright();
   browser = await chromium.launch({ executablePath: chromePath() });
   try {
-    const all = { lock: lockCheck, caret: caretCheck, f9: f9Check, msgroll: msgrollCheck, still: stillCheck };
+    const all = { lock: lockCheck, caret: caretCheck, f9: f9Check, msgroll: msgrollCheck, still: stillCheck, langcur: langcurCheck, winmsg: winmsgCheck, inert: inertCheck, mapfit: mapfitCheck };
     for (const [name, fn] of Object.entries(all)) {
       if (ONLY.length && !ONLY.includes(name)) continue;
       try { await fn(); } catch (e) { check(name + ': ran to the end', false, e.message.split('\n')[0]); }

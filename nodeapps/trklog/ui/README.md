@@ -65,15 +65,20 @@ ui/web/views/<program>-model.js   the program's rules, for insights (pure, unit-
   that read fails, the shell shows "Reconnecting: reading the screen" and
   reads again with a growing pause. It never sends the key again: a read
   changes nothing in the session. A put that fails is not repeated either.
+  Until the next screen is drawn the stale one is inert: no typing, clicks
+  or focus reach it, so no value, modified tag or cursor can change.
 
   The program's message line is a screen position, as on a 5250: a click on
   the message puts the cursor on row 24, where Page Down/Up roll the
-  message subfile and the screen under it stays on its page.
+  message subfile and the screen under it stays on its page. While a window
+  is open the message line, like the rest of the screen behind it, is out of
+  reach: the cursor stays in the window.
 
   A language switch redraws the same screen: typed values, their modified
   tags, the cursor and the caret/selection of the field being edited stay as
   they were, so the next key posts what it would have posted without the
-  switch.
+  switch. When the cursor was not in a field (an output field, the message
+  line), the focus goes back to the screen, not to a field.
 
   When the program ends, the shell posts `{type:'trklog:ended', program,
   error}` to its parent (the option 14 and 15 launchers). Without a program
@@ -231,7 +236,9 @@ PLAYWRIGHT_CORE=<dir>/playwright-core CHROME=<chrome> \
 
 # behaviour in Chromium: keys locked until the screen is current (a failed view read
 # after F10, F10 again posts nothing), the caret across a language switch, the F9 counts,
-# Page Down on the message line, the floor still while the draft read is held open
+# Page Down on the message line, the floor still while the draft read is held open,
+# the language switch with the cursor on the message line, the message behind a window,
+# the stale form inert while the next screen is read, the pool map above the fold
 PLAYWRIGHT_CORE=... CHROME=... node ui/test/browser-checks.js --url http://127.0.0.1:8472
 
 # the Departure Board through the generic renderer: recorded RPG flows, posts, screens
