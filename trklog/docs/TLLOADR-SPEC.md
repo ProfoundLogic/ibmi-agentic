@@ -1298,7 +1298,9 @@ on the `TLCTL` lock (check 1). When it gets the record, the first job's
 shipments are `L` with a trip number and its trailer is on a `C` trip, so the
 second job fails check 5 or 6 (`TLL0046` / `TLL0047`) and writes nothing.
 Two confirms can therefore never both own a shipment or a trailer, and a
-failed confirm never leaves trip lines behind. Verified with two sessions on
+failed confirm never leaves trip lines behind when the undo completes (when
+it cannot, `TLL0057` reports the trip as left incomplete, see Undo above).
+Verified with two sessions on
 MI1-CE1 (05/12): one trip, the other job `TLL0047`, no orphan rows.
 
 **Without commitment control** (the files are not journaled), a job ended in

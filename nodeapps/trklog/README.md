@@ -12,6 +12,10 @@ source by one converter and run on one shared runtime:
   conversion notes, RPG captures and RPG/spec discrepancies are in
   `docs/TLDEPTR-NODE.md`.
 
+The whole demo (build, data, server, menu options 12-15, reset, tests,
+troubleshooting) is described step by step in the runbook,
+[`trklog/docs/RUNBOOK.md`](../../trklog/docs/RUNBOOK.md).
+
 Each behaves the same as its RPG program, screen for screen and record for
 record. They run in the CoderFlow task container and work on the same Db2
 for i tables through an SSH bridge.

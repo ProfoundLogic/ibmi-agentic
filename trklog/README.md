@@ -5,6 +5,10 @@ linehaul planning demo. The company is **Arco Spedizioni S.p.A.**, an Italian
 groupage (LTL) carrier with headquarters in Monza. It plans the night trailers
 that run between its origin branches and its routing hubs.
 
+**New to the demo?** Start with [docs/RUNBOOK.md](docs/RUNBOOK.md): what is in
+it, how to build it into a library, start the Node.js server, reach menu
+options 12-15, reset the data between presentations and run the tests.
+
 The module has:
 
 - 14 DDS physical files (prefix `TL`) and 13 logical files;

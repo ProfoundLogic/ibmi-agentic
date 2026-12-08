@@ -17,13 +17,21 @@ The "if they ask" side scenes add 1-2 minutes each.
 
 | Item | Value |
 |---|---|
-| Branch | `project/ARCODemo` at `1fb2f82d` |
+| Branch | `project/ARCODemo` at `4098870e` |
 | Data model, seed, `TLRESET` | commit `a35bfd11` (unchanged since) |
-| Load Builder (TLLOADR, TLLOADD, TLLOADM) | commit `e5a81d89` *Add Linehaul Load Builder TLLOADR (cfdemo menu options 12/13)* |
-| Departure Board (TLDEPTR, TLDEPTD, TLDEPTM) | commit `1fb2f82d` *Add the Departure Schedule Board TLDEPTR (fixed-form RPG)* |
-| Menu | cfdemo `MENU` built from source at `e5a81d89`, with options 12 and 13 |
-| IBM i library | `AITSK00156` on IDEV, built from the branch with codermake, seed loaded, `verify-trklog.py` 82/82 |
-| Rehearsed | 2026-12-07: twice end to end against these commits, each from a reset in a fresh session, exactly as written, with every screen and message checked |
+| Load Builder (TLLOADR, TLLOADD, TLLOADM) | last changed in commit `e88833bd` |
+| Departure Board (TLDEPTR, TLDEPTD, TLDEPTM) | last changed in commit `ba844567` (dates and times with a letter in a digit position are refused) |
+| Menu | cfdemo `MENU` built from source at `ba844567`, with options 12 to 15 |
+| IBM i library | a task library on IDEV (`AITSK00166`), built from the branch with codermake (55 named targets), seed loaded, `verify-trklog.py` 82/82 |
+| Rehearsed | 2026-12-08: end to end from a reset in a fresh session, main path and side scenes A to J in the order written, every screen checked against the quoted texts. Earlier rehearsals: 2026-12-07, twice, against the first versions of the two programs |
+
+In the commands below, `MYLIB` stands for the demo library: the library that holds the trklog
+files, the programs and the cfdemo `MENU` (in a CoderFlow task, the task library in
+`IBMI_BUILD_LIBRARY`). Type its real name. `trklog/docs/RUNBOOK.md` explains how to build it.
+
+Quoted screen text is exact, except that runs of blanks inside a quoted row are shortened to one
+or two (for example `Semirim.: nessuno: premere F6` is `Semirim.:         nessuno: premere F6` on
+the screen).
 
 If the programs change, rehearse again before presenting. Message texts, trip numbers and
 totals below come from the screens, not from the specs.
@@ -53,17 +61,18 @@ Do this 10 minutes before the audience arrives.
    - Open the IBM i session for this environment. It signs on as the demo user and shows
      *Agentic Coding Demo Menu*.
    - Check that the menu lists **12. Linehaul Load Builder** and **13. Departure Schedule
-     Board** in the right-hand column, and that there is a `===>` command line on row 22.
-   - If 12 and 13 are missing, the library that holds the cfdemo-built `MENU` (the task library,
-     here `AITSK00156`) is not ahead of `AIDEMOBASE` in the library list. `AIDEMOBASE/MENU` has
+     Board** in the right-hand column (with 14 and 15, the Node.js editions, below them), and
+     that there is a `===>` command line on row 22.
+   - If 12 and 13 are missing, the demo library `MYLIB`, which holds the cfdemo-built `MENU`,
+     is not ahead of `AIDEMOBASE` in the library list. `AIDEMOBASE/MENU` has
      no options 12 and 13 and no command line. On a terminal, press Attn (or System Request) to
      get a command line and put the demo library first:
-     - if it is not in the library list yet: `ADDLIBLE AITSK00156 *FIRST`;
+     - if it is not in the library list yet: `ADDLIBLE MYLIB *FIRST`;
      - if it is already there but below `AIDEMOBASE`, `ADDLIBLE` answers that it is already in
-       the list: run `RMVLIBLE AITSK00156` and then `ADDLIBLE AITSK00156 *FIRST`, or use
+       the list: run `RMVLIBLE MYLIB` and then `ADDLIBLE MYLIB *FIRST`, or use
        `EDTLIBL` and give it a sequence number lower than `AIDEMOBASE`'s.
 
-     Then open the menu from that library: `GO MENU(AITSK00156/MENU)`. The library-list commands
+     Then open the menu from that library: `GO MENU(MYLIB/MENU)`. The library-list commands
      were not part of the rehearsals (the session tool has no Attn key); the `GO MENU` command was.
      The programs and the trklog files are also found through the library list, so this check
      matters even if you call a program directly.
@@ -72,20 +81,21 @@ Do this 10 minutes before the audience arrives.
    - from the menu command line:
 
      ```
-     ===> CALL PGM(AITSK00156/TLRESET) PARM('AITSK00156')
+     ===> CALL PGM(MYLIB/TLRESET) PARM('MYLIB')
      ```
 
-     Row 24 shows `TLRESET: trklog data in AITSK00156 reset to the pristine seed, 14 files, 320...`
-     (the line is cut at column 80; the full text says 3203 rows).
+     Row 24 shows `TLRESET: trklog data in MYLIB reset to the pristine seed, 14 files, 320...`
+     (the line is cut at column 80, so where it ends depends on the length of the library name; the
+     full text says 3203 rows).
    - from a shell in the repository:
 
      ```
-     trklog/tools/reset-trklog.sh AITSK00156
+     trklog/tools/reset-trklog.sh MYLIB
      ```
 
-     It prints `trklog data in AITSK00156 reset in 1.1 s` (or similar).
+     It prints `trklog data in MYLIB reset in 1.1 s` (or similar).
 
-   Reset only while options 12 and 13 are closed. A program that holds a file open for update
+   Reset only while options 12 to 15 are closed in every session. A program that holds a file open for update
    blocks the normal reset; `TLRESET` then deletes the rows with SQL instead and says so.
 3. **Check that the data is fresh.** On the menu, type `13` and press Enter.
    - Header: `Quadro partenze linee` and the clock `04/12/2026 18:30`.
@@ -108,7 +118,7 @@ Do this 10 minutes before the audience arrives.
 |---|---|
 | On the menu, type `12`, press Enter | `TLLOADR  Costruzione carico di linea  04/12/2026 18:30`, with `Data di partenza . . 04/12/2026` already filled in |
 | Type `MI1` in *Filiale di origine*. Put the cursor in *Linea* and press **F4** | Window `Linee della filiale MI1 Carpiano`: each line with its hub, Express cut-off, standard departure, running days and the number of shipments ready (*Pr.*). For example `MI1-CE1 CE1 Caserta 17:00 18:00 LMMGVS.  26` |
-| Page Down | The second page, including `MI1-RM1 RM1 Roma 19:00 20:00 LMMGVS.  45` |
+| Page Down (with the cursor in the window) | The second page, including `MI1-RM1 RM1 Roma 19:00 20:00 LMMGVS.  45` |
 | Page Up, type `1` next to `MI1-CE1`, press Enter | The window closes and *Linea* shows `MI1-CE1` |
 
 Talking points:
@@ -540,9 +550,9 @@ Talking points:
   calendar, ferries, promises, and the locking that keeps two planners from double-booking. This
   is decades of Arco's operating knowledge, and it is exactly what a rewrite tends to lose.
 - **Next:** the same two programs as a Node.js edition with an Arco-branded UI, Italian and
-  English, the same data and the same rules. Every message you saw today (the cut-off, the
-  1,000 points, the Sunday ban) will appear there with the same numbers, because the business
-  logic is carried across, not reinvented.
+  English, the same data and the same rules: options 14 and 15 on the same menu. Every message
+  you saw today (the cut-off, the 1,000 points, the Sunday ban) appears there with the same
+  numbers, because the business logic is carried across, not reinvented.
 - The scripted tests behind this demo replay the same evening from the same seed, so "it behaves
   the same as before" is a check that passes or fails, not an opinion.
 
@@ -693,10 +703,10 @@ Press **F3**.
 Back on the menu, reset the data so the next presenter starts clean:
 
 ```
-===> CALL PGM(AITSK00156/TLRESET) PARM('AITSK00156')
+===> CALL PGM(MYLIB/TLRESET) PARM('MYLIB')
 ```
 
-Line 24: `TLRESET: trklog data in AITSK00156 reset to the pristine seed, 14 files, 320...` (the reset
+Line 24: `TLRESET: trklog data in MYLIB reset to the pristine seed, 14 files, 320...` (the reset
 program's own English message). Then type
 `90` to sign off.
 
@@ -712,7 +722,8 @@ program's own English message). Then type
 | You typed into the list while a window was open | Press F12 to close the window, then type again |
 | A rejected option is still on the screen | That is by design: fix the cause and press Enter, or press F5 to clear the options (the draft load stays) |
 | You are on the wrong page of the pool | F5 goes back to page 1 and keeps the draft |
-| A message ends in `+` | Cursor on line 24, Page Down shows the next one |
+| A message ends in `+` | Cursor on line 24, Page Down shows the next one (Page Up the one before). On the board the cursor must be on line 24: with the cursor in the list, Page Down pages the trips instead. On the scheduling screen Page Down shows the next message wherever the cursor is |
+| A date or time is refused (`Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).` or `Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59).`) | A character that is not a digit was typed in a digit position, often the letter O for a zero (`2O:00`). Type the value again with digits |
 | F10 on the schedule screen did not save | A late-promise warning was shown first. Read it out, then press F10 again |
 | You left the Load Builder by mistake | Check whether scene 5 was confirmed: option 13, site `MI1`, look for **1000071**. If it is there, the load is safe; carry on. If not, nothing was saved: option 12, `MI1` / `MI1-RM1`, F6 and `1` on XA189RN, F9, F10, F10. The same F9 gives the same 23 shipments, and the trip is still 1000071 because a trip number is only used on confirm |
 | Need to restart in the middle | First check whether you need to: if 1000071 already exists (option 13, `MI1`) you can resume Act 2 without a reset. To reset: F3 out of both programs, reset, then replay from scene 4 to where you stopped (scenes 4-5 take about a minute with F9). Later scenes depend on earlier ones: scene 8 schedules the scene 5 load, the row numbers in scenes 9 and 10 assume scene 8 is done, side scene F needs scene 5 and side scene I needs scene 9. If a row number does not match, type the option next to the trip number instead |
@@ -722,7 +733,7 @@ program's own English message). Then type
 
 ## Cheat sheet (one page)
 
-Reset: `CALL PGM(AITSK00156/TLRESET) PARM('AITSK00156')`. Pre-flight: option 13 shows
+Reset: `CALL PGM(MYLIB/TLRESET) PARM('MYLIB')`. Pre-flight: option 13 shows
 `Viaggi:        11`, then F3.
 
 | # | Where | Keys and input | Line 24 says (key words) |
