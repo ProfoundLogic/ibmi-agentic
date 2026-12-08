@@ -10,13 +10,17 @@ A scenario file (scenarios/<program>/<id>.json):
         {"label": "start", "start": true, "expect": {...}},
         {"label": "...", "post": "0=MI1&crow=5&ccol=33&aid=241",
          "expect": {...}},
-        {"label": "...", "sql": ["UPDATE @@LIB@@...."]}
+        {"label": "...", "sql": ["UPDATE @@LIB@@...."]},
+        {"label": "...", "hold": {"table": "TLDRVR",
+                                  "where": "DRDRVR = 'D0009'"}},
+        {"label": "...", "release": true}
      ],
      "db": {...}}
 
 Every scenario starts with a reset; "setup.sql" runs after it.  A step is a
-screen step (start or post) or an SQL step (a data change while the program
-is open).  See TEST-PLAN.md for the assertion vocabulary.
+screen step (start or post), an SQL step (a data change while the program
+is open), a hold step (a second job locks one record of a table until the
+release step, or until the scenario ends) or a release step.  See TEST-PLAN.md for the assertion vocabulary.
 """
 import json
 import os
@@ -24,7 +28,29 @@ import os
 from .capture import (attr_categories, find_field, input_fields,
                       message_line)
 
-STEP_KINDS = ("start", "post", "sql")
+STEP_KINDS = ("start", "post", "sql", "hold", "release")
+SCREEN_KINDS = ("start", "post")        # steps that capture a screen
+DATA_KINDS = ("sql", "hold", "release")  # steps without a screen
+HOLD_KEYS = {"table", "where"}
+
+
+def is_screen_step(st):
+    """A catalogue step (or a record step) that captures a screen."""
+    if "kind" in st:
+        return st["kind"] in SCREEN_KINDS
+    return "start" in st or "post" in st
+
+
+def step_kind(st):
+    """The kind of a catalogue step: start, post, sql, hold or release."""
+    return next(k for k in STEP_KINDS if k in st)
+
+
+def step_input(st):
+    """What a step sends, as recorded and compared: the post string, the
+    SQL statements, the hold (table and where) or the release."""
+    return st.get("post") or st.get("sql") or st.get("hold") or \
+        (True if st.get("release") else None)
 
 EXPECT_KEYS = {"screen", "msg", "msg_contains", "error", "cursor", "rows",
                "row_contains", "row_not_contains", "fields", "layers",
@@ -62,6 +88,7 @@ def validate(sc):
         raise ScenarioError("%s: the first step must be the start step"
                             % sc["id"])
     screens = 0
+    held = False
     for n, st in enumerate(steps):
         kinds = [k for k in STEP_KINDS if k in st]
         if len(kinds) != 1:
@@ -69,14 +96,33 @@ def validate(sc):
                                 % (sc["id"], n))
         if n and "start" in st:
             raise ScenarioError("%s step %d: start only first" % (sc["id"], n))
-        if "sql" in st:
+        if kinds[0] in DATA_KINDS:
             if "expect" in st:
-                raise ScenarioError("%s step %d: an sql step has no screen"
-                                    % (sc["id"], n))
-            for q in st["sql"]:
+                raise ScenarioError("%s step %d: a %s step has no screen"
+                                    % (sc["id"], n, kinds[0]))
+            if not st.get("label"):
+                raise ScenarioError("%s step %d: no label" % (sc["id"], n))
+            for q in st.get("sql") or []:
                 if "@@LIB@@." not in q:
                     raise ScenarioError("%s step %d: qualify tables with "
                                         "@@LIB@@." % (sc["id"], n))
+            if "hold" in st:
+                h = st["hold"]
+                if not isinstance(h, dict) or set(h) != HOLD_KEYS or \
+                        not str(h["table"]).isalnum() or \
+                        h["table"] != h["table"].upper() or not h["where"]:
+                    raise ScenarioError("%s step %d: hold needs exactly "
+                                        "table (upper case) and where"
+                                        % (sc["id"], n))
+                if held:
+                    raise ScenarioError("%s step %d: one hold at a time"
+                                        % (sc["id"], n))
+                held = True
+            if "release" in st:
+                if st["release"] is not True or not held:
+                    raise ScenarioError("%s step %d: release (true) needs "
+                                        "an earlier hold" % (sc["id"], n))
+                held = False
             continue
         screens += 1
         if not st.get("label"):
@@ -238,24 +284,31 @@ def _as_list(v):
 USER = "@@USER@@"
 
 
-def check_db(state, dbx, user=None):
+def check_db(state, dbx, user=None, tables=None):
     """Evaluate the scenario's "db" expectations against the recorded end
     state (differences from the seed).  Returns (desc, ok, detail).  The
     value "@@USER@@" stands for the job's user profile (the run's signed-on
-    user); without one it can never match."""
+    user); without one it can never match.  `tables` are the program's
+    compared tables (programs.json); default the Load Builder's four."""
     from .db import END_STATE_FILES, delta_counts
+    tables = list(tables or END_STATE_FILES)
     res = []
-    counts = delta_counts(state)
-    missing = [f for f in END_STATE_FILES if f not in (state or {})]
+    counts = delta_counts(state or {})
+    missing = [f for f in tables if f not in (state or {})]
     if missing and (dbx.get("counts") or dbx.get("rows")):
         # an absent table is no evidence for a count or a row (not even
         # for an "absent" row)
-        res.append(("end state holds %s" % "/".join(END_STATE_FILES), False,
+        res.append(("end state holds %s" % "/".join(tables), False,
                     "missing %s" % ", ".join(missing)))
+    for f in list(dbx.get("counts") or {}) + \
+            [r["table"] for r in dbx.get("rows") or []]:
+        if f not in tables:
+            res.append(("%s is a compared table" % f, False,
+                        "not in the program's tables %s" % "/".join(tables)))
     if dbx.get("unchanged"):
-        # all four tables must be in the end state: a missing table is
-        # not "unchanged", it is no evidence
-        for f in END_STATE_FILES:
+        # every compared table must be in the end state: a missing table
+        # is not "unchanged", it is no evidence
+        for f in tables:
             c = counts.get(f)
             if c is None:
                 res.append(("%s unchanged" % f, False,

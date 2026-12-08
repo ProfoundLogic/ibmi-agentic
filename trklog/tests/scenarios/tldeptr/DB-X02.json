@@ -1,0 +1,137 @@
+{
+ "id": "DB-X02",
+ "title": "F12 and F3 from every depth: windows close, screens return, the board ends",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.6 F3/F12",
+  "TLDEPTR-SPEC 5.2 F12",
+  "TLDEPTR-SPEC 6.5 F12",
+  "TLDEPTR-SPEC 7 F12 cancels",
+  "TLDEPTR-SPEC 7.5 F12 closes",
+  "dictionary: not applicable (device behaviour: a key that is not in the record's CA/CF/PAGEDOWN/PAGEUP keywords is refused by the workstation; TLDEPTR-SPEC 13 record keywords)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F4 tractor",
+   "post": "0=20%3A00&1=&2=&3=&crow=12&ccol=30&aid=52",
+   "expect": {
+    "screen": "TRACWIN"
+   }
+  },
+  {
+   "label": "F12 closes the tractor window",
+   "post": "crow=8&ccol=5&aid=60",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F4 driver 1",
+   "post": "0=20%3A00&1=&2=&3=&crow=13&ccol=30&aid=52",
+   "expect": {
+    "screen": "DRVWIN"
+   }
+  },
+  {
+   "label": "F12 closes the driver window",
+   "post": "crow=8&ccol=5&aid=60",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12 back to the board",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : MI1 Carpiano                   Vista: Tutti i viaggi",
+     "9": "    1000060 MI1-CT1 C XE208VD                                 Catania"
+    }
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site *",
+   "post": "0=*&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "5 on 1000068",
+   "post": "3=5&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "BANWIN"
+   }
+  },
+  {
+   "label": "F12 closes the ban list",
+   "post": "crow=5&ccol=5&aid=60",
+   "expect": {
+    "screen": "DETAIL",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12 back to the board",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000068",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F3 on the schedule ends",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

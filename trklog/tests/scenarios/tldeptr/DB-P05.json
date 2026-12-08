@@ -1,0 +1,185 @@
+{
+ "id": "DB-P05",
+ "title": "Driver prompt for driver 2 on the ADR trip 1000056; expired certificate flagged; none at the origin: TLD0203",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 7.3 driver prompt",
+  "TLD0203",
+  "dictionary Drivers ADR_EXPIRED"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000056",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F4 on driver 2",
+   "post": "0=20%3A00&1=&2=&3=&crow=14&ccol=30&aid=52",
+   "expect": {
+    "screen": "DRVWIN",
+    "layers": 2,
+    "row_contains": [
+     [
+      3,
+      "Selezione autista 2 - sede BO1 Bologna"
+     ],
+     [
+      4,
+      "ADR: serve il patentino ADR.  Impegni dal 04/12 00:00 al 06/12 00:00"
+     ],
+     [
+      8,
+      "D0053 Bellini Marco"
+     ],
+     [
+      9,
+      "1000031 03/12 20:10-04/12 03:09"
+     ],
+     [
+      10,
+      "D0051 Bruno Francesco"
+     ],
+     [
+      11,
+      "1000030 03/12 18:40-04/12 03:43"
+     ],
+     [
+      12,
+      "D0056 Caruso Sergio"
+     ],
+     [
+      13,
+      "libero"
+     ],
+     [
+      14,
+      "D0059 D'Angelo Salvatore"
+     ],
+     [
+      15,
+      "libero"
+     ],
+     [
+      16,
+      "D0054 Gentile Stefano"
+     ],
+     [
+      17,
+      "libero"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=8&ccol=5&aid=245",
+   "expect": {
+    "screen": "DRVWIN",
+    "row_contains": [
+     [
+      8,
+      "D0060 Lombardi Claudio"
+     ],
+     [
+      9,
+      "libero"
+     ],
+     [
+      10,
+      "D0052 Mancini Daniele"
+     ],
+     [
+      11,
+      "1000030 03/12 18:40-04/12 03:43"
+     ],
+     [
+      12,
+      "D0055 Marino Dario"
+     ],
+     [
+      13,
+      "libero"
+     ],
+     [
+      14,
+      "D0058 Rinaldi Enrico"
+     ],
+     [
+      14,
+      "scaduto"
+     ],
+     [
+      15,
+      "libero"
+     ],
+     [
+      16,
+      "D0057 Rizzo Daniele"
+     ],
+     [
+      17,
+      "libero"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "1 on D0055",
+   "post": "2=1&crow=12&ccol=5&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1,
+    "rows": {
+     "14": " Autista 2  . . . . . . . .  D0055     Marino Dario"
+    }
+   }
+  },
+  {
+   "label": "every BO1 driver moves to MI1",
+   "sql": [
+    "UPDATE @@LIB@@.TLDRVR SET DRHOME = 'MI1' WHERE DRHOME = 'BO1'"
+   ]
+  },
+  {
+   "label": "F4 on driver 1",
+   "post": "0=20%3A00&1=&2=&3=D0055&crow=13&ccol=30&aid=52",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Nessun autista con sede BO1.",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLDRVR": [
+    10,
+    10
+   ]
+  }
+ }
+}

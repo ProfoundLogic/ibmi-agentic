@@ -1,0 +1,111 @@
+{
+ "id": "DB-B14",
+ "title": "Trip deleted while shown: option 5 gives TLD0025, Enter redraws, F5 recounts",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.8 trip no longer exists",
+  "TLD0025",
+  "TLDEPTR-SPEC 3.2 page read from the database",
+  "TLDEPTR-SPEC 11 A trip deleted while its page is shown",
+  "dictionary TLTRIP - Linehaul trip header",
+  "dictionary Demo archetypes: Trips on the board"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "another job deletes 1000057",
+   "sql": [
+    "DELETE FROM @@LIB@@.TLTRIP WHERE TPTRIP = 1000057"
+   ]
+  },
+  {
+   "label": "5 on 1000057",
+   "post": "3=5&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 non trovato.",
+    "cursor": [
+     11,
+     2
+    ]
+   }
+  },
+  {
+   "label": "option cleared, Enter",
+   "post": "3=&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "10": " Confermato",
+     "11": "    1000060 MI1-CT1 C XE208VD                                 Catania",
+     "12": " Confermato                                                          Traghetto",
+     "13": "    1000061 MI1-PD1 C XH453PB                           HACCP Padova",
+     "14": " Confermato",
+     "15": "    1000062 MI1-RM1 C XF373JC                           HACCP Roma",
+     "16": " Confermato",
+     "17": "    1000059 MI1-CE1 S XA334GJ  FY960XW  D0001 D0006     HACCP Caserta",
+     "18": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "19": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "20": " Programmato 21:00 05/12/2026 00:30 ..........=======...............",
+     "21": "                                                                       Altro...",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F5",
+   "post": "crow=1&ccol=1&aid=53",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        10",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "10": " Confermato",
+     "11": "    1000060 MI1-CT1 C XE208VD                                 Catania",
+     "12": " Confermato                                                          Traghetto",
+     "13": "    1000061 MI1-PD1 C XH453PB                           HACCP Padova",
+     "14": " Confermato",
+     "15": "    1000062 MI1-RM1 C XF373JC                           HACCP Roma",
+     "16": " Confermato",
+     "17": "    1000059 MI1-CE1 S XA334GJ  FY960XW  D0001 D0006     HACCP Caserta",
+     "18": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "19": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "20": " Programmato 21:00 05/12/2026 00:30 ..........=======...............",
+     "21": "                                                                       Altro...",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    0,
+    1
+   ]
+  }
+ }
+}

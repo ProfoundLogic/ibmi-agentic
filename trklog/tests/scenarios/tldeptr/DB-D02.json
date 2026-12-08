@@ -1,0 +1,64 @@
+{
+ "id": "DB-D02",
+ "title": "Detail of the double-crew trip 1000059: shares and day totals; F9 without bans: TLD0031",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 6.1 crew rows",
+  "TLDEPTR-SPEC 6.3 F9 with no line",
+  "TLD0031",
+  "TLDEPTR-SPEC 12 detail 1000059 (S, double)",
+  "dictionary Scheduling a trip: Each driver's share",
+  "dictionary Scheduling a trip: Daily driving limit",
+  "dictionary Demo archetypes: Trips on the board"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "5 on 1000059",
+   "post": "7=5&crow=19&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "2": " Viaggio:  1000059  Data: 04/12/2026 venerdì    Stato: S Programmato",
+     "6": " Partenza: 04/12/2026 19:00  Arrivo previsto: 05/12/2026 07:05",
+     "7": " Trattore: FY960XW MAN TGX 18.510            ADR",
+     "8": " Autista 1: D0001 Marino Valentina              Quota   363 Tot.giorno   363",
+     "9": " Autista 2: D0006 Villa Riccardo                Quota   362 Tot.giorno   452",
+     "12": " Divieti: nessuno"
+    }
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "DETAIL",
+    "msg": "Nessun divieto tra partenza e arrivo del viaggio 1000059.",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

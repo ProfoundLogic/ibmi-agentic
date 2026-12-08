@@ -1,0 +1,108 @@
+{
+ "id": "DB-E05",
+ "title": "Second extension of the week persisted: D0005 at 1/2, F10 saves 1000061, DREXTUS is 2",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.7 step 6 DREXTUS + 1",
+  "TLD0123",
+  "TLD0020",
+  "TLDEPTR-SPEC 5.6 warning then F10",
+  "dictionary Scheduling a trip: Daily driving limit",
+  "dictionary Demo archetypes: Drivers"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLDRVR SET DREXTUS = 1 WHERE DRDRVR = 'D0005'"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "22:00 GE531ZE D0005",
+   "post": "0=22%3A00&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    }
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=22%3A00&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000061 programmato: parte 04/12/2026 22:00 arriva 05/12/2026 01:58."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLDRVR": [
+    1,
+    1
+   ],
+   "TLTRIP": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLDRVR",
+    "where": {
+     "_D": "+",
+     "DRDRVR": "D0005"
+    },
+    "values": {
+     "DREXTUS": 2,
+     "DRDRVMN": 307
+    }
+   },
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000061
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPTRAC": "GE531ZE",
+     "TPDRV1": "D0005",
+     "TPDRV2": "",
+     "TPDEPT": 2200,
+     "TPETAD": 20261205,
+     "TPETAT": 158,
+     "TPSCHU": "@@USER@@"
+    }
+   }
+  ]
+ }
+}

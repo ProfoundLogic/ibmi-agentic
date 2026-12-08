@@ -1,0 +1,182 @@
+{
+ "id": "DB-S02",
+ "title": "Departure rules 1-3 on 1000060 (cut-off 17:00, business time 18:30)",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.3 rules 1-3",
+  "TLD0101",
+  "TLD0102",
+  "TLD0103",
+  "TLD0104",
+  "TLDEPTR-SPEC 12 1000060 default 18:00 / 18:29 / 18:30",
+  "TLDEPTR-SPEC 11 default departure already past",
+  "dictionary Scheduling a trip: Departure"
+ ],
+ "archetypes": [
+  "1000060 CONFIRMED_FERRY_SICILY"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000060",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "18:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "default 18:00",
+   "post": "0=18%3A00&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Partenza 04/12/2026 18:00 prima di data e ora operative (04/12/2026 18:30).",
+    "cursor": [
+     11,
+     30
+    ],
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 17,
+      "col": 18,
+      "cat": {
+       "nondisplay": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "18:29",
+   "post": "0=18%3A29&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Partenza 04/12/2026 18:29 prima di data e ora operative (04/12/2026 18:30)."
+   }
+  },
+  {
+   "label": "25:00",
+   "post": "0=25%3A00&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59).",
+    "cursor": [
+     11,
+     30
+    ]
+   }
+  },
+  {
+   "label": "18:60",
+   "post": "0=18%3A60&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59)."
+   }
+  },
+  {
+   "label": "8:30",
+   "post": "0=8%3A30&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59)."
+   }
+  },
+  {
+   "label": "18.30",
+   "post": "0=18.30&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59)."
+   }
+  },
+  {
+   "label": "16:59",
+   "post": "0=16%3A59&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Partenza 16:59 prima del cut-off della linea (17:00)."
+   }
+  },
+  {
+   "label": "1830 accepted, tractor missing",
+   "post": "0=1830&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Indicare il trattore (F4=Richies. per l'elenco).",
+    "cursor": [
+     12,
+     30
+    ],
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "18:30",
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 12,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "18:30 exactly the business time",
+   "post": "0=18%3A30&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Indicare il trattore (F4=Richies. per l'elenco)."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

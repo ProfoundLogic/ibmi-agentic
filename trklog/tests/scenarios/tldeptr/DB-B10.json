@@ -1,0 +1,142 @@
+{
+ "id": "DB-B10",
+ "title": "Header date formats: GGMMAAAA accepted, other shapes refused",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.7 step 2 date check",
+  "TLD0003",
+  "TLDEPTR-SPEC 12 Header date 01012100",
+  "dictionary: not applicable (device behaviour: input format of BRDCTL HDAT 10A (TLDEPTR-SPEC 3.7); the dictionary has no rule for typed dates)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "05122026",
+   "post": "1=05122026&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 05/12/2026 sabato              Viaggi:         2",
+     "9": "    1000067 MI1-CE1 C XG292GR                                 Caserta",
+     "11": "    1000068 TO1-CT1 C XF357KE                           HACCP Catania",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "4/12/2026",
+   "post": "1=4%2F12%2F2026&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ],
+    "rows": {
+     "9": "    1000067 MI1-CE1 C XG292GR                                 Caserta"
+    },
+    "fields": [
+     {
+      "row": 3,
+      "col": 22,
+      "data": "4/12/2026",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "31/02/2027",
+   "post": "1=31%2F02%2F2027&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ]
+   }
+  },
+  {
+   "label": "01012100",
+   "post": "1=01012100&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ]
+   }
+  },
+  {
+   "label": "31/12/1999",
+   "post": "1=31%2F12%2F1999&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ]
+   }
+  },
+  {
+   "label": "04-12-2026",
+   "post": "1=04-12-2026&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ]
+   }
+  },
+  {
+   "label": "0412202",
+   "post": "1=0412202&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099).",
+    "cursor": [
+     3,
+     22
+    ]
+   }
+  },
+  {
+   "label": "04/12/2026 again",
+   "post": "1=04%2F12%2F2026&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

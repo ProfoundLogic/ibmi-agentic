@@ -1,0 +1,111 @@
+{
+ "id": "DB-B07",
+ "title": "Date limits: 01/01/2000 and F7, 31/12/2099 and F8",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 1.2 supported dates",
+  "TLDEPTR-SPEC 3.6 F7/F8 limits",
+  "TLD0014",
+  "TLDEPTR-SPEC 12 Header date 01/01/2000 / 31/12/2099",
+  "dictionary: not applicable (device behaviour: input format of BRDCTL HDAT 10A (TLDEPTR-SPEC 3.7); the dictionary has no rule for typed dates)",
+  "dictionary Business clock"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "date 01/01/2000",
+   "post": "1=01%2F01%2F2000&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 01/01/2000 sabato              Viaggi:         0",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "   (Nessun viaggio da visualizzare per la sede, la data e la vista scelte.)",
+     "10": "",
+     "11": "",
+     "12": "",
+     "13": "",
+     "14": "",
+     "15": "",
+     "16": "",
+     "17": "",
+     "18": "",
+     "19": "",
+     "20": "",
+     "21": "",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F7 before 2000",
+   "post": "crow=1&ccol=1&aid=55",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "3": " Data partenza . . : 01/01/2000 sabato              Viaggi:         0",
+     "9": "   (Nessun viaggio da visualizzare per la sede, la data e la vista scelte.)"
+    },
+    "msg": "Data fuori dall'intervallo gestito (01/01/2000 - 31/12/2099)."
+   }
+  },
+  {
+   "label": "date 31/12/2099",
+   "post": "1=31%2F12%2F2099&crow=3&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 31/12/2099 giovedì             Viaggi:         0",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "   (Nessun viaggio da visualizzare per la sede, la data e la vista scelte.)",
+     "10": "",
+     "11": "",
+     "12": "",
+     "13": "",
+     "14": "",
+     "15": "",
+     "16": "",
+     "17": "",
+     "18": "",
+     "19": "",
+     "20": "",
+     "21": "",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F8 after 2099",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "3": " Data partenza . . : 31/12/2099 giovedì             Viaggi:         0"
+    },
+    "msg": "Data fuori dall'intervallo gestito (01/01/2000 - 31/12/2099)."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

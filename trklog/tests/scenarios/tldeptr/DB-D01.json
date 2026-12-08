@@ -1,0 +1,171 @@
+{
+ "id": "DB-D01",
+ "title": "Detail of 1000068: projection, Sunday ban INTERSECA, shipment pages, ban list window",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 6.1 projection for C",
+  "TLDEPTR-SPEC 6.2 fields",
+  "TLDEPTR-SPEC 6.3 ban windows",
+  "TLDEPTR-SPEC 6.4 shipments",
+  "TLDEPTR-SPEC 6.5 keys",
+  "TLDEPTR-SPEC 7.5 ban list",
+  "TLD0011",
+  "TLD0012",
+  "TLDEPTR-SPEC 12 detail 1000068 (C)",
+  "TLDEPTR-SPEC 12 Option 5 on 1000068",
+  "dictionary Demo archetypes: Trips on the board",
+  "dictionary Scheduling a trip: ETA",
+  "dictionary Scheduling a trip: Traffic bans"
+ ],
+ "archetypes": [
+  "1000068 SATURDAY_FERRY_SUNDAY_BAN"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "5 on 1000068",
+   "post": "3=5&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "2": " Viaggio:  1000068  Data: 05/12/2026 sabato     Stato: C Confermato",
+     "3": " Linea:    TO1-CT1  Torino - Catania                          Cut-off 17:00",
+     "4": " Distanza:    366 km  Guida:    338 min  Pause:    45 min  Traghetto: 1.200 min",
+     "5": " Traghetto: Genova - Palermo                 Partenza standard: 18:00",
+     "6": " Partenza: 05/12/2026 18:00  Arrivo previsto: 06/12/2026 20:23  (proiezione)",
+     "10": " Semirim.: XF357KE SR  33 pos. 24.500 kg  84,0 m3      HACCP",
+     "11": " Carico:  13 sped.  20 pos.     9.851 kg  32,82 m3    405 pt ADR HACCP",
+     "7": " Trattore:",
+     "12": " Divieti: 06/12/2026 09:00-22:00 Divieto mezzi pesanti - Domenica    INTERSECA",
+     "13": "",
+     "15": " 261201215 Commerciale Fiumeb Caltanissetta CL1 STD   2       394 11/12/2026",
+     "16": " 261201216 Ferramenta Pietrab Catania       CT1 STD   2       372 11/12/2026",
+     "17": " 261201217 Commerciale Collev Catania       CT1 FIX   2       743 16/12/2026",
+     "18": " 261201218 Ferramenta Brezzam Carini        PA1 STD   3     1.611 11/12/2026",
+     "19": " 261201219 Depositi Fontegran Messina       ME1 STD   1       442 11/12/2026",
+     "20": " 261201220 Ingrosso Querceto  Carini        PA1 STD   1       164 11/12/2026",
+     "21": " 261201221 Magazzini Pratolun Ispica        RG1 STD   2       919 11/12/2026",
+     "22": "                                                                       Altro...",
+     "24": ""
+    },
+    "inputs": 0
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=1&ccol=1&aid=245",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "15": " 261201222 Depositi Campolarg Carini        PA1 STD   1       384 11/12/2026",
+     "16": " 261201223 Market Poggiolino  Messina       ME1 STD   1       141 11/12/2026",
+     "17": " 261201224 Forniture Roncover Messina       ME1 FIX   1       695 14/12/2026",
+     "18": " 261201225 Bottega Lucenta S. Caltanissetta CL1 STD   1       360 11/12/2026",
+     "19": " 261201226 Ingrosso Torrebrun Carini        PA1 STD   4     1.749 11/12/2026",
+     "20": " 261201227 Distribuzione Torr Carini        PA1 STD   4     1.877 11/12/2026",
+     "21": "",
+     "22": "                                                                           Fine"
+    }
+   }
+  },
+  {
+   "label": "Page Down at the end",
+   "post": "crow=1&ccol=1&aid=245",
+   "expect": {
+    "screen": "DETAIL",
+    "msg": "Fine elenco: non ci sono altre pagine.",
+    "rows": {
+     "15": " 261201222 Depositi Campolarg Carini        PA1 STD   1       384 11/12/2026",
+     "22": "                                                                           Fine"
+    }
+   }
+  },
+  {
+   "label": "Page Up",
+   "post": "crow=1&ccol=1&aid=244",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "15": " 261201215 Commerciale Fiumeb Caltanissetta CL1 STD   2       394 11/12/2026",
+     "22": "                                                                       Altro..."
+    }
+   }
+  },
+  {
+   "label": "Page Up at the top",
+   "post": "crow=1&ccol=1&aid=244",
+   "expect": {
+    "screen": "DETAIL",
+    "msg": "Inizio elenco: non ci sono pagine precedenti."
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "BANWIN",
+    "layers": 2,
+    "row_contains": [
+     [
+      3,
+      "Divieti del viaggio 1000068: 1"
+     ],
+     [
+      4,
+      "Partenza 05/12 18:00   Arrivo 06/12 20:23"
+     ],
+     [
+      5,
+      "Fine"
+     ],
+     [
+      7,
+      "06/12/2026 09:00-22:00 Divieto mezzi pesanti - Domenica    INTERSECA"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=5&ccol=5&aid=60",
+   "expect": {
+    "screen": "DETAIL",
+    "layers": 1,
+    "rows": {
+     "2": " Viaggio:  1000068  Data: 05/12/2026 sabato     Stato: C Confermato",
+     "12": " Divieti: 06/12/2026 09:00-22:00 Divieto mezzi pesanti - Domenica    INTERSECA"
+    }
+   }
+  },
+  {
+   "label": "Enter",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

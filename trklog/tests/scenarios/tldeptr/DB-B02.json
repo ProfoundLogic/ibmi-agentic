@@ -1,0 +1,117 @@
+{
+ "id": "DB-B02",
+ "title": "Board paging: Page Down to the end, Page Up to the top, F12 ends",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.2 pages of 6",
+  "TLDEPTR-SPEC 3.3 Altro.../Fine",
+  "TLDEPTR-SPEC 3.6 Page Down/Page Up",
+  "TLD0011",
+  "TLD0012",
+  "TLDEPTR-SPEC 3.6 F12",
+  "dictionary Demo archetypes: Trips on the board"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "10": " Programmato 21:00 05/12/2026 00:30 ..........=======...............",
+     "11": "    1000063 RM1-CA1 C XE684LT                           HACCP Cagliari",
+     "12": " Confermato                                                          Traghetto",
+     "13": "    1000064 TO1-MI1 C XD301TG                                 Carpiano",
+     "14": " Confermato",
+     "15": "    1000065 TO1-RM1 S XB879KD  GC306WC  D0033 D0035     HACCP Roma",
+     "16": " Programmato 20:00 05/12/2026 06:16 ........=====================...",
+     "17": "    1000066 VR1-CE1 S XC669PS  FX059YM  D0040 D0041     HACCP Caserta",
+     "18": " Programmato 19:15 05/12/2026 05:59 ......======================....",
+     "19": "",
+     "20": "",
+     "21": "                                                                           Fine",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "Page Down on the last page",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "9": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "17": "    1000066 VR1-CE1 S XC669PS  FX059YM  D0040 D0041     HACCP Caserta",
+     "18": " Programmato 19:15 05/12/2026 05:59 ......======================....",
+     "19": "",
+     "21": "                                                                           Fine"
+    },
+    "msg": "Fine elenco: non ci sono altre pagine."
+   }
+  },
+  {
+   "label": "Page Up",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "10": " Confermato",
+     "11": "    1000057 BO1-RM1 S XE074TE  FZ678DD  D0051                 Roma",
+     "12": " Programmato 20:30 05/12/2026 03:29 .........==============.........",
+     "13": "    1000060 MI1-CT1 C XE208VD                                 Catania",
+     "14": " Confermato                                                          Traghetto",
+     "15": "    1000061 MI1-PD1 C XH453PB                           HACCP Padova",
+     "16": " Confermato",
+     "17": "    1000062 MI1-RM1 C XF373JC                           HACCP Roma",
+     "18": " Confermato",
+     "19": "    1000059 MI1-CE1 S XA334GJ  FY960XW  D0001 D0006     HACCP Caserta",
+     "20": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "21": "                                                                       Altro...",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "Page Up on the first page",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "20": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "21": "                                                                       Altro..."
+    },
+    "msg": "Inizio elenco: non ci sono pagine precedenti."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

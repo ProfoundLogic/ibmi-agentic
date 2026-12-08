@@ -1,0 +1,89 @@
+{
+ "id": "DB-X01",
+ "title": "Keys not enabled on each screen are refused by the workstation",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 1.6 indicators: only the keys enabled on each record",
+  "TLDEPTR-SPEC 13 record keywords",
+  "dictionary: not applicable (device behaviour: a key that is not in the record's CA/CF/PAGEDOWN/PAGEUP keywords is refused by the workstation; TLDEPTR-SPEC 13 record keywords)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F9 on the board",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "BOARD",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F10 on the board",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "5 on 1000061",
+   "post": "5=5&crow=15&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL"
+   }
+  },
+  {
+   "label": "F4 on the detail",
+   "post": "crow=1&ccol=1&aid=52",
+   "expect": {
+    "screen": "DETAIL",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "5=2&crow=15&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F5 on the schedule",
+   "post": "crow=11&ccol=30&aid=53",
+   "expect": {
+    "screen": "SCHED",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

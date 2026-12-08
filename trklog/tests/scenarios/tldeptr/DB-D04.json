@@ -1,0 +1,187 @@
+{
+ "id": "DB-D04",
+ "title": "Many ban windows: two on the screen, F9=tutti, the list window pages 10 at a time",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 6.3 skipping a window that ended by the departure",
+  "TLDEPTR-SPEC 6.3 F9=tutti",
+  "TLDEPTR-SPEC 7.5 ban list pages",
+  "TLDEPTR-SPEC 11 A trip whose dates have more ban windows than fit",
+  "dictionary TLBAN - heavy vehicle driving bans",
+  "dictionary Scheduling a trip: Traffic bans"
+ ],
+ "setup": {
+  "sql": [
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1000, 1030, 'Prova divieto 00')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1100, 1130, 'Prova divieto 01')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1700, 1800, 'Prova finito alla partenza')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1800, 1830, 'Prova divieto sera 00')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1830, 1900, 'Prova divieto sera 01')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1900, 1930, 'Prova divieto sera 02')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 1930, 2000, 'Prova divieto sera 03')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2000, 2030, 'Prova divieto sera 04')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2030, 2100, 'Prova divieto sera 05')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2100, 2130, 'Prova divieto sera 06')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2130, 2200, 'Prova divieto sera 07')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2200, 2230, 'Prova divieto sera 08')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2230, 2300, 'Prova divieto sera 09')",
+   "INSERT INTO @@LIB@@.TLBAN (BNDATE, BNFROM, BNTO, BNDESC) VALUES (20261205, 2300, 2330, 'Prova divieto sera 10')"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "5 on 1000068",
+   "post": "3=5&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "12": " Divieti: 05/12/2026 18:00-18:30 Prova divieto sera 00               INTERSECA",
+     "13": " F9=tutti 05/12/2026 18:30-19:00 Prova divieto sera 01               INTERSECA"
+    }
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "BANWIN",
+    "row_contains": [
+     [
+      3,
+      "Divieti del viaggio 1000068: 12"
+     ],
+     [
+      5,
+      "Altro..."
+     ],
+     [
+      7,
+      "05/12/2026 18:00-18:30 Prova divieto sera 00               INTERSECA"
+     ],
+     [
+      8,
+      "05/12/2026 18:30-19:00 Prova divieto sera 01               INTERSECA"
+     ],
+     [
+      9,
+      "05/12/2026 19:00-19:30 Prova divieto sera 02               INTERSECA"
+     ],
+     [
+      10,
+      "05/12/2026 19:30-20:00 Prova divieto sera 03               INTERSECA"
+     ],
+     [
+      11,
+      "05/12/2026 20:00-20:30 Prova divieto sera 04               INTERSECA"
+     ],
+     [
+      12,
+      "05/12/2026 20:30-21:00 Prova divieto sera 05               INTERSECA"
+     ],
+     [
+      13,
+      "05/12/2026 21:00-21:30 Prova divieto sera 06               INTERSECA"
+     ],
+     [
+      14,
+      "05/12/2026 21:30-22:00 Prova divieto sera 07               INTERSECA"
+     ],
+     [
+      15,
+      "05/12/2026 22:00-22:30 Prova divieto sera 08               INTERSECA"
+     ],
+     [
+      16,
+      "05/12/2026 22:30-23:00 Prova divieto sera 09               INTERSECA"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=7&ccol=5&aid=245",
+   "expect": {
+    "screen": "BANWIN",
+    "row_contains": [
+     [
+      5,
+      "Fine"
+     ],
+     [
+      7,
+      "05/12/2026 23:00-23:30 Prova divieto sera 10               INTERSECA"
+     ],
+     [
+      8,
+      "06/12/2026 09:00-22:00 Divieto mezzi pesanti - Domenica    INTERSECA"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Down at the end",
+   "post": "crow=7&ccol=5&aid=245",
+   "expect": {
+    "screen": "BANWIN",
+    "row_contains": [
+     [
+      7,
+      "05/12/2026 23:00-23:30 Prova divieto sera 10               INTERSECA"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Up",
+   "post": "crow=7&ccol=5&aid=244",
+   "expect": {
+    "screen": "BANWIN",
+    "row_contains": [
+     [
+      7,
+      "05/12/2026 18:00-18:30 Prova divieto sera 00               INTERSECA"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Enter closes",
+   "post": "crow=7&ccol=5&aid=241",
+   "expect": {
+    "screen": "DETAIL",
+    "layers": 1
+   }
+  },
+  {
+   "label": "Enter",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

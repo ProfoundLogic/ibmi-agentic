@@ -6,8 +6,9 @@ import os
 import time
 
 from . import db as dbmod
+from . import lock as lockmod
 from .capture import compare_captures, screen_text
-from .scenario import check_db, check_step
+from .scenario import (check_db, check_step, is_screen_step, step_input)
 from .transport import GenieTransport, NodeTransport, TransportError, \
     session_name
 
@@ -53,8 +54,20 @@ def check_target(library, offline=False):
                           "was reset or changed" % (library, env))
 
 
-def run_scenario(sc, opts, screens):
-    """Run one scenario; returns its run record (never raises)."""
+def program_tables(program):
+    """{table: key columns} compared for a program (programs.json "tables";
+    the default is the Load Builder's four)."""
+    t = (program or {}).get("tables")
+    return {k: list(v) for k, v in t.items()} if t else \
+        dict(dbmod.END_STATE_FILES)
+
+
+def run_scenario(sc, opts, screens, program=None):
+    """Run one scenario; returns its run record (never raises).  `program`
+    is the program's programs.json entry: its "call" command (Genie) and
+    its compared "tables"."""
+    tables = program_tables(program)
+    call = (program or {}).get("call") or "CALL %s" % sc["program"]
     rec = {"id": sc["id"], "title": sc["title"], "program": sc["program"],
            "edition": opts.edition, "library": opts.library,
            "user": getattr(opts, "user", None),
@@ -64,6 +77,7 @@ def run_scenario(sc, opts, screens):
            "reset_ok": False, "notes": []}
     t0 = time.time()
     tr = None
+    held = None
     try:
         check_target(opts.library, opts.offline)
         if not opts.offline:
@@ -85,10 +99,29 @@ def run_scenario(sc, opts, screens):
                         dbmod.sql(q, opts.library)
                 rec["steps"].append(srec)
                 continue
+            if "hold" in st:
+                srec["kind"] = "hold"
+                srec["hold"] = st["hold"]
+                if not opts.offline:
+                    held = lockmod.Hold(opts.library, st["hold"]["table"],
+                                        st["hold"]["where"], log=opts.log)
+                    srec["job"] = held.hold()
+                rec["steps"].append(srec)
+                continue
+            if "release" in st:
+                srec["kind"] = "release"
+                srec["release"] = True
+                if held is not None:
+                    # held stays set until the job is confirmed ended, so a
+                    # failed release is retried by the clean-up below
+                    held.release()
+                    held = None
+                rec["steps"].append(srec)
+                continue
             if "start" in st:
                 srec["kind"] = "start"
                 srec["post"] = None
-                cap = tr.start(sc["program"], opts.library)
+                cap = tr.start(sc["program"], opts.library, call)
                 # the job's user: Genie reports the signed-on user, the Node
                 # transport passes it to POST /start
                 rec["user"] = tr.user
@@ -108,15 +141,31 @@ def run_scenario(sc, opts, screens):
             ValueError) as e:
         rec["transport_error"] = "%s: %s" % (type(e).__name__, e)
     finally:
+        if held is not None:
+            # a hold never outlives its scenario: the program's job is still
+            # waiting for the record, or the scenario stopped early
+            err = None
+            for _ in range(2):
+                try:
+                    held.release()
+                    err = None
+                    break
+                except Exception as e:
+                    err = e
+            if err is not None:
+                rec["session_error"] = "hold job %s not released: %s" % (
+                    held.job, err)
         if tr is not None:
             ok, detail = tr.end()
             if not ok:
-                rec["session_error"] = detail
+                rec["session_error"] = "; ".join(
+                    x for x in (rec["session_error"], detail) if x)
     if not opts.offline and rec["transport_error"] is None:
         try:
-            rec["db"] = dbmod.snapshot(opts.library)
+            rec["db"] = dbmod.snapshot(opts.library, tables)
             rec["db_checks"] = check_db(rec["db"], sc.get("db") or {},
-                                        user=rec["user"])
+                                        user=rec["user"],
+                                        tables=list(tables))
         except dbmod.DbError as e:
             rec["transport_error"] = "DbError: %s" % e
     rec["seconds"] = round(time.time() - t0, 2)
@@ -133,7 +182,7 @@ def judge(rec, golden, opts):
                      % (rec.get("session"), rec["session_error"]))
     if not opts.offline and not rec.get("reset_ok", True):
         fails.append("the library was not reset before the scenario")
-    screens = [s for s in rec["steps"] if s.get("kind") != "sql"]
+    screens = [s for s in rec["steps"] if is_screen_step(s)]
     if len(screens) < 2:
         fails.append("only %d screen(s) captured: nothing to compare"
                      % len(screens))
@@ -155,11 +204,69 @@ def judge(rec, golden, opts):
                          % rec["id"])
         else:
             gd = diff_records(golden, rec, attr_mode=opts.attr_mode,
-                              compare_db=not opts.offline)
+                              compare_db=not opts.offline,
+                              tables=getattr(opts, "tables", None))
             rec["golden_compared"] = True
             fails.extend("golden: " + d for d in gd)
     rec["failures"] = fails
     rec["result"] = "FAIL" if fails else "PASS"
+    classify(rec, (getattr(opts, "expected_failures", None) or {})
+             .get(rec["id"]))
+    return rec
+
+
+# --------------------------------------------------------------------------
+# expected failures (expected-failures.json)
+# --------------------------------------------------------------------------
+def load_expected_failures(path):
+    """{scenario id: {"defect", "reason", "failures": [...]}}.  Each entry
+    lists, word for word, the failures its scenario is expected to report
+    while an open defect lasts."""
+    if not path or not os.path.exists(path):
+        return {}
+    data = read_json(path)
+    out = {}
+    for sid, e in data.items():
+        if sid.startswith("_"):
+            continue
+        if not e.get("defect") or not isinstance(e.get("failures"), list) \
+                or not e["failures"]:
+            raise ValueError("expected failure %s: needs a defect and a "
+                             "non-empty failures list" % sid)
+        out[sid] = e
+    return out
+
+
+def classify(rec, xf):
+    """An expected failure (xf, the scenario's entry) turns a FAIL whose
+    failures are exactly the listed ones into XFAIL.  Anything else about
+    a listed scenario is a FAIL: it passed (the defect is gone: remove the
+    entry and record the golden), or it failed differently (the behaviour
+    changed).  An entry with an "edition" applies to that edition's
+    records only: the other edition must pass the scenario."""
+    if not xf or (xf.get("edition") and rec.get("edition") and
+                  rec["edition"] != xf["edition"]):
+        return rec
+    want = list(xf["failures"])
+    got = list(rec.get("failures") or [])
+    if got == want:
+        rec["result"] = "XFAIL"
+        rec["expected_failure"] = xf["defect"]
+        return rec
+    if not got:
+        rec["failures"] = ["expected failure %s did not happen: the "
+                           "scenario passed (remove it from "
+                           "expected-failures.json and record its golden)"
+                           % xf["defect"]]
+    else:
+        missing = [w for w in want if w not in got]
+        extra = [g for g in got if g not in want]
+        rec["failures"] = ["expected failure %s changed: %d listed "
+                           "failure(s) not reported, %d other failure(s)"
+                           % (xf["defect"], len(missing), len(extra))] + \
+            ["not reported: " + m for m in missing] + \
+            ["other: " + e for e in extra]
+    rec["result"] = "FAIL"
     return rec
 
 
@@ -174,9 +281,9 @@ def record_problems(rec, check_result=False):
     offline = any("offline" in n for n in rec.get("notes") or [])
     if not offline and not rec.get("reset_ok"):
         probs.append("the library was not reset before the scenario")
-    if check_result and rec.get("result") != "PASS":
+    if check_result and rec.get("result") not in ("PASS", "XFAIL"):
         probs.append("its result is %s" % rec.get("result"))
-    steps = [s for s in rec.get("steps") or [] if s.get("kind") != "sql"]
+    steps = [s for s in rec.get("steps") or [] if is_screen_step(s)]
     if not steps:
         probs.append("no screen step")
         return probs
@@ -208,7 +315,7 @@ def _valid(cap):
 
 
 def diff_records(ref, cand, attr_mode="exact", compare_db=True,
-                 check_result=False):
+                 check_result=False, tables=None):
     """Differences between two run records of one scenario (step by step,
     then the database end state, every column)."""
     diffs = []
@@ -224,14 +331,13 @@ def diff_records(ref, cand, attr_mode="exact", compare_db=True,
                      % (len(rs), len(cs)))
     compared = 0
     for a, b in zip(rs, cs):
-        if a.get("kind") != b.get("kind") or a.get("post") != b.get("post") \
-                or a.get("sql") != b.get("sql"):
+        if a.get("kind") != b.get("kind") or \
+                step_input(a) != step_input(b):
             diffs.append("step %d: different input (reference %r, "
-                         "candidate %r)" % (a.get("n"),
-                                            a.get("post") or a.get("sql"),
-                                            b.get("post") or b.get("sql")))
+                         "candidate %r)" % (a.get("n"), step_input(a),
+                                            step_input(b)))
             continue
-        if a.get("kind") == "sql":
+        if not is_screen_step(a):
             continue
         if "capture" not in a or "capture" not in b:
             diffs.append("step %d: capture missing" % a.get("n"))
@@ -252,7 +358,8 @@ def diff_records(ref, cand, attr_mode="exact", compare_db=True,
         diffs.append("no screen was compared")
     if compare_db:
         diffs.extend("db: " + d for d in
-                     dbmod.compare_states(ref.get("db"), cand.get("db")))
+                     dbmod.compare_states(ref.get("db"), cand.get("db"),
+                                          tables))
     return diffs
 
 
@@ -298,9 +405,14 @@ def report_record(rec, verbose=False, out=print):
     head = "%-4s %-8s %6.1fs  %s" % (rec["result"], rec["id"],
                                      rec.get("seconds", 0), rec["title"])
     out(head)
-    nsteps = sum(1 for s in rec["steps"] if s.get("kind") != "sql")
+    nsteps = sum(1 for s in rec["steps"] if is_screen_step(s))
     nchk = sum(len(s.get("checks", [])) for s in rec["steps"]) + \
         len(rec.get("db_checks", []))
+    if rec.get("result") == "XFAIL":
+        out("       expected failure %s: %d listed failure(s), as recorded"
+            % (rec.get("expected_failure"), len(rec.get("failures", []))))
+        if not verbose:
+            return
     if verbose or rec["result"] != "PASS":
         out("       %d screens, %d assertions, golden %s, db %s"
             % (nsteps, nchk, "compared" if rec.get("golden_compared")
@@ -312,7 +424,7 @@ def report_record(rec, verbose=False, out=print):
         out("       ... %d more" % (len(rec["failures"]) - 40))
     if rec["result"] != "PASS" and verbose:
         for s in rec["steps"]:
-            if s.get("kind") == "sql" or not any(
+            if not is_screen_step(s) or not any(
                     not ok for _, ok, _ in s.get("checks", [])):
                 continue
             out("     step %d %s (post %s):" % (s["n"], s["label"],

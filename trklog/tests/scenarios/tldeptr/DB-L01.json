@@ -1,0 +1,104 @@
+{
+ "id": "DB-L01",
+ "title": "Save waits for a driver held by another job: TLD0027, nothing written; after release F10 saves",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.7 step 2 driver lock",
+  "TLDEPTR-SPEC 2 WAITRCD 60 s",
+  "TLD0027",
+  "TLDEPTR-SPEC 11 A record lock not obtained within the file's wait time",
+  "TLDEPTR-SPEC 12 another job holds D0005's driver record",
+  "dictionary: not applicable to the lock itself (record wait and rollback are TLDEPTR-SPEC 2 and 11)",
+  "dictionary Scheduling a trip: Daily driving limit"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "another job holds driver D0009",
+   "hold": {
+    "table": "TLDRVR",
+    "where": "DRDRVR = 'D0009'"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio 1000062 in uso da un altro lavoro: nessuna modifica, riprovare.",
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "20:00"
+     },
+     {
+      "row": 13,
+      "col": 30,
+      "data": "D0009"
+     }
+    ]
+   }
+  },
+  {
+   "label": "the other job ends",
+   "release": true
+  },
+  {
+   "label": "F10 again",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000062 programmato: parte 04/12/2026 20:00 arriva 05/12/2026 05:42."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000062
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPDRV1": "D0009"
+    }
+   }
+  ]
+ }
+}

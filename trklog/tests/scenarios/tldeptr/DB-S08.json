@@ -1,0 +1,145 @@
+{
+ "id": "DB-S08",
+ "title": "Driver booked in all four column combinations (1000062); both drivers booked: driver 1 first",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.5 driver booked (TLTRIPL3 and TLTRIPL4)",
+  "TLDEPTR-SPEC 5.3 rules 14, 15",
+  "TLD0118",
+  "TLDEPTR-SPEC 5.3 rule 14 before rule 15",
+  "TLDEPTR-SPEC 12 1000062 20:00, GE531ZE, D0001 / D0009 + D0006 / D0006 + D0009 / D0009 + D0004",
+  "dictionary Scheduling a trip: No overlapping bookings"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "D0001",
+   "post": "0=20%3A00&1=GE531ZE&2=D0001&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0001 già impegnato: viaggio 1000059 (04/12 19:00 - 05/12 07:05).",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0001 + D0006, both on 1000059: driver 1 first",
+   "post": "0=20%3A00&1=GE531ZE&2=D0001&3=D0006&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0001 già impegnato: viaggio 1000059 (04/12 19:00 - 05/12 07:05).",
+    "cursor": [
+     13,
+     30
+    ],
+    "fields": [
+     {
+      "row": 13,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 14,
+      "col": 30,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "D0009 + D0006: then driver 2",
+   "post": "0=20%3A00&1=GE531ZE&2=D0009&3=D0006&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0006 già impegnato: viaggio 1000059 (04/12 19:00 - 05/12 07:05).",
+    "cursor": [
+     14,
+     30
+    ],
+    "fields": [
+     {
+      "row": 14,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 13,
+      "col": 30,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "D0006 + D0009",
+   "post": "0=20%3A00&1=GE531ZE&2=D0006&3=D0009&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0006 già impegnato: viaggio 1000059 (04/12 19:00 - 05/12 07:05).",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0009 + D0004",
+   "post": "0=20%3A00&1=GE531ZE&2=D0009&3=D0004&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0004 già impegnato: viaggio 1000042 (03/12 18:30 - 04/12 20:33).",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

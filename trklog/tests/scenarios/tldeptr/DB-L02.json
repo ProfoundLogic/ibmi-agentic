@@ -1,0 +1,84 @@
+{
+ "id": "DB-L02",
+ "title": "Option 7 meets a shipment held by another job: TLD0027, everything rolled back; after release it departs",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 4.2 interruption",
+  "TLD0027",
+  "TLD0022",
+  "TLDEPTR-SPEC 12 another job holds shipment 261200760 (the 7th of 1000057)",
+  "dictionary: not applicable to the lock itself (record wait and rollback are TLDEPTR-SPEC 2 and 11)",
+  "dictionary Scheduling a trip: Depart"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "another job holds shipment 261200760",
+   "hold": {
+    "table": "TLSHIP",
+    "where": "SHSHIP = 261200760"
+   }
+  },
+  {
+   "label": "7 on 1000057",
+   "post": "3=7&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 in uso da un altro lavoro: nessuna modifica, riprovare.",
+    "rows": {
+     "11": "    1000057 BO1-RM1 S XE074TE  FZ678DD  D0051                 Roma",
+     "12": " Programmato 20:30 05/12/2026 03:29 .........==============........."
+    }
+   }
+  },
+  {
+   "label": "the other job ends",
+   "release": true
+  },
+  {
+   "label": "7 on 1000057",
+   "post": "3=7&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 partito: 13 spedizioni in viaggio."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLSHIP": [
+    13,
+    13
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000057
+    },
+    "values": {
+     "TPSTAT": "D"
+    }
+   }
+  ]
+ }
+}

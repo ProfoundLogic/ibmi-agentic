@@ -1,0 +1,55 @@
+{
+ "id": "DB-L03",
+ "title": "Option 7 refused by a held shipment (TLD0027): after the release nothing of 1000057 has changed",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 4.2 interruption: everything rolled back",
+  "TLD0027",
+  "TLDEPTR-SPEC 11 A record lock not obtained",
+  "TLDEPTR-SPEC 12 another job holds shipment 261200760 (the 7th of 1000057)",
+  "dictionary: not applicable to the lock itself (record wait and rollback are TLDEPTR-SPEC 2 and 11)",
+  "dictionary Scheduling a trip: Depart"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "another job holds shipment 261200760",
+   "hold": {
+    "table": "TLSHIP",
+    "where": "SHSHIP = 261200760"
+   }
+  },
+  {
+   "label": "7 on 1000057",
+   "post": "3=7&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 in uso da un altro lavoro: nessuna modifica, riprovare.",
+    "rows": {
+     "11": "    1000057 BO1-RM1 S XE074TE  FZ678DD  D0051                 Roma",
+     "12": " Programmato 20:30 05/12/2026 03:29 .........==============........."
+    }
+   }
+  },
+  {
+   "label": "the other job ends",
+   "release": true
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

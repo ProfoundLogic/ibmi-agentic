@@ -1,0 +1,168 @@
+{
+ "id": "DB-E01",
+ "title": "Daily limit boundaries on 1000062 with D0009: 601, 600, 540, 541 min, F10 saves with an extension",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.4 verdict",
+  "TLDEPTR-SPEC 5.3 rules 11a/11b",
+  "TLD0115",
+  "TLD0123",
+  "TLDEPTR-SPEC 12 day total 540 / 541 / 600 / 601",
+  "dictionary Scheduling a trip: daily driving limit"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "D0009 has driven 64 min today",
+   "sql": [
+    "UPDATE @@LIB@@.TLDRVR SET DRDRVMN = 64 WHERE DRDRVR = 'D0009'"
+   ]
+  },
+  {
+   "label": "601 min",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0009: 601 min di guida nel giorno, oltre il limite esteso (600).",
+    "cursor": [
+     13,
+     30
+    ],
+    "rows": {
+     "20": "   Autista 1:   537      64       601    0/2          Oltre limite esteso"
+    }
+   }
+  },
+  {
+   "label": "F10 at 601",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0009: 601 min di guida nel giorno, oltre il limite esteso (600)."
+   }
+  },
+  {
+   "label": "D0009 has driven 63 min today",
+   "sql": [
+    "UPDATE @@LIB@@.TLDRVR SET DRDRVMN = 63 WHERE DRDRVR = 'D0009'"
+   ]
+  },
+  {
+   "label": "600 min",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "20": "   Autista 1:   537      63       600    0/2          Con estensione 10 h",
+     "24": " Programmazione valida: arrivo 05/12/2026 05:42. F10=Conferma per salvare.    +"
+    }
+   }
+  },
+  {
+   "label": "D0009 has driven 3 min today",
+   "sql": [
+    "UPDATE @@LIB@@.TLDRVR SET DRDRVMN = 3 WHERE DRDRVR = 'D0009'"
+   ]
+  },
+  {
+   "label": "540 min",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "20": "   Autista 1:   537       3       540    0/2          Entro il limite",
+     "24": " Programmazione valida: arrivo 05/12/2026 05:42. F10=Conferma per salvare."
+    }
+   }
+  },
+  {
+   "label": "D0009 has driven 4 min today",
+   "sql": [
+    "UPDATE @@LIB@@.TLDRVR SET DRDRVMN = 4 WHERE DRDRVR = 'D0009'"
+   ]
+  },
+  {
+   "label": "541 min",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "20": "   Autista 1:   537       4       541    0/2          Con estensione 10 h",
+     "24": " Programmazione valida: arrivo 05/12/2026 05:42. F10=Conferma per salvare.    +"
+    }
+   }
+  },
+  {
+   "label": "F10 saves",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000062 programmato: parte 04/12/2026 20:00 arriva 05/12/2026 05:42."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLDRVR": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLDRVR",
+    "where": {
+     "_D": "+",
+     "DRDRVR": "D0009"
+    },
+    "values": {
+     "DRDRVMN": 4,
+     "DREXTUS": 1
+    }
+   },
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000062
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPDRV1": "D0009",
+     "TPDRV2": ""
+    }
+   }
+  ]
+ }
+}

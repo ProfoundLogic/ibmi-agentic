@@ -1,0 +1,155 @@
+{
+ "id": "DB-S06",
+ "title": "ADR rules on 1000056: tractor, driver 1 and driver 2 without and with an expired certificate, day total",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.3 rules 8-11a",
+  "TLDEPTR-SPEC 5.3 rule 10 (driver 2)",
+  "TLD0112",
+  "TLD0113",
+  "TLD0114",
+  "TLD0115",
+  "TLDEPTR-SPEC 12 1000056 (ADR)",
+  "dictionary Scheduling a trip: ADR",
+  "dictionary Drivers"
+ ],
+ "archetypes": [
+  "1000056 CONFIRMED_ADR",
+  "D0057 NO_ADR",
+  "D0058 ADR_EXPIRED",
+  "D0060 NEAR9H"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000056",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "GB265BT",
+   "post": "0=20%3A00&1=GB265BT&2=D0053&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio ADR: il trattore GB265BT non è allestito ADR.",
+    "cursor": [
+     12,
+     30
+    ],
+    "fields": [
+     {
+      "row": 17,
+      "col": 61,
+      "cat": {
+       "nondisplay": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "GD491LC + D0057",
+   "post": "0=20%3A00&1=GD491LC&2=D0057&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio ADR: l'autista D0057 non ha il patentino ADR.",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0058",
+   "post": "0=20%3A00&1=GD491LC&2=D0058&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio ADR: patentino ADR dell'autista D0058 scaduto il 15/11/2026.",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0055 + D0054",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0054&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio ADR: l'autista D0054 non ha il patentino ADR.",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0055 + D0058: expired certificate on driver 2",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0058&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio ADR: patentino ADR dell'autista D0058 scaduto il 15/11/2026.",
+    "cursor": [
+     14,
+     30
+    ],
+    "fields": [
+     {
+      "row": 14,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 13,
+      "col": 30,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "D0060 alone",
+   "post": "0=20%3A00&1=GD491LC&2=D0060&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0060: 609 min di guida nel giorno, oltre il limite esteso (600).",
+    "cursor": [
+     13,
+     30
+    ],
+    "rows": {
+     "20": "   Autista 1:   114     495       609    0/2          Oltre limite esteso"
+    }
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

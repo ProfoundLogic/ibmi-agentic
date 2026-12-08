@@ -24,9 +24,10 @@ import copy
 import os
 
 from . import db as dbmod
-from .runner import diff_records, judge, read_json, record_problems, \
-    run_scenario
-from .scenario import check_db, check_step, screen_matches
+from .runner import diff_records, judge, program_tables, read_json, \
+    record_problems, run_scenario
+from .scenario import (check_db, check_step, is_screen_step, screen_matches,
+                       step_input, step_kind)
 
 
 def _records(run_dir, cats):
@@ -41,8 +42,7 @@ def _records(run_dir, cats):
 
 
 def _cat_steps(sc):
-    return [(n, "sql" if "sql" in st else "start" if "start" in st
-             else "post", st.get("post"), st.get("sql"))
+    return [(n, step_kind(st), step_input(st))
             for n, st in enumerate(sc["steps"])]
 
 
@@ -58,7 +58,7 @@ def structure_problems(rec, sc):
                      % (rec.get("program"), rec.get("id"), sc["program"],
                         sc["id"]))
     want = _cat_steps(sc)
-    got = [(s.get("n"), s.get("kind"), s.get("post"), s.get("sql"))
+    got = [(s.get("n"), s.get("kind"), step_input(s))
            for s in rec.get("steps") or []]
     if got != want[:len(got)]:
         first = next((i for i, (x, y) in enumerate(zip(got, want))
@@ -75,7 +75,7 @@ def structure_problems(rec, sc):
                      % (len(got), len(want)))
     by_n = {x.get("n"): x for x in rec.get("steps") or []}
     for n, st in enumerate(sc["steps"]):
-        if "sql" in st or n not in by_n:
+        if not is_screen_step(st) or n not in by_n:
             continue
         ended = bool(st.get("expect", {}).get("ended"))
         cap = by_n[n].get("capture", "absent")
@@ -88,12 +88,12 @@ def structure_problems(rec, sc):
     return probs
 
 
-def reevaluate(rec, sc, screens, offline=False):
+def reevaluate(rec, sc, screens, offline=False, tables=None):
     """Re-run the scenario's assertions against the captures of a record
     (in place); returns the record."""
     by_n = {s["n"]: s for s in rec["steps"]}
     for n, st in enumerate(sc["steps"]):
-        if "sql" in st:
+        if not is_screen_step(st):
             continue
         srec = by_n.get(n)
         if srec is None:
@@ -102,7 +102,7 @@ def reevaluate(rec, sc, screens, offline=False):
                                     st.get("expect", {}), screens)
     if rec.get("db") is not None:
         rec["db_checks"] = check_db(rec["db"], sc.get("db") or {},
-                                    user=rec.get("user"))
+                                    user=rec.get("user"), tables=tables)
     return rec
 
 
@@ -110,28 +110,57 @@ def _offline(rec):
     return any("offline" in n for n in rec.get("notes") or [])
 
 
-def _opts(compare_golden, offline=False):
+def _opts(compare_golden, offline=False, tables=None, xfail=None):
     return argparse.Namespace(offline=offline, compare_golden=compare_golden,
-                              attr_mode="exact", edition="rpg")
+                              attr_mode="exact", edition="rpg",
+                              tables=tables, expected_failures=xfail or {})
 
 
-def _verdict(rec, sc, screens, golden=None):
+def _verdict(rec, sc, screens, golden=None, tables=None, xfail=None):
     """Judge a copy of a record against the catalogue (as the live runner
-    does).  The shape of every saved capture (and the record's own
-    validity) is checked first; a record that fails it is not evaluated
-    any further."""
+    does), then classify it against the expected failures.  The shape of
+    every saved capture (and the record's own validity) is checked first;
+    a record that fails it is not evaluated any further."""
     r = copy.deepcopy(rec)
     shape = record_problems(r) + structure_problems(r, sc)
     if shape:
         r["failures"] = ["structure: " + p for p in shape]
         r["result"] = "FAIL"
         return r
-    reevaluate(r, sc, screens)
-    judge(r, golden, _opts(golden is not None, _offline(r)))
+    reevaluate(r, sc, screens, tables=tables)
+    judge(r, golden, _opts(golden is not None, _offline(r), tables, xfail))
     return r
 
 
-def check_run(run_dir, cats, progs, out=print):
+def xfail_problems(rec, sc, screens, tables=None, xfail=None):
+    """A stored XFAIL (in a run record or a golden) is evidence only while
+    it is still the expected failure it was: the scenario is still listed
+    in expected-failures.json, for this record's edition, with the same
+    failures, and the record, judged again against the current catalogue
+    and list, still comes out XFAIL.  Anything else is stale.  Records
+    that are not XFAIL are left to the other checks."""
+    if rec.get("result") != "XFAIL":
+        return []
+    sid = sc["id"]
+    xf = (xfail or {}).get(sid)
+    if not xf:
+        return ["stored XFAIL but %s is no longer in expected-failures.json "
+                "(record it again)" % sid]
+    if xf.get("edition") and rec.get("edition") != xf["edition"]:
+        return ["stored XFAIL on edition %s but the entry is for %s"
+                % (rec.get("edition"), xf["edition"])]
+    probs = []
+    if "failures" in rec and list(rec["failures"]) != list(xf["failures"]):
+        probs.append("stored XFAIL failures differ from the entry for %s"
+                     % sid)
+    r = _verdict(rec, sc, screens, tables=tables, xfail=xfail)
+    if r["result"] != "XFAIL":
+        probs.append("stored XFAIL is %s when judged again: %s"
+                     % (r["result"], "; ".join(r.get("failures") or [])[:300]))
+    return probs
+
+
+def check_run(run_dir, cats, progs, out=print, xfail=None):
     """Re-evaluate a run: every selected scenario must have a record that
     follows the catalogue step by step, and the record must pass under the
     current assertions."""
@@ -144,7 +173,8 @@ def check_run(run_dir, cats, progs, out=print):
             out("FAIL  %-8s no record in %s" % (sc["id"], run_dir))
             continue
         # _verdict validates the shape of every saved capture first
-        r = _verdict(rec, sc, progs[prog]["screens"])
+        r = _verdict(rec, sc, progs[prog]["screens"],
+                     tables=program_tables(progs[prog]), xfail=xfail)
         if r["result"] == "FAIL":
             bad += 1
         out("%-5s %-8s %s" % (r["result"], sc["id"], sc["title"]))
@@ -159,7 +189,7 @@ def check_run(run_dir, cats, progs, out=print):
 
 # ---------------------------------------------------------------- captures
 def _screen_steps(rec):
-    return [s for s in rec["steps"] if s.get("kind") != "sql"
+    return [s for s in rec["steps"] if is_screen_step(s)
             and s.get("capture") is not None]
 
 
@@ -256,7 +286,7 @@ def capture_mutations(rec):
 
     if rec.get("db") is not None:
         def dbcol(r, s):
-            for f in ("TLCTL", "TLTRIP", "TLTRPL", "TLSHIP"):
+            for f in sorted(r["db"]):
                 if r["db"].get(f):
                     row = r["db"][f][0]
                     k = sorted(c for c in row if c != "_D")[-1]
@@ -277,7 +307,7 @@ def capture_mutations(rec):
             del r["db"]["TLTRIP"]
         mut("database table missing from the end state", dbmissing)
 
-        strcols = [(f, i, k) for f in ("TLCTL", "TLTRIP", "TLTRPL", "TLSHIP")
+        strcols = [(f, i, k) for f in sorted(rec["db"])
                    for i, row in enumerate(rec["db"].get(f) or [])
                    for k, v in sorted(row.items())
                    if k != "_D" and isinstance(v, str) and v]
@@ -439,57 +469,67 @@ def target_guard_proof():
                                             rec.get("transport_error"))
 
 
-def canfail(run_dir, cats, progs, out=print):
+def canfail(run_dir, cats, progs, out=print, xfail=None):
     recs = _records(run_dir, cats)
     problems = []
     n_cap = n_own = n_exp = n_base = 0
     failing = []
+    n_xf = 0
     for prog, sc, rec in recs:
         screens = progs[prog]["screens"]
+        tables = program_tables(progs[prog])
         if rec is None:
             problems.append("%s: no record in %s" % (sc["id"], run_dir))
             continue
-        base = _verdict(rec, sc, screens)
-        if base["result"] != "PASS":
-            # a failing scenario cannot serve as the base of a proof; it is
-            # listed, and the run itself already exits 1 for it
+        base = _verdict(rec, sc, screens, tables=tables, xfail=xfail)
+        n_xf += base["result"] == "XFAIL"
+        if base["result"] not in ("PASS", "XFAIL"):
+            # a record that fails under the current assertions and expected
+            # failures cannot serve as the base of a proof, and it is itself
+            # a problem: the proof run fails for it (exit 1)
             failing.append(sc["id"])
+            problems.append("%s: its record fails when judged again: %s"
+                            % (sc["id"], "; ".join(
+                                base.get("failures") or [])[:300]))
             continue
         n_base += 1
         # 2/3: damaged captures
         for name, mrec, own in capture_mutations(rec):
             n_cap += 1
-            g = _verdict(mrec, sc, screens, golden=rec)
+            g = _verdict(mrec, sc, screens, golden=rec, tables=tables,
+                         xfail=xfail)
             if g["result"] != "FAIL":
                 problems.append("%s: '%s' was NOT caught against the golden"
                                 % (sc["id"], name))
             # the golden-free diff must see it too (the RPG-vs-Node path)
-            if not diff_records(rec, mrec):
+            if not diff_records(rec, mrec, tables=tables):
                 problems.append("%s: '%s' was NOT caught by diff"
                                 % (sc["id"], name))
             if own:
                 n_own += 1
-                a = _verdict(mrec, sc, screens)
+                a = _verdict(mrec, sc, screens, tables=tables, xfail=xfail)
                 if a["result"] != "FAIL":
                     problems.append("%s: '%s' was NOT caught by the "
                                     "assertions alone" % (sc["id"], name))
         # 4: every assertion turned wrong
         for n, desc, msc in expectation_mutations(sc, rec, screens):
             n_exp += 1
-            r = _verdict(rec, msc, screens)
+            r = _verdict(rec, msc, screens, tables=tables, xfail=xfail)
             if r["result"] != "FAIL":
                 problems.append("%s step %s: wrong expectation '%s' passed"
                                 % (sc["id"], n, desc))
     gok, gdetail = target_guard_proof()
     if not gok:
         problems.append("target guard: %s" % gdetail)
-    out("scenarios with a passing record: %d" % n_base)
+    out("scenarios with a passing record: %d (%d of them expected "
+        "failures with exactly their listed failures)" % (n_base, n_xf))
     out("damaged captures judged against the golden and by diff: %d" % n_cap)
     out("damaged captures judged by the assertions alone: %d" % n_own)
     out("single assertions turned into wrong expectations: %d" % n_exp)
     if failing:
-        out("scenarios whose record fails (no proof base, the run itself "
-            "fails for them): %d: %s" % (len(failing), ", ".join(failing)))
+        out("scenarios whose record fails when judged again (no proof "
+            "base; each is a problem): %d: %s" % (len(failing),
+                                                 ", ".join(failing)))
     out("run aimed at another library: %s" % gdetail)
     for p in problems[:60]:
         out("  NOT CAUGHT: " + p)

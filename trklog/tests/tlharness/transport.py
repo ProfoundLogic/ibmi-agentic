@@ -1,6 +1,7 @@
 """Transports: one interface, two editions.
 
-    t.start(program, library) -> capture   (first screen of the program)
+    t.start(program, library, call) -> capture  (first screen of the program;
+                                    call = the command, Genie only)
     t.put(post)               -> capture or None (None = program ended)
     t.end()                   -> always safe to call, signs off / ends
 
@@ -15,6 +16,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .capture import reduce_genie
@@ -196,7 +198,9 @@ class GenieTransport:
         self._run("genie_put.sh", post)
         return self._get()
 
-    def start(self, program, library):
+    def start(self, program, library, call=None):
+        """Sign on, reach the cfdemo menu and run the program's call
+        command (programs.json "call", default CALL <program>)."""
         envlib = os.environ.get("IBMI_BUILD_LIBRARY", "")
         if library.upper() != envlib.upper():
             raise TransportError("the Genie session uses IBMI_BUILD_LIBRARY "
@@ -224,11 +228,12 @@ class GenieTransport:
             raise TransportError("the menu has no command line: build "
                                  "cfdemo/menu.file menu.msgf menu.menu into "
                                  "the task library")
-        call = "CALL%%20%s" % program
-        raw = self._put_raw("0=%s&crow=22&ccol=7&aid=241" % call)
+        call = call or "CALL %s" % program
+        raw = self._put_raw("0=%s&crow=22&ccol=7&aid=241"
+                            % urllib.parse.quote(call, safe=""))
         if self._is_menu(raw):
-            raise TransportError("CALL %s did not start the program: %s"
-                                 % (program, raw["5250"]["buffer"][-1]
+            raise TransportError("%s did not start the program: %s"
+                                 % (call, raw["5250"]["buffer"][-1]
                                     .strip() or raw["5250"].get("error")))
         return normalise(raw)
 
@@ -355,7 +360,7 @@ class NodeTransport:
             raise TransportError("%s %s -> not JSON: %s"
                                  % (method, path, text[:300]))
 
-    def start(self, program, library):
+    def start(self, program, library, call=None):
         self.step = 0
         if not self.user:
             raise TransportError("no user for POST /start: record the RPG "

@@ -1,0 +1,111 @@
+{
+ "id": "DB-S11",
+ "title": "Ferry trip 1000068: ferry minutes in the duration, the Sunday ban hit, time prompt subtitle",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.1 ferry row",
+  "TLDEPTR-SPEC 5.4 ferry in the duration",
+  "TLDEPTR-SPEC 5.5 ferry minutes are part of [dep, eta)",
+  "TLD0119",
+  "TLDEPTR-SPEC 7.4 subtitle",
+  "TLDEPTR-SPEC 12 Option 2 on 1000068",
+  "dictionary 1000068 SATURDAY_FERRY_SUNDAY_BAN"
+ ],
+ "archetypes": [
+  "1000068 SATURDAY_FERRY_SUNDAY_BAN"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000068",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "4": " Linea . . . . . . : TO1-CT1 Torino - Catania",
+     "5": " Data partenza . . : 05/12/2026 sabato      ADR richiesto: No  HACCP: Sì",
+     "6": " Distanza / guida  :    366 km    338 min di guida",
+     "7": " Cut-off . . . . . : 17:00   Partenza standard: 18:00",
+     "8": " Traghetto . . . . : Genova - Palermo, 1.200 min",
+     "9": " Semirimorchio . . : XF357KE  13 sped.  20 pos.     9.851 kg    405 punti ADR"
+    }
+   }
+  },
+  {
+   "label": "18:00 FY294CS D0035",
+   "post": "0=18%3A00&1=FY294CS&2=D0035&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :    45 min   Traghetto: 1.200 min   Durata:  1.583 min",
+     "18": "   Arrivo previsto . . . . : 06/12/2026 20:23 domenica",
+     "22": "   Turni: 270(1) 68(1)",
+     "20": "   Autista 1:   338       0       338    0/2          Entro il limite",
+     "24": " Divieto 06/12/2026 09:00-22:00: viaggio fino a 06/12 20:23, lo interseca."
+    }
+   }
+  },
+  {
+   "label": "F4 on the departure",
+   "post": "0=18%3A00&1=FY294CS&2=D0035&3=&crow=11&ccol=30&aid=52",
+   "expect": {
+    "screen": "TIMEWIN",
+    "row_contains": [
+     [
+      0,
+      "Selezione ora di partenza - viaggio 1000068"
+     ],
+     [
+      0,
+      "Durata 1.583 min, 1 autista  Cut-off 17:00"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=7&ccol=14&aid=60",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1,
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "18:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

@@ -1,0 +1,97 @@
+{
+ "id": "DB-S14",
+ "title": "F10 with no prior Enter saves at once (no late shipment); board shows the new schedule",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.6 no late shipments: F10 saves",
+  "TLDEPTR-SPEC 5.7 step 6 trip fields",
+  "TLD0020",
+  "TLDEPTR-SPEC 9 database writes",
+  "TLDEPTR-SPEC 12 1000062 20:00, GE991EE, D0009, F10",
+  "dictionary TLTRIP - Linehaul trip header",
+  "dictionary Status life cycles"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000062 programmato: parte 04/12/2026 20:00 arriva 05/12/2026 05:42."
+   }
+  },
+  {
+   "label": "site *",
+   "post": "0=*&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "19": "    1000062 MI1-RM1 S XF373JC  GE991EE  D0009           HACCP Roma",
+     "20": " Programmato 20:00 05/12/2026 05:42 ........====================...."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000062
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPDEPT": 2000,
+     "TPETAD": 20261205,
+     "TPETAT": 542,
+     "TPBRKM": 45,
+     "TPDRVM": 537,
+     "TPFRYM": 0,
+     "TPTRAC": "GE991EE",
+     "TPDRV1": "D0009",
+     "TPDRV2": "",
+     "TPSCHD": 20261204,
+     "TPSCHT": 1830,
+     "TPSCHU": "@@USER@@"
+    }
+   }
+  ]
+ }
+}

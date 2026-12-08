@@ -20,7 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TRKLOG = os.path.abspath(os.path.join(HERE, "..", ".."))
 CONNECTION = os.environ.get("TRKLOG_SQL_CONNECTION", "dev")
 
-# Files whose end state is compared, with their unique keys.
+# Files whose end state is compared, with their unique keys: the default
+# (the Load Builder's four).  Each program names its own in programs.json
+# ("tables"), for example the board adds TLDRVR.
 END_STATE_FILES = {
     "TLCTL": ["CTKEY"],
     "TLTRIP": ["TPTRIP"],
@@ -90,10 +92,11 @@ def _norm(v):
     return v
 
 
-def snapshot(lib):
-    """Difference of TLCTL/TLTRIP/TLTRPL/TLSHIP against their seed copies."""
+def snapshot(lib, tables=None):
+    """Difference of each compared table (default TLCTL/TLTRIP/TLTRPL/
+    TLSHIP) against its seed copy TLxxxxZ."""
     state = {}
-    for f, keys in END_STATE_FILES.items():
+    for f, keys in (tables or END_STATE_FILES).items():
         order = ", ".join(keys)
         q = ('SELECT \'+\' AS "_D", A.* FROM (SELECT * FROM @@LIB@@.%s '
              'EXCEPT SELECT * FROM @@LIB@@.%sZ) A '
@@ -105,15 +108,15 @@ def snapshot(lib):
     return state
 
 
-def compare_states(a, b):
+def compare_states(a, b, tables=None):
     """Differences between two end states (reference a, candidate b), every
-    column of every row: nothing is normalised."""
+    column of every row of every compared table: nothing is normalised."""
     diffs = []
     if a is None or b is None:
         return ["database end state missing (reference %s, candidate %s)"
                 % ("present" if a is not None else "missing",
                    "present" if b is not None else "missing")]
-    for f, keys in END_STATE_FILES.items():
+    for f, keys in (tables or END_STATE_FILES).items():
         ra, rb = a.get(f), b.get(f)
         if ra is None or rb is None:
             diffs.append("%s: end state missing on one side" % f)

@@ -1,0 +1,101 @@
+{
+ "id": "DB-S10",
+ "title": "Ban overlap on 1000067: 21:00 and 20:56 cross the Sunday ban, 20:55 arrives at 09:00",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.5 ban",
+  "TLDEPTR-SPEC 5.3 rule 16",
+  "TLD0119",
+  "TLD0102",
+  "TLDEPTR-SPEC 12 1000067 D0010 + D0008 at 21:00 / 20:56 / 20:55 / 16:59",
+  "dictionary Scheduling a trip: Traffic bans"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000067",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "21:00",
+   "post": "0=21%3A00&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Divieto 06/12/2026 09:00-22:00: viaggio fino a 06/12 09:05, lo interseca.",
+    "cursor": [
+     11,
+     30
+    ],
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "20:56",
+   "post": "0=20%3A56&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Divieto 06/12/2026 09:00-22:00: viaggio fino a 06/12 09:01, lo interseca."
+   }
+  },
+  {
+   "label": "20:55",
+   "post": "0=20%3A55&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "18": "   Arrivo previsto . . . . : 06/12/2026 09:00 domenica"
+    },
+    "msg_contains": "06/12/2026 09:00"
+   }
+  },
+  {
+   "label": "16:59",
+   "post": "0=16%3A59&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Partenza 16:59 prima del cut-off della linea (17:00)."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

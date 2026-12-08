@@ -7,8 +7,9 @@ replay stub):
 They cover the checks that must refuse incomplete or altered evidence:
 capture field properties, a null screen without ended:true, CHAR padding in
 database snapshots, "unchanged" with a missing table, the Genie clean-up of
-an open prompt window, the oracle's reason order, and diff's catalogue
-selection and record validation.
+an open prompt window, the oracle's reason order, diff's catalogue
+selection and record validation, and the second program's extensions
+(hold/release steps, per-program tables, the expected-failure list).
 """
 import argparse
 import copy
@@ -339,6 +340,262 @@ class StructureCheck(unittest.TestCase):
         bad = proofs._verdict(rec, sc, progs["TLLOADR"]["screens"])
         self.assertEqual(bad["result"], "FAIL")
         self.assertIn("no data", " ".join(bad["failures"]))
+
+
+class BoardExtensions(unittest.TestCase):
+    """The second program (TLDEPTR): hold/release steps, per-program
+    tables and the expected-failure list."""
+
+    def base(self):
+        return {"id": "DB-T01", "title": "t", "program": "TLDEPTR",
+                "covers": ["x"],
+                "steps": [{"label": "start", "start": True,
+                           "expect": {"screen": "BOARD"}},
+                          {"label": "F3", "post": "crow=1&ccol=1&aid=51",
+                           "expect": {"ended": True}}]}
+
+    def with_steps(self, *extra):
+        sc = self.base()
+        sc["steps"][1:1] = list(extra)
+        return sc
+
+    def test_hold_and_release_are_valid_data_steps(self):
+        sc = self.with_steps(
+            {"label": "hold", "hold": {"table": "TLDRVR",
+                                       "where": "DRDRVR = 'D0009'"}},
+            {"label": "release", "release": True})
+        scenario.validate(sc)
+        kinds = [scenario.step_kind(s) for s in sc["steps"]]
+        self.assertEqual(kinds, ["start", "hold", "release", "post"])
+        self.assertFalse(scenario.is_screen_step(sc["steps"][1]))
+        self.assertEqual(scenario.step_input(sc["steps"][2]), True)
+
+    def test_bad_hold_steps_are_refused(self):
+        bad = [
+            [{"label": "h", "hold": {"table": "tldrvr", "where": "x = 1"}}],
+            [{"label": "h", "hold": {"table": "TLDRVR"}}],
+            [{"label": "h", "hold": {"table": "TLDRVR", "where": "x = 1",
+                                     "extra": 1}}],
+            [{"label": "r", "release": True}],
+            [{"label": "h", "hold": {"table": "TLDRVR", "where": "x = 1"}},
+             {"label": "h2", "hold": {"table": "TLSHIP", "where": "y = 1"}}],
+            [{"label": "h", "hold": {"table": "TLDRVR", "where": "x = 1"},
+              "expect": {"screen": "BOARD"}}],
+            [{"hold": {"table": "TLDRVR", "where": "x = 1"}}],
+        ]
+        for extra in bad:
+            with self.assertRaises(scenario.ScenarioError, msg=extra):
+                scenario.validate(self.with_steps(*extra))
+
+    def test_check_db_uses_the_programs_tables(self):
+        tables = ["TLCTL", "TLTRIP", "TLTRPL", "TLSHIP", "TLDRVR"]
+        state = {t: [] for t in tables}
+        ok = scenario.check_db(state, {"unchanged": True}, tables=tables)
+        self.assertTrue(all(r[1] for r in ok), ok)
+        del state["TLDRVR"]
+        bad = scenario.check_db(state, {"unchanged": True}, tables=tables)
+        self.assertFalse(all(r[1] for r in bad))
+        other = scenario.check_db({t: [] for t in tables},
+                                  {"counts": {"TLBAN": [0, 0]}}, tables=tables)
+        self.assertFalse(all(r[1] for r in other))
+
+    def test_compare_states_covers_tldrvr(self):
+        tables = runner.program_tables(scenario.load_programs(
+            os.path.join(HERE, "programs.json"))["TLDEPTR"])
+        self.assertIn("TLDRVR", tables)
+        a = {t: [] for t in tables}
+        b = copy.deepcopy(a)
+        b["TLDRVR"] = [{"_D": "+", "DRDRVR": "D0005", "DREXTUS": 1}]
+        self.assertTrue(dbmod.compare_states(a, b, tables))
+        self.assertEqual(dbmod.compare_states(a, a, tables), [])
+        # the Load Builder's default tables do not include TLDRVR
+        self.assertEqual(dbmod.compare_states(
+            {t: [] for t in dbmod.END_STATE_FILES},
+            dict({t: [] for t in dbmod.END_STATE_FILES}, TLDRVR=[{"_D": "+"}])),
+            [])
+
+    def xf(self):
+        return {"defect": "R9", "reason": "r", "failures": ["a", "b"]}
+
+    def test_exact_listed_failures_are_xfail(self):
+        rec = runner.classify({"result": "FAIL", "failures": ["a", "b"]},
+                              self.xf())
+        self.assertEqual(rec["result"], "XFAIL")
+        self.assertEqual(rec["expected_failure"], "R9")
+
+    def test_a_listed_scenario_that_passes_fails(self):
+        rec = runner.classify({"result": "PASS", "failures": []}, self.xf())
+        self.assertEqual(rec["result"], "FAIL")
+        self.assertIn("did not happen", rec["failures"][0])
+
+    def test_a_listed_scenario_that_fails_differently_fails(self):
+        for got in (["a"], ["a", "b", "c"], ["b", "a"], ["x"]):
+            rec = runner.classify({"result": "FAIL", "failures": got},
+                                  self.xf())
+            self.assertEqual(rec["result"], "FAIL", got)
+            self.assertIn("changed", rec["failures"][0])
+
+    def test_an_entry_applies_to_its_edition_only(self):
+        xf = dict(self.xf(), edition="rpg")
+        rec = runner.classify({"result": "FAIL", "failures": ["a", "b"],
+                               "edition": "node"}, xf)
+        self.assertEqual(rec["result"], "FAIL")
+        rec = runner.classify({"result": "FAIL", "failures": ["a", "b"],
+                               "edition": "rpg"}, xf)
+        self.assertEqual(rec["result"], "XFAIL")
+
+    def test_unlisted_scenarios_are_untouched(self):
+        rec = {"result": "FAIL", "failures": ["a"]}
+        self.assertEqual(runner.classify(dict(rec), None)["result"], "FAIL")
+
+    def test_expected_failure_file_entries_need_defect_and_failures(self):
+        d = tempfile.mkdtemp(prefix="tltest-unit-")
+        try:
+            p = os.path.join(d, "x.json")
+            for bad in ({"DB-X": {"failures": ["a"]}},
+                        {"DB-X": {"defect": "R1", "failures": []}}):
+                runner.write_json(p, bad)
+                with self.assertRaises(ValueError):
+                    runner.load_expected_failures(p)
+            runner.write_json(p, {"_comment": "x", "DB-X": self.xf()})
+            self.assertEqual(list(runner.load_expected_failures(p)), ["DB-X"])
+            self.assertEqual(runner.load_expected_failures(
+                os.path.join(d, "missing.json")), {})
+        finally:
+            shutil.rmtree(d)
+
+    def stored_xfail(self):
+        """A stored XFAIL built here, independent of the repository's list:
+        DB-B01's golden judged against DB-B01 with one expectation changed
+        fails with failures F; an entry listing F makes it an XFAIL."""
+        progs = scenario.load_programs(os.path.join(HERE, "programs.json"))
+        sc = [x for x in scenario.load_dir(os.path.join(
+            HERE, "scenarios", "tldeptr")) if x["id"] == "DB-B01"][0]
+        sc = copy.deepcopy(sc)
+        sc["steps"][0]["expect"]["cursor"] = [5, 5]
+        rec = runner.read_json(os.path.join(HERE, "golden", "tldeptr",
+                                            "DB-B01.json"))
+        screens = progs["TLDEPTR"]["screens"]
+        tables = runner.program_tables(progs["TLDEPTR"])
+        got = proofs._verdict(rec, sc, screens, tables=tables)
+        self.assertEqual(got["result"], "FAIL")
+        xf = {"DB-B01": {"defect": "T1", "edition": "rpg", "reason": "r",
+                         "failures": list(got["failures"])}}
+        rec = dict(rec, result="XFAIL", edition="rpg")
+        return rec, sc, screens, tables, xf
+
+    def test_diff_rechecks_a_stored_xfail(self):
+        rec, sc, screens, tables, xf = self.stored_xfail()
+        self.assertEqual(proofs.xfail_problems(rec, sc, screens, tables, xf),
+                         [])
+        # the entry removed (the defect fixed): the stored XFAIL is stale
+        self.assertIn("no longer in expected-failures.json", " ".join(
+            proofs.xfail_problems(rec, sc, screens, tables, {})))
+        # an entry for the other edition does not cover it
+        other = {"DB-B01": dict(xf["DB-B01"], edition="node")}
+        self.assertIn("entry is for node", " ".join(
+            proofs.xfail_problems(rec, sc, screens, tables, other)))
+        # the entry lists other failures: judged again it is a FAIL
+        changed = {"DB-B01": dict(xf["DB-B01"], failures=["else"])}
+        self.assertIn("is FAIL when judged again", " ".join(
+            proofs.xfail_problems(rec, sc, screens, tables, changed)))
+        # a run record carrying different failures from the entry
+        rr = dict(rec, failures=["x"])
+        self.assertIn("differ from the entry", " ".join(
+            proofs.xfail_problems(rr, sc, screens, tables, xf)))
+        # a PASS record is left to the other checks
+        self.assertEqual(proofs.xfail_problems(
+            dict(rec, result="PASS"), sc, screens, tables, {}), [])
+
+    def test_canfail_fails_on_a_record_that_fails_when_judged_again(self):
+        """One usable base (DB-B01) and one TESTN record (DB-B11) whose
+        expected-failure entry lists other failures: canfail must exit 1."""
+        progs = scenario.load_programs(os.path.join(HERE, "programs.json"))
+        scs = {x["id"]: x for x in scenario.load_dir(os.path.join(
+            HERE, "scenarios", "tldeptr"))}
+        d = tempfile.mkdtemp(prefix="tltest-unit-")
+        try:
+            os.makedirs(os.path.join(d, "tldeptr"))
+            for i in ("DB-B01", "DB-B11"):
+                shutil.copy(os.path.join(HERE, "golden", "tldeptr",
+                                         i + ".json"),
+                            os.path.join(d, "tldeptr", i + ".json"))
+            changed = {"DB-B11": {"defect": "D2", "edition": "rpg",
+                                  "reason": "r", "failures": [
+                                      "message TLD0003 changed wording"]}}
+            out = []
+            rc = proofs.canfail(d, {"TLDEPTR": [scs["DB-B01"],
+                                                scs["DB-B11"]]},
+                                progs, out=out.append, xfail=changed)
+            self.assertEqual(rc, 1, "\n".join(out))
+            self.assertIn("DB-B11: its record fails when judged again",
+                          "\n".join(out))
+            self.assertIn("scenarios with a passing record: 1",
+                          "\n".join(out))
+            # the usable base alone proves cleanly
+            rc = proofs.canfail(d, {"TLDEPTR": [scs["DB-B01"]]}, progs,
+                                out=lambda m: None, xfail=changed)
+            self.assertEqual(rc, 0)
+        finally:
+            shutil.rmtree(d)
+
+    def test_a_failed_release_keeps_the_job_for_a_retry(self):
+        from tlharness import lock
+        calls, alive = [], [True]
+        saved = lock._ssh, lock._job_rows
+        h = lock.Hold("AITSKTEST", "TLDRVR", "DRDRVR = 'D0009'")
+        h.job = "123456/AIDEMO/%s" % h.name
+
+        def ssh(cmd, stdin=None, timeout=120):
+            calls.append(cmd)
+            if cmd.startswith("system"):
+                return (1, "CPF1343: not authorised") if alive[0] else \
+                    (0, "CPC1224: Job ended.")
+            return 0, ""
+        try:
+            lock._ssh = ssh
+            lock._job_rows = lambda lib, name: [{"JOB_NAME": h.job}] \
+                if alive[0] else []
+            with self.assertRaises(lock.LockError):
+                h.release()
+            self.assertIsNotNone(h.job, "the job must stay for a retry")
+            alive[0] = False
+            h.release()
+            self.assertIsNone(h.job)
+            self.assertEqual(sum(c.startswith("system") for c in calls), 2)
+            n = len(calls)
+            h.release()             # nothing left to end
+            self.assertEqual(len(calls), n)
+        finally:
+            lock._ssh, lock._job_rows = saved
+
+    def test_every_board_case_names_its_dictionary_rule(self):
+        for sc in scenario.load_dir(os.path.join(HERE, "scenarios",
+                                                 "tldeptr")):
+            d = [c for c in sc["covers"] if c.startswith("dictionary")]
+            self.assertTrue(d, sc["id"])
+            for c in d:
+                if "not applicable" in c:
+                    self.assertTrue("DDS" in c or "TLDEPTR-SPEC" in c, c)
+
+    def test_the_board_catalogue_validates(self):
+        scs = scenario.load_dir(os.path.join(HERE, "scenarios", "tldeptr"))
+        self.assertGreaterEqual(len(scs), 40)
+        progs = scenario.load_programs(os.path.join(HERE, "programs.json"))
+        names = set(progs["TLDEPTR"]["screens"])
+        for sc in scs:
+            self.assertEqual(sc["program"], "TLDEPTR")
+            for st in sc["steps"]:
+                ex = st.get("expect") or {}
+                if "screen" in ex:
+                    self.assertIn(ex["screen"], names, sc["id"])
+        xf = runner.load_expected_failures(
+            os.path.join(HERE, "expected-failures.json"))
+        ids = {sc["id"] for sc in scs} | {
+            s["id"] for s in scenario.load_dir(
+                os.path.join(HERE, "scenarios", "tlloadr"))}
+        for sid in xf:
+            self.assertIn(sid, ids)
 
 
 if __name__ == "__main__":

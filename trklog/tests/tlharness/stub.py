@@ -59,7 +59,8 @@ class Replay:
 
     def screens(self, sid):
         r = self.records[sid]
-        return [s for s in r["steps"] if s.get("kind") != "sql"]
+        return [s for s in r["steps"]
+                if s.get("kind") in ("start", "post")]
 
     def mangle(self, cap, n):
         if cap is None or n == 0:

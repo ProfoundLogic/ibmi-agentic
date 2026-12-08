@@ -17,6 +17,7 @@ See trklog/docs/TEST-PLAN.md.
 import argparse
 import glob
 import os
+import re
 import signal
 import sys
 import time
@@ -25,8 +26,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from tlharness import runner, scenario, proofs, stub  # noqa: E402
+from tlharness.scenario import is_screen_step  # noqa: E402
 
 PROGRAMS = os.path.join(HERE, "programs.json")
+EXPECTED_FAILURES = os.path.join(HERE, "expected-failures.json")
 OFFLINE_LIBRARY = "OFFLINE"     # placeholder library name for stub replays
 SCEN_DIR = os.path.join(HERE, "scenarios")
 GOLDEN_DIR = os.path.join(HERE, "golden")
@@ -70,11 +73,13 @@ def cmd_list(args, progs):
     for p, scs in cats.items():
         print("%s (%d scenarios)" % (p, len(scs)))
         for sc in scs:
-            nst = sum(1 for s in sc["steps"] if "sql" not in s)
+            nst = sum(1 for s in sc["steps"] if is_screen_step(s))
             g = "golden" if os.path.exists(golden_path(p, sc["id"])) else \
                 "NO GOLDEN"
-            print("  %-8s %2d screens  %-9s %s" % (sc["id"], nst, g,
-                                                   sc["title"]))
+            xf = XFAIL.get(sc["id"])
+            print("  %-8s %2d screens  %-9s %s%s" % (
+                sc["id"], nst, g, sc["title"],
+                "  [expected failure %s]" % xf["defect"] if xf else ""))
     return 0
 
 
@@ -82,8 +87,15 @@ def _md(t):
     return str(t).replace("|", "\\|").replace("\n", " ")
 
 
-AID_NAMES = {241: "Enter", 51: "F3", 52: "F4", 53: "F5", 54: "F6", 57: "F9",
-             58: "F10", 59: "F11", 60: "F12", 245: "PgDn", 244: "PgUp"}
+AID_NAMES = {241: "Enter", 51: "F3", 52: "F4", 53: "F5", 54: "F6", 55: "F7",
+             56: "F8", 57: "F9", 58: "F10", 59: "F11", 60: "F12",
+             245: "PgDn", 244: "PgUp"}
+XFAIL = {}      # expected failures, loaded in main()
+
+
+def short_id(i):
+    """LB-H01 -> H01, DB-S03 -> S03 (the coverage table's ids)."""
+    return re.sub(r"^[A-Z]+-", "", i)
 
 
 def coverage(scs):
@@ -93,7 +105,7 @@ def coverage(scs):
     for sc in scs:
         before = None
         for st in sc["steps"]:
-            if "sql" in st:
+            if not is_screen_step(st):
                 continue
             ex = st.get("expect", {})
             if "post" in st and before:
@@ -111,14 +123,15 @@ def cmd_catalogue(args, progs):
     if args.coverage:
         for p, scs in cats.items():
             cov = coverage(scs)
-            keys = [k for k in AID_NAMES.values()]
+            used = {k for (_s, k) in cov}
+            keys = [k for k in AID_NAMES.values() if k in used]
             print("| Screen | " + " | ".join(keys) + " |")
             print("|---|" + "---|" * len(keys))
             for scr in progs[p]["screens"]:
                 cells = []
                 for k in keys:
                     ids = cov.get((scr, k), [])
-                    cells.append(", ".join(i.replace("LB-", "") for i in
+                    cells.append(", ".join(short_id(i) for i in
                                            ids[:3]) +
                                  (" +%d" % (len(ids) - 3) if len(ids) > 3
                                   else "") or "-")
@@ -136,6 +149,10 @@ def cmd_catalogue(args, progs):
             for st in sc["steps"]:
                 if "sql" in st:
                     steps.append("SQL: " + st["label"])
+                    continue
+                if "hold" in st or "release" in st:
+                    steps.append(("HOLD: " if "hold" in st else
+                                  "RELEASE: ") + st["label"])
                     continue
                 steps.append(st["label"])
                 ex = st.get("expect", {})
@@ -157,6 +174,8 @@ def cmd_catalogue(args, progs):
                 facts.append("%s %s" % (rx["table"], ", ".join(
                     "%s=%s" % kv for kv in rx.get("values", {}).items())))
             title = sc["title"]
+            if sc["id"] in XFAIL:
+                title += " (expected failure %s)" % XFAIL[sc["id"]]["defect"]
             print("| %s | %s | %s | %s | %s | %s |" % (
                 sc["id"], _md(title), _md("; ".join(sc["covers"])),
                 _md("; ".join(data) or "seed"), _md(" / ".join(steps)),
@@ -205,9 +224,11 @@ def cmd_run(args, progs, record=False):
     opts = argparse.Namespace(
         edition=args.edition, url=args.url, library=lib,
         offline=args.offline, compare_golden=not (args.no_golden or record),
-        attr_mode=args.attr_mode, user=user,
+        attr_mode=args.attr_mode, user=user, tables=None,
+        expected_failures=XFAIL,
         log=lambda m: print("       " + m, file=sys.stderr))
     total = passed = 0
+    xfailed = []
     t0 = time.time()
     summary = {"edition": args.edition, "library": lib, "url": args.url,
                "offline": args.offline, "started": stamp, "scenarios": []}
@@ -218,17 +239,20 @@ def cmd_run(args, progs, record=False):
     with lockctx:
         for p, scs in cats.items():
             screens = progs[p]["screens"]
+            opts.tables = runner.program_tables(progs[p])
             print("== %s: %d scenarios" % (p, len(scs)))
             for sc in scs:
                 gp = golden_path(p, sc["id"], args.golden or GOLDEN_DIR)
                 golden = runner.read_json(gp) if os.path.exists(gp) else None
-                rec = runner.run_scenario(sc, opts, screens)
+                rec = runner.run_scenario(sc, opts, screens, progs[p])
                 runner.judge(rec, golden, opts)
                 runner.write_json(os.path.join(outdir, p.lower(),
                                                sc["id"] + ".json"), rec)
                 runner.report_record(rec, args.verbose)
                 total += 1
                 passed += rec["result"] == "PASS"
+                if rec["result"] == "XFAIL":
+                    xfailed.append(sc["id"])
                 summary["scenarios"].append(
                     {"id": sc["id"], "result": rec["result"],
                      "seconds": rec["seconds"],
@@ -240,17 +264,20 @@ def cmd_run(args, progs, record=False):
                     if not complete:
                         print("       golden NOT written (no reset, no "
                               "database end state or session not closed)")
-                    elif rec["result"] == "PASS" or args.force:
+                    elif rec["result"] in ("PASS", "XFAIL") or args.force:
                         runner.write_json(gp, strip_for_golden(rec))
                     else:
                         print("       golden NOT written (assertions failed;"
                               " --force to write anyway)")
     el = time.time() - t0
-    summary.update(total=total, passed=passed, seconds=round(el, 1))
+    summary.update(total=total, passed=passed, expected_failures=xfailed,
+                   seconds=round(el, 1))
     runner.write_json(os.path.join(outdir, "summary.json"), summary)
-    ok = total > 0 and passed == total
-    print("%s: %d of %d scenarios passed in %.1f s (%s)"
-          % ("PASS" if ok else "FAIL", passed, total, el,
+    ok = total > 0 and passed + len(xfailed) == total
+    print("%s: %d of %d scenarios passed, %d expected failure(s)%s, in "
+          "%.1f s (%s)"
+          % ("PASS" if ok else "FAIL", passed, total, len(xfailed),
+             " (%s)" % ", ".join(xfailed) if xfailed else "", el,
              os.path.relpath(outdir)))
     return 0 if ok else 1
 
@@ -279,9 +306,10 @@ def golden_user(base, cats):
 def strip_for_golden(rec):
     g = dict(rec)
     for k in ("failures", "golden_compared", "seconds", "reset_seconds",
-              "started", "db_checks", "session", "session_error"):
+              "started", "db_checks", "session", "session_error",
+              "expected_failure"):
         g.pop(k, None)
-    g["steps"] = [{k: v for k, v in s.items() if k != "checks"}
+    g["steps"] = [{k: v for k, v in s.items() if k not in ("checks", "job")}
                   for s in rec["steps"]]
     g["recorded"] = time.strftime("%Y-%m-%d")
     return g
@@ -303,6 +331,7 @@ def cmd_diff(args, progs):
     cats = load_catalogue(args, progs)
     bad = compared = 0
     for p, scs in cats.items():
+        tables = runner.program_tables(progs[p])
         da, db_ = resolve_run(args.a, p), resolve_run(args.b, p)
         print("== %s: %d scenarios, reference %s, candidate %s"
               % (p, len(scs), da, db_))
@@ -319,12 +348,16 @@ def cmd_diff(args, progs):
                 r.setdefault("result", "PASS")  # a golden is written on PASS
                 probs.extend("%s: %s" % (side, x)
                              for x in proofs.structure_problems(r, sc))
+                probs.extend("%s: %s" % (side, x) for x in
+                             proofs.xfail_problems(r, sc, progs[p]["screens"],
+                                                   tables=tables, xfail=XFAIL))
                 recs.append(r)
             compared += 1
             if None not in recs:
                 probs.extend(runner.diff_records(
                     recs[0], recs[1], attr_mode=args.attr_mode,
-                    compare_db=not args.no_db, check_result=True))
+                    compare_db=not args.no_db, check_result=True,
+                    tables=tables))
             if probs:
                 bad += 1
                 print("FAIL %-8s %d difference(s)" % (i, len(probs)))
@@ -343,6 +376,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))
     sys.stdout.reconfigure(line_buffering=True)
     progs = scenario.load_programs(PROGRAMS)
+    XFAIL.update(runner.load_expected_failures(EXPECTED_FAILURES))
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -417,10 +451,10 @@ def main():
         return cmd_diff(args, progs)
     if args.cmd == "check":
         cats = load_catalogue(args, progs)
-        return proofs.check_run(args.run, cats, progs)
+        return proofs.check_run(args.run, cats, progs, xfail=XFAIL)
     if args.cmd == "canfail":
         cats = load_catalogue(args, progs)
-        return proofs.canfail(args.run, cats, progs)
+        return proofs.canfail(args.run, cats, progs, xfail=XFAIL)
     if args.cmd == "facts":
         from tlharness import oracle
         lib = (args.library or os.environ.get("IBMI_BUILD_LIBRARY", "")).upper()

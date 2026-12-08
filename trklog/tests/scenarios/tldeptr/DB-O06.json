@@ -1,0 +1,78 @@
+{
+ "id": "DB-O06",
+ "title": "Option 2 + 4 together; the 4-trip unscheduled by another job meanwhile: TLD0024",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 4 re-check under lock",
+  "TLD0024",
+  "TLDEPTR-SPEC 12 option 2 + 4 typed together",
+  "dictionary Scheduling a trip: Unschedule",
+  "dictionary Status life cycles"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061, 4 on 1000058",
+   "post": "3=2&6=4&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "another job unschedules 1000058",
+   "sql": [
+    "UPDATE @@LIB@@.TLTRIP SET TPSTAT = 'C' WHERE TPTRIP = 1000058"
+   ]
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000058 cambiato da un altro lavoro (stato C): non eseguito."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000058
+    },
+    "values": {
+     "TPSTAT": "C",
+     "TPTRAC": "FZ374XH",
+     "TPDEPT": 2100
+    }
+   }
+  ]
+ }
+}
