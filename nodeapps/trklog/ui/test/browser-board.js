@@ -1,27 +1,33 @@
 'use strict';
 /*
- * The Departure Board (TLDEPTR) through the branded UI, which has no board
- * views yet: every screen is drawn by the shell's generic renderer from the
- * capture.  Flows recorded from the RPG (test/golden/tldeptr/<id>.json) are
- * replayed the way an operator works the page (ui/test/browser-agent.js:
- * click a field, type, arrow keys to the cursor, press the key or click its
- * button), and for every step:
+ * The Departure Board (TLDEPTR) through its branded views
+ * (ui/web/views/tldeptr.js).  Flows recorded from the RPG
+ * (test/golden/tldeptr/<id>.json and the gzipped sweeps in
+ * test/golden/tldeptr-sweep/) are replayed the way an operator works the
+ * page (ui/test/browser-agent.js: click a field, type, arrow keys to the
+ * cursor, press the key or click its button), and for every step:
  *
  *   - the UI posts the recorded RPG post: the same fields with the same
  *     values, cursor and AID (parameter order aside, see samePost);
  *   - the session's screen after it is the RPG's (tools/differential/screen.js);
- *   - the board renders as the generic screen, with no page errors;
+ *   - the screen is drawn by the branded view (BOARD, SCHEDULE, DETAIL, and
+ *     the window on top as its dialog), not by the generic renderer;
+ *   - no derived figure disagrees with the screen (no [data-check="fail"],
+ *     checked once the view's read-only data has arrived), no page errors;
  *
  * and the database end state of the flow is the RPG's (TLTRIP, TLTRPL,
  * TLSHIP, TLDRVR, TLCTL against the recording's seed, as
  * test/golden/tools/replay-node.js compares it).
  *
- *   node ui/test/browser-board.js --lib LIB [--flow F01,F02] [--url http://127.0.0.1:8472]
- *        [--user AIDEMO] [--shots DIR]
+ *   node ui/test/browser-board.js --lib LIB [--flow F01,S01] [--url http://127.0.0.1:8472]
+ *        [--user AIDEMO] [--shots DIR] [--generic]
  *
+ * --flow defaults to every recording: F01-F23, then D02-D07, P01, S01, S02.
+ * --generic expects the generic renderer instead (views/tldeptr.js absent).
  * Each flow starts from trklog/tools/reset-trklog.sh LIB.
  */
 const fs = require('fs');
+const zlib = require('zlib');
 const path = require('path');
 const http = require('http');
 const readline = require('readline');
@@ -30,13 +36,34 @@ const { diff } = require('../../tools/differential/screen');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const GOLD = path.resolve(__dirname, '../../test/golden/tldeptr');
+const SWEEP = path.resolve(__dirname, '../../test/golden/tldeptr-sweep');
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : argv[i + 1]; };
 const LIB = String(arg('lib', process.env.IBMI_BUILD_LIBRARY || '')).toUpperCase();
 const URL_ = String(arg('url', 'http://127.0.0.1:8472')).replace(/\/$/, '');
 const USER = String(arg('user', 'AIDEMO')).toUpperCase();
-const FLOWS = String(arg('flow', 'F01,F02,F04,F06,F10,F12,F13,F18')).split(',');
 const SHOTS = arg('shots', null);
+const GENERIC = argv.includes('--generic');
+const BRANDED = new Set(['BOARD', 'SCHEDULE', 'DETAIL']);
+
+/** A recording by id: test/golden/tldeptr/<id>.json or tldeptr-sweep/<id>.json.gz */
+function capFile(id) {
+  const a = path.join(GOLD, id + '.json');
+  if (fs.existsSync(a)) return a;
+  const b = path.join(SWEEP, id + '.json.gz');
+  if (fs.existsSync(b)) return b;
+  throw new Error('no recording ' + id);
+}
+function readCap(file) {
+  const raw = fs.readFileSync(file);
+  return JSON.parse(file.endsWith('.gz') ? zlib.gunzipSync(raw).toString('utf8') : raw.toString('utf8'));
+}
+function allFlows() {
+  const f = fs.readdirSync(GOLD).filter((x) => /^F\d+\.json$/.test(x)).map((x) => x.slice(0, -5)).sort();
+  const sw = fs.existsSync(SWEEP) ? fs.readdirSync(SWEEP).filter((x) => /^[A-Z]\d+\.json\.gz$/.test(x)).map((x) => x.slice(0, -8)).sort() : [];
+  return f.concat(sw);
+}
+const FLOWS = arg('flow', null) ? String(arg('flow')).split(',') : allFlows();
 
 // ------------------------------------------------------------ the browser agent
 const agent = spawn(process.execPath, [path.join(__dirname, 'browser-agent.js')], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -131,21 +158,35 @@ function samePost(a, b) {
   return canon(a) === canon(b);
 }
 
+// what the page shows: the view, its window, and the derived-figure checks
+// once the view's read-only data has arrived (at most ~8 s)
+const VIEW_EXPR = `(async () => {
+  for (let i = 0; i < 80 && document.querySelector('[data-loading]'); i++) await new Promise((r) => setTimeout(r, 100));
+  const s = document.querySelector('[data-screen]');
+  const w = document.querySelector('[data-window]');
+  return { screen: s ? s.getAttribute('data-screen') : null, window: w ? w.getAttribute('data-window') : null,
+    fails: [...document.querySelectorAll('[data-check="fail"]')].map((e) => e.getAttribute('data-check-what')),
+    pass: document.querySelectorAll('[data-check="pass"]').length };
+})()`;
+
 async function flow(id, seed) {
-  const cap = JSON.parse(fs.readFileSync(path.join(GOLD, id + '.json'), 'utf8'));
+  const cap = readCap(capFile(id));
   execFileSync(path.join(REPO, 'trklog/tools/reset-trklog.sh'), [LIB], { stdio: ['ignore', 'pipe', 'pipe'] });
   const problems = [];
-  let posts = 0; let postsSame = 0; let screens = 0; let screensSame = 0;
+  let posts = 0; let postsSame = 0; let screens = 0; let screensSame = 0; let checks = 0;
   const op = await call({ cmd: 'open', url: `${URL_}/?program=TLDEPTR&library=${LIB}&user=${USER}` });
   const sid = op.session;
   const look = async (label, want) => {
     screens++;
     const got = await get(`/api/5250/${sid}/screen`);
     const d = diff(norm(want), norm(got.screen));
-    const ui = (await call({ cmd: 'eval', expr: '(() => { const s = document.querySelector("[data-screen]"); return s ? s.getAttribute("data-screen") : null; })()' })).value;
+    const ui = (await call({ cmd: 'eval', expr: VIEW_EXPR })).value;
+    const win = got.screen && got.screen.layers && got.screen.layers.length > 1;
     if (d.length) problems.push(`${label}: screen differs\n    ${d.slice(0, 4).join('\n    ')}`);
-    else if (ui !== 'generic') problems.push(`${label}: drawn as ${ui}, not the generic screen`);
-    else screensSame++;
+    else if (GENERIC ? ui.screen !== 'generic' : !BRANDED.has(ui.screen)) problems.push(`${label}: drawn as ${ui.screen}, not ${GENERIC ? 'the generic screen' : 'a branded view'}`);
+    else if (!GENERIC && win && !ui.window) problems.push(`${label}: the window is not drawn as a dialog`);
+    else if (ui.fails.length) problems.push(`${label}: derived figures disagree with the screen: ${ui.fails.join(', ')}`);
+    else { screensSame++; checks += ui.pass; }
   };
   await look('start', cap.start.screen);
   let n = 0;
@@ -175,7 +216,7 @@ async function flow(id, seed) {
     db = d.length ? 'DIFFERS' : 'identical';
     if (d.length) problems.push('database: ' + d.join('\n  '));
   }
-  return { id, title: cap.title, posts, postsSame, screens, screensSame, db, problems };
+  return { id, title: cap.title, posts, postsSame, screens, screensSame, checks, db, problems };
 }
 
 (async () => {
@@ -183,14 +224,16 @@ async function flow(id, seed) {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const seed = JSON.parse(fs.readFileSync(path.join(GOLD, 'db-seed.json'), 'utf8'));
   let failed = 0;
+  const totals = { posts: 0, postsSame: 0, screens: 0, screensSame: 0, checks: 0 };
   for (const id of FLOWS) {
     const r = await flow(id, seed);
     const ok = !r.problems.length;
     if (!ok) failed++;
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${id} ${r.title}: posts ${r.postsSame}/${r.posts} identical, screens ${r.screensSame}/${r.screens} identical, database ${r.db}`);
+    totals.posts += r.posts; totals.postsSame += r.postsSame; totals.screens += r.screens; totals.screensSame += r.screensSame; totals.checks += r.checks;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${id} ${r.title}: posts ${r.postsSame}/${r.posts} identical, screens ${r.screensSame}/${r.screens} identical, ${r.checks} derived figures agree, database ${r.db}`);
     if (!ok) console.log('  ' + r.problems.slice(0, 4).join('\n  '));
   }
-  console.log(`\n${FLOWS.length - failed}/${FLOWS.length} board flows identical through the branded UI`);
+  console.log(`\n${FLOWS.length - failed}/${FLOWS.length} board flows identical through the branded UI (${GENERIC ? 'generic renderer' : 'branded views'}): posts ${totals.postsSame}/${totals.posts}, screens ${totals.screensSame}/${totals.screens}, ${totals.checks} derived-figure checks passed`);
   await call({ cmd: 'quit' }).catch(() => {});
   execFileSync(path.join(REPO, 'trklog/tools/reset-trklog.sh'), [LIB], { stdio: ['ignore', 'pipe', 'pipe'] });
   process.exit(failed ? 1 : 0);

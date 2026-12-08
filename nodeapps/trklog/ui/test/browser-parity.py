@@ -108,13 +108,16 @@ class BrowserTransport(NodeTransport):
         self.click = click
         self.shots = shots
 
-    def start(self, program, library):
+    def start(self, program, library, call=None):
+        # call is the Genie transport's CL command; the browser opens
+        # /?program= directly, like the Node.js transport
         self.step = 0
         if not self.user:
             raise TransportError("no user: the golden captures carry it")
         q = urllib.parse.urlencode({"program": program, "library": library,
                                     "user": self.user})
-        res = self.agent.call(cmd="open", url="%s/?%s" % (self.base, q))
+        res = self.agent.call(cmd="open", url="%s/?%s" % (self.base, q),
+                              tag=self.scenario)
         self.session = res["session"]
         self._shot()
         cap = self.screen()
@@ -158,12 +161,23 @@ def main():
     ap.add_argument("--only", action="append", default=[])
     ap.add_argument("--all", action="store_true",
                     help="every scenario of the catalogue (default: the set above)")
+    ap.add_argument("--board", action="store_true",
+                    help="the Departure Board's scenarios (DB-*, through its "
+                         "branded views) instead of the default set")
     ap.add_argument("--keyboard", action="store_true",
                     help="press every key on the keyboard (default: odd "
                          "steps click the key's button in the bar)")
     ap.add_argument("--shots", help="directory for a screenshot per step")
     args = ap.parse_args()
-    only = [] if args.all else (args.only or DEFAULT_SET)
+    only = [] if args.all else (args.only or (["DB-"] if args.board else DEFAULT_SET))
+    if args.board and not args.only:
+        found = [f for _, _, fs in os.walk(os.path.join(TESTS, "scenarios"))
+                 for f in fs if f.upper().startswith("DB-")]
+        if not found:
+            print("no Departure Board scenarios (DB-*) in trklog/tests/scenarios "
+                  "yet: replay the recorded board flows with "
+                  "ui/test/browser-board.js instead")
+            return 2
 
     posts = []
     agent = Agent(log=lambda m: print("       " + m, file=sys.stderr))
@@ -208,6 +222,7 @@ def main():
                           "posted": p[3], "how": p[4]} for p in posts],
                "post_differences": len(diff), "console_errors": errors,
                "harness_exit": code}
+    os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "browser-posts.json"), "w") as fh:
         json.dump(summary, fh, indent=1)
     if diff or errors:

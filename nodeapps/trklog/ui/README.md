@@ -130,9 +130,9 @@ ui/web/views/<program>-model.js   the program's rules, for insights (pure, unit-
 
 A program the server can run (see `docs/RUNTIME.md`) already works in the
 branded shell at `/?program=<NAME>&library=<lib>`, drawn by the generic
-renderer: the Departure Board (`?program=TLDEPTR`) runs this way today, with
-its title and function-key texts read from its own screen. To give it
-branded views, add files only:
+renderer, with its title and function-key texts read from its own screen.
+The Departure Board ran this way until it got its own views (see below). To
+give a program branded views, add files only:
 
 1. `ui/web/views/<name>.js` (lowercase), registered with
    `ArcoShell.register('<NAME>', { ready, render, title, primaryKey })`.
@@ -208,7 +208,7 @@ not change.
 * Lookup order: exact text, then the text without a trailing colon, then the
   bare label (without the 5250 dot leaders), then the glossary. A text not
   found stays Italian.
-* A program without a catalogue (the Departure Board today) shows its screen
+* A program without a catalogue shows its screen
   text exactly as the program writes it in both languages. Only the shell's
   words and the function-key names in the glossary change language.
 * Message arguments that are screen texts (weekdays) are translated. Number
@@ -220,6 +220,9 @@ not change.
 `ui/test/i18n.test.js` checks the catalogue against the sources: every
 TLLOADM message, every DDS constant and key text, and every displayed RPG
 literal has an English text with the same placeholders.
+`ui/test/i18n-tldeptr.test.js` does the same for the Departure Board
+(TLDEPTM, TLDEPTD, the literals and compile-time tables of TLDEPTR), and also
+checks every UI text of `views/tldeptr.js`.
 
 ## Tests and tools
 
@@ -241,13 +244,22 @@ PLAYWRIGHT_CORE=<dir>/playwright-core CHROME=<chrome> \
 # the stale form inert while the next screen is read, the pool map above the fold
 PLAYWRIGHT_CORE=... CHROME=... node ui/test/browser-checks.js --url http://127.0.0.1:8472
 
-# the Departure Board through the generic renderer: recorded RPG flows, posts, screens
-# and database end state identical (resets the data before each flow and at the end)
-PLAYWRIGHT_CORE=... CHROME=... node ui/test/browser-board.js --lib "$IBMI_BUILD_LIBRARY" [--flow F01,F04]
+# the Departure Board through its branded views: every recorded RPG flow (F01-F23 and
+# the sweeps D02-D07, P01, S01, S02), posts, screens, derived figures and database end
+# state identical (resets the data before each flow and at the end)
+PLAYWRIGHT_CORE=... CHROME=... node ui/test/browser-board.js --lib "$IBMI_BUILD_LIBRARY" [--flow F01,S01]
 
-# screenshots (IT and EN, normal and reduced motion, 1280x800 and 1024x768, and the
-# board through the generic renderer) into ui/docs/, full colour
+# Departure Board behaviour in Chromium: a trip outside the night draws no timeline segment,
+# a click on an output text puts the cursor on that field (HSNAM + F4 = TLD0010), the promise
+# card read again per screen, a zero trailer capacity, the screen's drivers and totals when the
+# crew / night lookups fail, English minutes inside composed texts, no dialog entrance on a
+# language switch (changes two rows with SQL and resets the data afterwards)
+PLAYWRIGHT_CORE=... CHROME=... node ui/test/browser-board-checks.js --lib "$IBMI_BUILD_LIBRARY"
+
+# screenshots (IT and EN, normal and reduced motion, 1280x800 and 1024x768) into ui/docs/,
+# full colour; the Departure Board's views with screenshots-board.js
 PLAYWRIGHT_CORE=... CHROME=... node ui/tools/screenshots.js --lib "$IBMI_BUILD_LIBRARY"
+PLAYWRIGHT_CORE=... CHROME=... node ui/tools/screenshots-board.js --lib "$IBMI_BUILD_LIBRARY"
 
 # launchers (cfdemo options 14 and 15) through the proxy emulator
 node tools/proxy-emulator.js --port 8479 &
@@ -269,7 +281,100 @@ PLAYWRIGHT_CORE=... CHROME_PATH=... node tools/launcher-check.js --lib "$IBMI_BU
   operator and never confirms, so no trip is written. The prohibited-pairs shots change the ADR
   classes of three shipments the same way as scenario LB-R02, then restore
   them from the seed copy `TLSHIPZ`.
+* `browser-parity.py --board` runs the Departure Board's 66 parity
+  scenarios (`DB-*`) through its branded views (`--all` runs all 145). The
+  lock scenarios (`DB-L*`) wait out the file's 60-second record wait before
+  TLD0027, so the browser agent waits up to 120 s for a screen, as the
+  harness's Node.js transport does.
 * `browser-board.js` compares posts as parameters: the board's recordings
   list the fields after the AID (the order Genie sent them in) and the UI
   lists them first, and the server reads parameters by name. Every value,
   the cursor and the AID must be the same.
+
+## Departure Board (TLDEPTR)
+
+`ui/web/views/tldeptr.js` draws every screen of the Departure Schedule Board
+(cfdemo option 15, `?program=TLDEPTR`) in the branded shell. The program flow
+is unchanged: the same record formats, the same input fields posted the
+same way, the same function keys and messages. Italian by default, English
+with the switch.
+
+![Departure board](docs/20-board-it.png)
+
+| Screen | Drawn as |
+|---|---|
+| Board (`BRDCTL`, `BRDSFL`, `BRDFTR`, `BRDNONE`) | the selection (`C.form`: site, date, F4), the view and trip count; the subfile as a split-flap "Partenze" board on the night surface (line, destination hub, departure, status flip in when a row changes), the screen's overnight bar `BBAR` cell by cell, vehicles, crew, ADR / HACCP / ferry badges; F11 switches to "Da programmare" with the program's own key text |
+| Schedule (`SCHREC`, option 2) | the four inputs with their F4 buttons and the program's descriptions; the trip data; the result area only when the program shows it (the fields are non-display before the calculation); the `TLD0120` late-promise warning and `TLD0121` with the F10 button next to them (F10 is the primary key then) |
+| Trip detail (`DETCTL`, option 5) | departure and ETA band (with "(proiezione)" for a confirmed trip), trip data, crew and vehicle, the ban lines of rows 12-13 with F9, the shipments subfile with Rit. |
+| Windows (`STPCTL`, `TRPCTL`, `DRPCTL`, `TMPCTL`, `BNPCTL`) | `C.prompt` dialogs over the screen behind; titles and sub-titles composed by the RPG are translated literal by literal and keep their data; the window's message line (`TLD0201`) is shown in the dialog |
+| Messages | the shell's message line, with every TLDEPTM message translated with the same placeholders |
+
+Insights (presentation only, never written anywhere):
+
+* **Next Express cut-off** on the business clock: the earliest line cut-off
+  (`LNCUTOF`) of the page's confirmed and scheduled trips against `CTBUSDT`
+  / `CTBUSTM`, in days, hours and minutes when more than 24 h away. The
+  browser clock is never used.
+* **Overnight timeline 16:00-08:00**: the page's trips as bars (from `BDEP`
+  and `BETA`) and the `TLBAN` windows shaded, the business time as a marker.
+  The bars and the ban line are recomputed from the minutes and checked
+  against the screen's `BBAR` and `HBAN`.
+* **561/2006 rings**: each driver's day total against 9 h (`CTDRVMX`), or
+  10 h (`CTDRVEX`) when the total needs the extension; double crews shown.
+  The board computes the trip detail's `Quota` / `Tot.giorno` (spec 5.4 and
+  6.1); the schedule and the detail draw the screen's own numbers and check
+  them (share, total, verdict, `Turni`).
+* **Promise at risk** on the detail: late shipments over the whole trip
+  (whichever page is on screen) by the program's rule, `SHPROM` before the
+  ETA date; the page's Rit. column is checked row by row against it; with the
+  line's standard promise from `TLTRNS` (24/48/72/96 h by area).
+* **Cost and CO2 estimate** from the screen's km: 31 l/100 km (the EU
+  fleet-wide tractor-trailer figure in the ICCT's 2015 literature review),
+  EUR 1.661/l (Arco's diesel price, week 12-18/01/2026) and 2.65 kg CO2/l
+  (IPCC 2006 defaults: 74,100 kg/TJ x 43.0 TJ/Gg x 0.832 kg/l), kept in one
+  constants block (`ESTIMATE` in `views/tldeptr-model.js`, with sources; the
+  model test recomputes the CO2 factor).
+  Every figure is labelled "stima" / "estimate" and never shown as program
+  data.
+* **Italy map** with the page's lines as arcs (ferry lines via their ports),
+  coloured by status; one line, zoomed, on the schedule and detail screens.
+
+Every number the RPG shows is shown as the RPG shows it (re-punctuated for
+English). Derived figures come from `views/tldeptr-model.js`, unit-tested
+against every golden screen (`ui/test/tldeptr-model.test.js`). Where the
+screen shows the same thing, the element carries `data-check="pass"` or
+`"fail"`, and `browser-board.js` fails a step on any `"fail"`. Animations use
+the `--arco-dur-*` tokens, so reduced motion and the Motion switch stop them,
+and a redraw of the same screen (`ctx.replay`, the language switch) animates
+nothing.
+
+Read-only data (`ui/server/tldeptr.js`, SELECT ... WITH NC on the session's
+library): `network` (the Load Builder's provider), `night` (the program's
+board date `WDATE`, TLCTL, the TLBAN windows of that night), `bans?from=&to=`,
+`crews?trips=` (up to 12 trips: crew, `LNDRVM`, `DRDRVMN`, `DREXTUS`),
+`transit?line=` and `promises?trip=` (every TLTRPL line of the trip in order
+with `SHPROM`, no limit, as the program's CHKLATE reads them).
+
+What the program shows is drawn from the screen at once; a lookup only adds
+to it. The 561/2006 rings show the screen's drivers, shares, day totals and
+Esito straight away and get their TLCTL limits from `crews` / `night`; when
+a lookup fails the screen's figures stay. Lookups that should reflect the
+database now (`night`, `crews`, `promises`) are read again on every screen
+the program sends and reused only for a redraw of the same screen. A lookup
+that overlaps the end of the session (F3 ends the program while the SELECT
+waits on the bridge) answers 409 "session has ended", like one that starts
+after the end (`ui/server/routes.js`, for every program's lookups).
+
+| | IT | EN |
+|---|---|---|
+| Board | ![](docs/20-board-it.png) | ![](docs/20-board-en.png) |
+| Timeline with the Sunday ban | ![](docs/21-timeline-bans-it.png) | ![](docs/21-timeline-bans-en.png) |
+| 561/2006 rings | ![](docs/22-rings-it.png) | ![](docs/22-rings-en.png) |
+| Schedule refused by the ban rule | ![](docs/23-schedule-ban-it.png) | ![](docs/23-schedule-ban-en.png) |
+| Trip detail: promise, cost / CO2 | ![](docs/24-detail-it.png) | ![](docs/24-detail-en.png) |
+| Schedule with the late-promise warning | ![](docs/25-schedule-late-it.png) | ![](docs/25-schedule-late-en.png) |
+| Driver window | ![](docs/26-driver-prompt-it.png) | ![](docs/26-driver-prompt-en.png) |
+| Reduced motion | ![](docs/20-board-it-reduced.png) | ![](docs/20-board-en-reduced.png) |
+
+`10-board-generic-*.png` and `11-board-prompt-generic-*.png` show the same
+board drawn by the generic renderer, as any program without views is drawn.

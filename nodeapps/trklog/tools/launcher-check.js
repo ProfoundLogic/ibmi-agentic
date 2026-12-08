@@ -22,9 +22,9 @@
  *   7. the plain view at /plain/ through the proxy: header screen, F3 ends
  *
  * The iframe shows the branded web UI (ui/web, served at /) for both
- * launchers (the board, with no branded views yet, through the shell's
- * generic renderer): screens are found by their data-screen attribute or
- * their text and the shell's state, input fields by their capture idx
+ * launchers, each program through its own views (ui/web/views/tlloadr.js,
+ * ui/web/views/tldeptr.js): screens are found by their data-screen attribute
+ * or their text and the shell's state, input fields by their capture idx
  * (data-idx).
  * Needs the Node.js server (start.sh) and the emulator running, and
  * playwright-core with a Chromium build:
@@ -85,7 +85,7 @@ async function query(text) {
 
 /** The branded UI's text: the screen area and the message line (line 24). */
 const screenText = (frame) => frame.evaluate(() => document.getElementById('trk-app').textContent);
-/** Wait, idle, for text in the branded UI (the board is drawn by its generic renderer). */
+/** Wait, idle, for text in the branded UI, message line included. */
 const waitText = (frame, re) => frame.waitForFunction((src) => {
   const app = document.getElementById('trk-app');
   return app && app.getAttribute('data-state') === 'idle' && new RegExp(src).test(app.textContent);
@@ -131,7 +131,13 @@ async function boardLauncher(page, errors, shot, before) {
   const src = await page.getAttribute('#tdn-app', 'src');
   check('iframe URL from the page path, with program, library and user', src.startsWith(`/tasks/${TASK}/vscode/proxy/8472/?program=TLDEPTR&library=${LIB}&user=${USER}&t=`), src);
   await waitText(frame, /Quadro partenze linee/);
-  check('TLDEPTR board inside the iframe', /Viaggi:\s*11/.test(await screenText(frame)));
+  await screenShown(frame, 'BOARD');
+  const board = await frame.evaluate(() => ({
+    flaps: document.querySelectorAll('#trk-view .trk-departures tr[data-trip]').length,
+    text: document.getElementById('trk-view').textContent,
+  }));
+  check('TLDEPTR board inside the iframe, drawn by its branded views', board.flaps === 6 && /Viaggi:?\s*11(?!\d)/.test(board.text),
+    `${board.flaps} rows on the split-flap board`);
   check('start request carries the signed-on user', starts.length === 1 && JSON.parse(starts[0]).user === USER, starts.join(' '));
   check('status panels hidden while the program runs', !(await page.isVisible('#tdn-check')) && !(await page.isVisible('#tdn-down')));
   await shot('board-launcher-2-running');
@@ -142,6 +148,7 @@ async function boardLauncher(page, errors, shot, before) {
   await ins[5].focus();
   await page.keyboard.press('Enter');
   await waitText(frame, /Programmazione viaggio/);
+  await screenShown(frame, 'SCHEDULE');
   ins = await inputs(frame);
   await ins[1].fill('GE531ZE');
   await ins[2].fill('D0005');

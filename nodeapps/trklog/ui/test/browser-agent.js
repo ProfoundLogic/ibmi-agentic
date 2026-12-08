@@ -52,12 +52,14 @@ let browser = null;
 let page = null;
 const consoleErrors = [];
 
+// The next screen can take a record wait (WAITRCD, 60 s) plus the round trip:
+// wait as long as the harness's Node.js transport does (120 s).
 async function idle(timeout) {
   await page.waitForFunction(() => {
     const a = document.getElementById('trk-app');
     const st = a && a.getAttribute('data-state');
     return (st === 'idle' || st === 'ended') && window.ArcoShell && !window.ArcoShell.state.busy;
-  }, null, { timeout: timeout || 60000 });
+  }, null, { timeout: timeout || 120000 });
 }
 
 async function state() {
@@ -80,6 +82,14 @@ async function open(cmd) {
   page = await browser.newPage({ viewport: { width: cmd.width || 1280, height: cmd.height || 800 }, reducedMotion: cmd.reducedMotion ? 'reduce' : 'no-preference' });
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push('console: ' + m.text()); });
+  // a failed response names its request, which the console line does not
+  const tag = cmd.tag ? cmd.tag + ' ' : '';
+  page.on('response', (r) => {
+    if (r.status() < 500) return;
+    let where = r.url();
+    try { const u = new URL(r.url()); where = u.pathname + u.search; } catch (e) { /* keep the url */ }
+    consoleErrors.push(`response: ${tag}HTTP ${r.status()} ${r.request().method()} ${where}`);
+  });
   await page.goto(cmd.url);
   await page.waitForFunction(() => { const a = document.getElementById('trk-app'); return a && a.getAttribute('data-session'); }, null, { timeout: 60000 });
   await idle();

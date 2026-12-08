@@ -89,6 +89,12 @@ async function handle(req, res, ctx) {
       const out = await fn({ session: s, library: s.library, query: url.searchParams, select: selectFor(s) });
       send(res, 200, out);
     } catch (e) {
+      // A lookup that overlapped the end of the session: the page asked for
+      // data as it drew a screen, and the next key (F3) ended the program,
+      // or the session was ended, while the SELECT waited on the bridge.
+      // Ending closes the bridge and rejects every pending request; that is
+      // the same 409 as a lookup that starts after the end, not an error.
+      if (!e.status && (s.ended || !s.db || s.db.closed)) { send(res, 409, { error: 'session has ended' }); return true; }
       send(res, e.status || 500, { error: e.message });
     }
     return true;
