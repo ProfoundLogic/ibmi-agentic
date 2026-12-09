@@ -8,6 +8,9 @@ that run between its origin branches and its routing hubs.
 **New to the demo?** Start with [docs/RUNBOOK.md](docs/RUNBOOK.md): what is in
 it, how to build it into a library, start the Node.js server, reach menu
 options 12-15, reset the data between presentations and run the tests.
+To show the demo without a system, open the before/after showcase
+[docs/showcase/arco-ux-before-after.html](docs/showcase/arco-ux-before-after.html),
+one self-contained page ([docs/showcase/README.md](docs/showcase/README.md)).
 
 The module has:
 

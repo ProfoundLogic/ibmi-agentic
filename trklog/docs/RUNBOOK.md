@@ -30,6 +30,7 @@ data (`TLCTL`), never the system clock, so every run sees the same evening.
 | cfdemo menu | `MENU` with options 12-15 and a `===>` command line | `cfdemo/qddssrc/menu.dspf`, `cfdemo/menu.msgf` |
 | Brand kit | palette, fonts, logo, icons, Italy map, Italian/English glossary | `trklog/brand/` |
 | Presenter script | the 5250 demo of options 12 and 13, step by step, with every message | `trklog/docs/DEMO-SCRIPT-5250.md` |
+| Before/after showcase | one self-contained bilingual HTML page (Italian by default) that tells the presenter script as a story: the 5250 today and what the planner must remember, each scene's real 5250 screen next to the branded web UI at the same moment, each 5250 field next to the panel built from it, the UX case, ten not-yet-built mouse ideas with their cost, the translations and the parity proof; presenter mode and print included; generator and checks next to it | `trklog/docs/showcase/` (`README.md`, page `arco-ux-before-after.html`) |
 | Parity suite | 145 scenarios (79 Load Builder `LB-*`, 66 Board `DB-*`) run on either edition and compared with goldens recorded from the RPG | `trklog/tests/`, plan `trklog/docs/TEST-PLAN.md` |
 | Browser tests | replay of every scenario by clicking in the branded UI, plus Chromium behaviour checks | `nodeapps/trklog/ui/test/` |
 
