@@ -3,8 +3,10 @@
  * Arco Spedizioni brand values from trklog/brand/brand.json (sky, navy,
  * surfaces, text, danger). Every rule is scoped to .tdn-root: no html/body
  * rules, no position:fixed, no vh units. The root resets what the Genie
- * skin sets on every div inside #5250 (z-index, nowrap, padding) and is the
- * scroll container on the pls skin.
+ * skin sets on every div inside #5250 (z-index, nowrap, padding). Its
+ * height is its content: tldeptnd.js sizes the frame so that its bottom
+ * edge is the bottom of the browser window (no padding below it), and the
+ * page around it never scrolls.
  */
 .tdn-root.tdn-root,
 .tdn-root.tdn-root div {
@@ -19,8 +21,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
-  min-height: 640px;
   overflow-x: hidden;
   overflow-y: auto;
   background: #F9FBFD;
@@ -36,8 +36,9 @@
 
 .tdn-root .tdn-head.tdn-head {
   display: flex;
+  flex-wrap: wrap;            /* a narrow window puts the title and the button on their own lines */
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   padding: 10px 20px;
   background: #FFFFFF;
   color: #151B42;
@@ -48,6 +49,8 @@
 .tdn-root .tdn-divider { width: 1px; height: 30px; background: #D9E2EF; flex: none; }
 .tdn-root .tdn-title {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 20px;
   font-weight: 400;
   letter-spacing: -.01em;
@@ -65,14 +68,16 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 16px 20px;
+  padding: 16px 20px 0;
 }
 .tdn-root .tdn-frame {
-  flex: 1 1 auto;
+  display: block;
+  flex: none;
   width: 100%;
-  min-height: 560px;
+  height: 480px;              /* until tldeptnd.js has measured the window */
   border: 1px solid #D9E2EF;
-  border-radius: 6px;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
   background: #FFFFFF;
 }
 .tdn-root .tdn-frame[hidden],
@@ -80,6 +85,7 @@
 
 .tdn-root .tdn-panel.tdn-panel {
   max-width: 760px;
+  margin-bottom: 16px;
   padding: 18px 22px;
   border-radius: 6px;
   background: #FFFFFF;

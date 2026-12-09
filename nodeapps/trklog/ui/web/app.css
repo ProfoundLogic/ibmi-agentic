@@ -3,13 +3,21 @@
  * brand kit (brand/theme.css) does not have.  Every rule is scoped to the
  * .trk-app wrapper (which is also .arco-app), every colour and duration is
  * an --arco-* token.  Sized for 1280 x 800 and a 1024-wide iframe.
+ *
+ * Height: the shell is exactly the window (in the launchers of options 14
+ * and 15, the iframe, which they size to the browser window): header on
+ * top, F-key bar at the bottom, and the main area takes the rest and
+ * scrolls what does not fit.  On taller frames the pool rows, the maps, the
+ * floor plan (and, in views/tldeptr.css, the board and its timeline) grow
+ * into the extra height; below 900 px nothing changes.  Presentation only:
+ * nothing here changes what is posted.
  */
 html, body.trk-body { margin: 0; height: 100%; }
 body.trk-body { background: #F1F4F8; }
 
 .trk-app {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
-  height: 100vh; min-height: 560px; overflow: hidden;
+  height: 100vh; min-height: 420px; overflow: hidden;
   background: var(--arco-surface-page); color: var(--arco-text-primary);
   font-family: var(--arco-font-sans);
 }
@@ -178,10 +186,11 @@ body.trk-body { background: #F1F4F8; }
 
 /* ---------------------------------------------------------------- map */
 .trk-app .trk-map-holder { min-height: 120px; }
-.trk-app .trk-map__svg svg { max-height: 460px; }
-.trk-app .trk-map-card--compact .trk-map__svg svg { max-height: 260px; }
-/* the pool's selected line: both ends above the fold at 1280 x 800 */
-.trk-app .trk-grid--pool .trk-map-card--compact .trk-map__svg svg { max-height: 180px; }
+.trk-app .trk-map__svg svg { max-height: clamp(460px, calc(100vh - 640px), 760px); }
+.trk-app .trk-map-card--compact .trk-map__svg svg { max-height: clamp(260px, calc(100vh - 760px), 480px); }
+/* the pool's selected line: both ends above the fold at 1280 x 800; on a
+   taller frame it grows as far as the side column still fits */
+.trk-app .trk-grid--pool .trk-map-card--compact .trk-map__svg svg { max-height: clamp(180px, calc(100vh - 840px), 240px); }
 .trk-app .trk-map__att { font-size: 10px; color: var(--arco-text-secondary); margin-top: 2px; }
 .trk-app .trk-map__arc { stroke: var(--arco-sky); stroke-width: 5; }
 .trk-app .trk-map__arc--ferry { stroke-dasharray: 2 9; stroke: var(--arco-map-hub); stroke-width: 4; }
@@ -312,6 +321,11 @@ body.trk-body { background: #F1F4F8; }
 .trk-app .trk-card .arco-card__head .arco-chip-icon .arco-icon { width: 18px; height: 18px; }
 .trk-app .trk-pool-card .trk-card__body, .trk-app .trk-side .trk-card__body { gap: var(--arco-space-2); }
 .trk-app .trk-pool-table th, .trk-app .trk-pool-table td { padding-top: 3px; padding-bottom: 3px; }
+/* a taller frame spreads the program's 12 pool rows (3 px at 900 px and below, 10 px at 1,070 px and above) */
+.trk-app .trk-pool-table td { padding-top: clamp(3px, calc((100vh - 900px) / 24), 10px); padding-bottom: clamp(3px, calc((100vh - 900px) / 24), 10px); }
+@media (min-height: 1200px) {
+  .trk-app .trk-floor .arco-floor__pos { aspect-ratio: 1.15 / 1; }
+}
 .trk-app .trk-pool-table .trk-opt { height: 22px; }
 .trk-app .trk-fkeys { gap: 6px; }
 .trk-app .trk-fkeys .arco-btn--sm { padding: 4px 8px; gap: 6px; }

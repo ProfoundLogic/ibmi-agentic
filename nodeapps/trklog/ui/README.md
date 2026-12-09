@@ -81,7 +81,19 @@ ui/web/views/<program>-model.js   the program's rules, for insights (pure, unit-
   line), the focus goes back to the screen, not to a field.
 
   When the program ends, the shell posts `{type:'trklog:ended', program,
-  error}` to its parent (the option 14 and 15 launchers). Without a program
+  error}` to its parent (the option 14 and 15 launchers).
+
+  **Height.** The shell is exactly its window (`#trk-app`, `height: 100vh`
+  inside the iframe): header on top, F-key bar at the bottom, and the main
+  area takes the rest and scrolls whatever does not fit (a long subfile, the
+  board's timeline and rings). The launchers of options 14 and 15 size the
+  iframe to the browser window (see "Launchers" below), so the F-key bar sits
+  at the bottom of the browser window. On a taller frame the content grows
+  into the height: the pool rows spread out, the network map and the pool's
+  line map grow (the pool's map only as far as its column still fits), the
+  floor plan's positions get taller, and the board's rows and timeline lanes
+  get more room. Below 900 px nothing changes. Rows per page are the program's,
+  so a taller frame never shows more subfile records. Without a program
   view it draws every screen with the generic renderer.
 * **Components** (`ui/web/components.js`, `ctx.ui` in a view). The renderers a
   view shares instead of drawing its own tables and windows:
@@ -265,7 +277,45 @@ PLAYWRIGHT_CORE=... CHROME=... node ui/tools/screenshots-board.js --lib "$IBMI_B
 node tools/proxy-emulator.js --port 8479 &
 PLAYWRIGHT_CORE=... CHROME_PATH=... node tools/launcher-check.js --lib "$IBMI_BUILD_LIBRARY"
 PLAYWRIGHT_CORE=... CHROME_PATH=... node tools/launcher-check.js --lib "$IBMI_BUILD_LIBRARY" --launcher tldeptnd
+
+# launcher geometry: the iframe fills the browser window on the pls and Classic skin layouts
+# (1280x720, 1366x768, 1920x1080, 2560x1440, 1024x768, 768x900, live resizes, a resize from
+# 1280x720 to just past the width where the launcher bar wraps, and to 760x812, 685x812 and
+# 280x800, the window that leaves exactly the 480 px minimum, a smaller one, the Retry panel),
+# with visible scrollbars, nothing scrolling down or across, the launcher bar inside its width,
+# the F-key bar at the iframe bottom; read-only (nothing confirmed). 324 checks, 344 with --shots.
+# --remap sends the launchers' port 8472 to a second server, so the one on 8472 is left alone;
+# --shots writes the 30-launcher-*.png screenshots below; --stub needs no server (npm test runs it)
+PORT=8473 TRKLOG_PIDFILE=/tmp/trklog-8473.pid TRKLOG_LOG=/tmp/trklog-8473.log ./start.sh
+node tools/proxy-emulator.js --port 8479 --remap 8472:8473 &
+PLAYWRIGHT_CORE=... CHROME=... node tools/launcher-fit-check.js --lib "$IBMI_BUILD_LIBRARY" [--shots ui/docs]
+TRKLOG_PIDFILE=/tmp/trklog-8473.pid ./stop.sh
 ```
+
+### Launchers: the iframe fills the browser window
+
+Options 14 and 15 (TLLOADND, TLDEPTND) show the launcher bar on top and the
+iframe below it, down to the bottom edge of the browser window. The page
+around them never scrolls. `launch.js` and `tldeptnd.js` compute the height
+from the iframe's top edge and `window.innerHeight` (never below 480 px; the
+iframe is never wider than the window, because a horizontal page scrollbar
+would cover its bottom edge). They
+do it when the iframe appears, when the message or the Retry panel shows or
+hides, on every window resize (dev tools opening or closing too), and when
+the launcher changes size. There is no `position: fixed` and no `vh` on the
+Genie page. The skins own it: on `pls` the screen sits in a fixed scrolling
+container as tall as the window; on Classic the document scrolls and the
+body keeps an 8 px margin, which the launcher takes back with a negative
+bottom margin on its own root. In a narrow window the launcher bar wraps onto
+more lines. The fit takes that space back before it grows the iframe, so the
+page never overflows even for a moment: a page scrollbar narrows the page,
+which can wrap the bar and move the iframe down. It then measures the
+iframe's top again until it stays put (at most four passes).
+
+| | 1920 x 1080 | 1280 x 720 |
+|---|---|---|
+| Option 14, Load Builder (pool after F9) | ![](docs/30-launcher-load-builder-1920x1080.png) | ![](docs/30-launcher-load-builder-1280x720.png) |
+| Option 15, Departure Board | ![](docs/30-launcher-board-1920x1080.png) | ![](docs/30-launcher-board-1280x720.png) |
 
 * `browser-parity.py` imports the parity harness `trklog/tests/tltest.py`
   and changes nothing in it. It only replaces the transport in memory: each

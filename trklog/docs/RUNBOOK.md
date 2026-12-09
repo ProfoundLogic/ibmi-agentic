@@ -307,6 +307,28 @@ screen's JavaScript (`htdocs/profoundui/userdata/ui/tlloadnd/launch.js`,
    menu; an error ending is shown on the menu's message line (`CPF9898`).
    F3 and F12 on the launcher, and **Torna al menu**, return quietly.
 
+The iframe fills the browser window below the launcher bar, at any window
+size and width (it is never wider than the window, so no horizontal page
+scrollbar covers its bottom edge), on the `pls` and Classic skins. The page
+never scrolls. The minimum is 480 px: in a smaller window the page scrolls
+by exactly what is missing. It follows window resizes, dev tools included,
+and in a narrow window the launcher bar wraps onto more lines rather than
+running off the right edge (the iframe then starts lower and is sized from
+there; a page scrollbar that comes and goes while it is sized cannot leave a
+gap at the bottom). Inside, the F-key
+bar sits at the bottom and the main area scrolls
+(`nodeapps/trklog/ui/README.md`, "Launchers").
+
+**After a change to the launcher assets** (`htdocs/profoundui/userdata/ui/tlloadnd/`,
+`.../tldeptnd/`), raise the `?v=` number on their three URLs in
+`trklog/qddssrc/tlloadndd.json` / `tldeptnd.json` and rebuild exactly
+`trklog/tlloadndd.file` and `trklog/tldeptnd.file`. The URLs live in an
+`HTML` keyword, so the record format level does not change and the
+programs need no recompile. `--list-targets` still lists `tlloadnd.pgm` and
+`tldeptnd.pgm` as `dependent` because their rule names the JSON. Building
+them is harmless but not needed. A presenter then takes the option again
+(F3 out of it first) or hard-refreshes the browser (Ctrl+Shift+R).
+
 The EJS assets under `htdocs/profoundui/` are not copied by codermake. During
 a task, the CoderFlow proxy serves them from the task's working tree; they
 reach the IBM i web server when the task's work is approved. Never copy them
@@ -352,6 +374,7 @@ way:
 | `browser-board-checks.js` | `--lib`, default `IBMI_BUILD_LIBRARY` | after each of the two checks (promise, capacity) that change a row with SQL; never before, so start from a reset | refuses `AIDEMOBASE` only |
 | `browser-board.js` | `--lib`, default `IBMI_BUILD_LIBRARY` | before every flow and at the end | refuses `AIDEMOBASE` only (through `reset-trklog.sh`) |
 | `launcher-check.js` | `--lib`, default `TRKLOG_LIBRARY`, then `IBMI_BUILD_LIBRARY` | `--launcher tldeptnd`: at the end. TLLOADND (the default) does not reset: it changes one shipment with SQL and puts it back from the seed copy `TLSHIPZ` | refuses `AIDEMOBASE` only, before it starts |
+| `launcher-fit-check.js` | `--lib` (names the library to the launchers; read-only) | never: it writes nothing (first screens only; with `--shots`, the pool after F9 without F10) | refuses `AIDEMOBASE`; `--stub` needs no server or library |
 
 `browser-board.js`, `browser-board-checks.js` and `launcher-check.js` change or reset
 **whatever library they are given**, a presenter's demo library included.
@@ -380,7 +403,7 @@ tools read).
 | What | Command | Expect | Time |
 |---|---|---|---|
 | Harness unit tests (offline) | `python3 -I trklog/tests/test_tlharness.py` | 37 tests OK | 3 s |
-| Node unit tests (offline) | `cd nodeapps/trklog && npm test` | 171 pass | 12 s |
+| Node unit tests (offline) | `cd nodeapps/trklog && npm test` | 172 pass (the launcher geometry test needs playwright-core and a Chromium; without them it is skipped) | 70 s |
 | Parity suite, RPG edition | `python3 -I trklog/tests/tltest.py run --edition rpg --out /tmp/rpg` | 145 passed, exit 0 | 19-20 min |
 | Parity suite, Node edition | `nodeapps/trklog/start.sh`, then `python3 -I trklog/tests/tltest.py run --edition node --url http://127.0.0.1:8472 --out /tmp/node` | 145 passed, exit 0 | 23 min |
 | RPG vs Node | `python3 -I trklog/tests/tltest.py diff /tmp/rpg /tmp/node` (or `diff golden /tmp/node`) | 145 compared, 0 different | 1 s |
@@ -390,6 +413,7 @@ tools read).
 | Board behaviour checks | `node nodeapps/trklog/ui/test/browser-board-checks.js --lib "$IBMI_BUILD_LIBRARY"` | 23/23 | 1 min |
 | The 31 recorded Board flows through the views | `node nodeapps/trklog/ui/test/browser-board.js --lib "$IBMI_BUILD_LIBRARY"` | 31/31 flows identical (900 posts, 931 screens) | 9-10 min |
 | Launchers (options 14, 15) | `node nodeapps/trklog/tools/proxy-emulator.js --port 8479` (in the background), then `node nodeapps/trklog/tools/launcher-check.js --lib "$IBMI_BUILD_LIBRARY"` and the same with `--launcher tldeptnd` | 17/17 and 13/13 | 20 s each |
+| Launcher geometry (options 14, 15), read-only | a second server (`PORT=8473 TRKLOG_PIDFILE=/tmp/trklog-8473.pid TRKLOG_LOG=/tmp/trklog-8473.log nodeapps/trklog/start.sh`), `node nodeapps/trklog/tools/proxy-emulator.js --port 8479 --remap 8472:8473` (in the background), then `node nodeapps/trklog/tools/launcher-fit-check.js --lib "$IBMI_BUILD_LIBRARY"`; stop the second server with `TRKLOG_PIDFILE=/tmp/trklog-8473.pid nodeapps/trklog/stop.sh` | 324/324; 344/344 with `--shots ui/docs` (which also rewrites the four `30-launcher-*.png`) | 60 s, plus the Load Builder tour and four screenshots with `--shots` |
 
 The times were measured on 2026-12-08 on the branch at `4098870e`, task library `AITSK00166`.
 

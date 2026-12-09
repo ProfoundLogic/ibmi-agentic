@@ -20,6 +20,18 @@
  * Riprova (Retry) and Torna al menu (Back to menu).  Leaving drops the
  * iframe first, which ends the Node.js session.
  *
+ * Height: the frame fills the browser window from its own top edge down
+ * to the bottom of the window (at least MIN_HEIGHT), so the page around it
+ * never scrolls.  fit() measures the frame's top with every scroller at
+ * the top and sets its height in px (no position:fixed, no vh: the Genie
+ * skins own the page).  Space the skin keeps below the screen (Classic's
+ * body margin) is taken back first, with a negative bottom margin on the
+ * root, so that the page never overflows for a moment (a page scrollbar
+ * would wrap the heading); the top is measured again until it stays put;
+ * whatever still overflows comes off the frame.  fit() runs when a panel
+ * or the frame shows, on window resize (dev tools opening or closing
+ * included) and when the root changes size.
+ *
  * Profound UI loads this file once and renders the template on every
  * display, so the page is set up per render (MutationObserver), handlers
  * are inline attributes calling the window functions below, and a newer
@@ -31,7 +43,10 @@
   var PORT = 8472;
   var PROGRAM = 'TLDEPTR';
   var HEALTH_TIMEOUT_MS = 6000;
-  var VERSION = 2;
+  var VERSION = 3;
+  var MIN_HEIGHT = 480;      // frame height in a very small window
+  var MAX_TAKE_BACK = 64;    // px below the screen the root may take back
+  var MAX_PASSES = 4;        // fit() passes until the frame's top stays put
 
   function baseUrl() {
     var m = /^(.*?\/tasks\/[^/]+)\//.exec(window.location.pathname);
@@ -50,6 +65,90 @@
     $(root, 'tdn-check').hidden = which !== 'check';
     $(root, 'tdn-down').hidden = which !== 'down';
     $(root, 'tdn-app').hidden = which !== 'app';
+    fit(root);
+  }
+
+  // ---- height: from the frame's top edge to the bottom of the window ----
+
+  // elements that scroll the page around the board: the root and its
+  // ancestors with overflow auto/scroll (pls: the Genie container) and the
+  // document itself unless the skin has turned its scrolling off
+  function scrollers(el) {
+    var list = [];
+    for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      var oy = window.getComputedStyle(e).overflowY;
+      if (oy === 'auto' || oy === 'scroll') { list.push(e); }
+    }
+    if (pageScrolls()) { list.push(document.scrollingElement || document.documentElement); }
+    return list;
+  }
+
+  // does the document itself scroll (Classic), or has the skin turned that off (pls)?
+  function pageScrolls() {
+    var html = window.getComputedStyle(document.documentElement).overflowY;
+    var view = html === 'visible' ? window.getComputedStyle(document.body).overflowY : html;
+    return view !== 'hidden' && view !== 'clip';
+  }
+
+  // the space the page keeps below the frame (Classic: the body's bottom
+  // margin, #5250's padding), measured from the boxes, so that it can be
+  // taken back before the frame grows into it; the frame's height does not
+  // change it
+  function trailing(frame) {
+    return document.documentElement.getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom;
+  }
+
+  function overflowOf(list) {
+    var most = 0;
+    for (var i = 0; i < list.length; i++) { most = Math.max(most, list[i].scrollHeight - list[i].clientHeight); }
+    return most;
+  }
+
+  // top of the frame in page coordinates, as if nothing were scrolled
+  function frameTop(frame) {
+    var top = frame.getBoundingClientRect().top;
+    for (var e = frame.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { top += e.scrollTop; }
+    return top + (window.pageYOffset || 0);
+  }
+
+  function fit(root) {
+    if (!root || !root.isConnected) { return; }
+    var frame = $(root, 'tdn-app');
+    if (!frame || frame.hidden) { root.style.marginBottom = ''; return; }
+    var list = scrollers(root);
+    var page = pageScrolls();
+    var margin = parseFloat(root.style.marginBottom) || 0;
+    var top = frameTop(frame);
+    var h = MIN_HEIGHT;
+    // The page must never overflow, not even for a moment: a page scrollbar
+    // narrows the page, which can wrap the heading and move the frame down
+    // (and the scrollbar goes again once it has moved).  So the space below
+    // the frame is taken back first, then the frame gets its height, then its
+    // top is measured again; a scrollbar that came or went anyway moves the
+    // top, and the next pass sizes from the new top.
+    for (var pass = 0; pass < MAX_PASSES; pass++) {
+      if (page) {
+        margin = Math.max(-MAX_TAKE_BACK, Math.min(0, Math.round(margin - trailing(frame))));
+        root.style.marginBottom = margin ? margin + 'px' : '';
+      }
+      h = Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top));
+      frame.style.height = h + 'px';
+      var now = frameTop(frame);
+      if (Math.abs(now - top) < 0.5) { break; }
+      top = now;
+    }
+    // whatever still overflows (beyond the part of a minimum-height frame
+    // that is below the window, which scrolls) comes off the frame
+    var below = Math.max(0, Math.ceil(top + h - window.innerHeight));
+    var extra = overflowOf(list) - below;
+    if (extra > 0 && h > MIN_HEIGHT) { frame.style.height = Math.max(MIN_HEIGHT, h - extra) + 'px'; }
+  }
+
+  var fitQueued = false;
+  function scheduleFit() {
+    if (fitQueued) { return; }
+    fitQueued = true;
+    window.requestAnimationFrame(function () { fitQueued = false; fit(currentRoot()); });
   }
 
   function dropFrame(root) {
@@ -125,6 +224,13 @@
   };
   window.addEventListener('message', window.__tdnOnMessage);
 
+  // ---- window resize (dev tools opening or closing too); the skin may lay
+  // itself out after this handler, so fit once more a moment later ----
+  if (window.__tdnOnResize) { window.removeEventListener('resize', window.__tdnOnResize); }
+  window.__tdnOnResize = function () { scheduleFit(); setTimeout(scheduleFit, 150); };
+  window.addEventListener('resize', window.__tdnOnResize);
+  window.tdnFit = scheduleFit;
+
   // ---- per render set-up ----
   function boot(root) {
     root.setAttribute('data-booted', String(VERSION));
@@ -136,6 +242,12 @@
     });
     // Profound UI focuses the first control after a render; keep the page at the top.
     try { root.focus({ preventScroll: true }); } catch (err) { /* old browsers */ }
+    // the heading wrapping, a panel changing: the root changes size
+    if (window.__tdnSizeObserver) { window.__tdnSizeObserver.disconnect(); }
+    if (window.ResizeObserver) {
+      window.__tdnSizeObserver = new ResizeObserver(scheduleFit);
+      window.__tdnSizeObserver.observe(root);
+    }
     check(root);
   }
 
