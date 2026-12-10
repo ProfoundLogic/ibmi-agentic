@@ -1,0 +1,88 @@
+/* Plain 5250 terminal look for the Node.js edition (browser view). */
+:root {
+  --cell-w: 1ch;
+  --cell-h: 1.45em;
+  --bg: #000;
+  --green: #31d843;
+  --white: #f2f2f2;
+  --red: #ff4b4b;
+  --turquoise: #3bd1d1;
+  --yellow: #f2e24b;
+  --pink: #ff6fd8;
+  --blue: #6aa8ff;
+}
+
+html, body { margin: 0; background: #1b1d21; color: var(--green); }
+body { font: 16px/1.45 "IBM Plex Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+
+.t5250 { padding: 12px; display: inline-block; }
+
+.t5250-screen {
+  position: relative;
+  width: calc(80 * var(--cell-w));
+  height: calc(24 * var(--cell-h));
+  background: var(--bg);
+  padding: 8px 10px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #333;
+  white-space: pre;
+  cursor: text;
+}
+
+.t5250-row { position: absolute; left: 10px; height: var(--cell-h); white-space: pre; }
+.t5250-row span { display: inline; }
+
+.a-green { color: var(--green); }
+.a-white { color: var(--white); }
+.a-red { color: var(--red); }
+.a-turquoise { color: var(--turquoise); }
+.a-yellow { color: var(--yellow); }
+.a-pink { color: var(--pink); }
+.a-blue { color: var(--blue); }
+.a-ri { background: currentColor; }
+.a-ri > i { color: var(--bg); font-style: normal; }
+.a-ul { text-decoration: underline; }
+.a-nd { visibility: hidden; }
+
+.t5250-input {
+  position: absolute;
+  height: var(--cell-h);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--green);
+  box-sizing: border-box;
+  border-bottom: 1px solid currentColor; /* underline also when the field is empty */
+  caret-color: var(--white);
+  letter-spacing: 0;
+}
+.t5250-input.a-white { color: var(--white); }
+.t5250-input.a-red { color: var(--red); }
+.t5250-input.a-ri { background: var(--green); color: var(--bg); }
+.t5250-input.a-red.a-ri { background: var(--red); }
+.t5250-input:focus { background: rgba(255, 255, 255, 0.08); }
+.t5250-input.a-ri:focus { background: var(--green); }
+.t5250-input.mono { text-transform: uppercase; }
+
+.t5250-cursor { position: absolute; width: var(--cell-w); height: var(--cell-h); background: rgba(255, 255, 255, 0.35); pointer-events: none; }
+
+.t5250-status { min-height: 1.45em; margin: 6px 2px 0; color: #ffcf5a; white-space: pre; }
+.t5250-status.ended { color: #9ad0ff; }
+
+.t5250-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-width: calc(80 * var(--cell-w) + 20px); }
+.t5250-keys button {
+  font: 13px/1 system-ui, sans-serif;
+  padding: 6px 8px;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #2b2f36;
+  color: #e6e6e6;
+  cursor: pointer;
+}
+.t5250-keys button:hover { background: #3a404a; }
+.t5250-keys button:disabled { opacity: 0.4; cursor: default; }
+.t5250-screen .fkey { cursor: pointer; }
+.t5250-screen .fkey:hover { text-decoration: underline; }

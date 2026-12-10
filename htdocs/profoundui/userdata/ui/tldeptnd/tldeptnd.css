@@ -1,0 +1,149 @@
+/*
+ * TLDEPTND - launcher of the Departure Schedule Board, Node.js edition.
+ * Arco Spedizioni brand values from trklog/brand/brand.json (sky, navy,
+ * surfaces, text, danger). Every rule is scoped to .tdn-root: no html/body
+ * rules, no position:fixed, no vh units. The root resets what the Genie
+ * skin sets on every div inside #5250 (z-index, nowrap, padding). Its
+ * height is its content: tldeptnd.js sizes the frame so that its bottom
+ * edge is the bottom of the browser window (no padding below it), and the
+ * page around it never scrolls.
+ */
+.tdn-root.tdn-root,
+.tdn-root.tdn-root div {
+  z-index: auto;
+  white-space: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  padding: 0;
+}
+.tdn-root.tdn-root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #F9FBFD;
+  color: #161C2D;
+  font-family: 'Arco Hanken Grotesk', 'HK Grotesk Pro', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  border-top: 6px solid #4EABDD;
+}
+.tdn-root:focus { outline: none; }
+.tdn-root *, .tdn-root *::before, .tdn-root *::after { box-sizing: border-box; }
+
+.tdn-root .tdn-head.tdn-head {
+  display: flex;
+  flex-wrap: wrap;            /* a narrow window puts the title and the button on their own lines */
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 20px;
+  background: #FFFFFF;
+  color: #151B42;
+  border-bottom: 1px solid #D9E2EF;
+  box-shadow: 0 1px 3px rgba(22, 28, 45, .08);
+}
+.tdn-root .tdn-logo { height: 30px; width: auto; flex: none; }
+.tdn-root .tdn-divider { width: 1px; height: 30px; background: #D9E2EF; flex: none; }
+.tdn-root .tdn-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -.01em;
+  color: #151B42;
+}
+.tdn-root .tdn-sub {
+  display: block;
+  font-size: 12px;
+  color: #506690;
+  letter-spacing: normal;
+}
+
+.tdn-root .tdn-body.tdn-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px 0;
+}
+.tdn-root .tdn-frame {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 480px;              /* until tldeptnd.js has measured the window */
+  border: 1px solid #D9E2EF;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: #FFFFFF;
+}
+.tdn-root .tdn-frame[hidden],
+.tdn-root .tdn-panel[hidden] { display: none; }
+
+.tdn-root .tdn-panel.tdn-panel {
+  max-width: 760px;
+  margin-bottom: 16px;
+  padding: 18px 22px;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #161C2D;
+  border: 1px solid #D9E2EF;
+  box-shadow: 0 6px 18px rgba(22, 28, 45, .08);
+}
+.tdn-root .tdn-check { display: flex; align-items: center; gap: 12px; color: #384C74; }
+.tdn-root .tdn-down.tdn-down { border-left: 4px solid #C62D45; background: #FBE7E9; }
+.tdn-root .tdn-down p { margin: 0 0 8px; }
+.tdn-root .tdn-down__title { font-size: 17px; font-weight: 600; color: #C62D45; }
+.tdn-root .tdn-down__text { color: #161C2D; }
+.tdn-root .tdn-down__url { color: #384C74; font-size: 12px; word-break: break-all; }
+.tdn-root .tdn-en { display: block; color: #384C74; font-size: 12px; }
+.tdn-root .tdn-down__title + .tdn-en { margin-top: -6px; }
+.tdn-root code { font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; font-size: 12px; }
+.tdn-root .tdn-actions { display: flex; gap: 10px; margin-top: 12px; }
+
+.tdn-root .tdn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid #4EABDD;
+  border-radius: 6px;
+  background: #4EABDD;
+  color: #151B42;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tdn-root .tdn-btn:hover { background: #3E9DD2; border-color: #3E9DD2; }
+.tdn-root .tdn-btn .tdn-en { display: inline; font-size: 12px; font-weight: 400; color: inherit; }
+.tdn-root .tdn-btn--ghost.tdn-btn--ghost { background: #FFFFFF; border-color: #D9E2EF; color: #151B42; }
+.tdn-root .tdn-btn--ghost.tdn-btn--ghost:hover { background: #E8F4FB; border-color: #4EABDD; }
+.tdn-root .tdn-btn:focus-visible { outline: 2px solid #0776A5; outline-offset: 2px; }
+.tdn-root .tdn-key {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #151B42;
+  color: #FFFFFF;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.tdn-root .tdn-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid #E8F4FB;
+  border-top-color: #4EABDD;
+  animation: tdn-spin .8s linear infinite;
+  flex: none;
+}
+@keyframes tdn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .tdn-root .tdn-spinner { animation: none; }
+}

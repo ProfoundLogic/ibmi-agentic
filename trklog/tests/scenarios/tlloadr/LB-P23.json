@@ -1,0 +1,61 @@
+{
+ "id": "LB-P23",
+ "title": "Empty line without a trailer: F9 and F10 give TLL0026",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 8 F9 without trailer",
+  "3.5 F10 without trailer",
+  "TLL0026",
+  "dictionary archetype BG1-PE1 the empty line (check empty-line)"
+ ],
+ "archetypes": [
+  "BG1-PE1 empty line"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BG1 BG1-PE1",
+   "post": "0=BG1&2=BG1-PE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "inputs": 0,
+    "cursor": [
+     1,
+     1
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9 without trailer",
+   "post": "crow=1&ccol=1&aid=57",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Scegliere prima un semirimorchio con F6."
+   }
+  },
+  {
+   "label": "F10 without trailer",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Scegliere prima un semirimorchio con F6."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

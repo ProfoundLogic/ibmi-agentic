@@ -1,0 +1,149 @@
+{
+ "id": "LB-X01",
+ "title": "F12 from the pool: header values kept, draft and trailer discarded",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 3.5 F12",
+  "1 the draft lives only in program storage"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   1"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "data": "MI1"
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": "Carpiano"
+     },
+     {
+      "row": 6,
+      "col": 33,
+      "data": "04/12/2026"
+     },
+     {
+      "row": 6,
+      "col": 45,
+      "data": "venerdì"
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "data": "MI1-RM1"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Carpiano - Roma"
+     },
+     {
+      "row": 9,
+      "col": 33,
+      "data": "19:00"
+     },
+     {
+      "row": 10,
+      "col": 33,
+      "data": "20:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter: empty draft, no trailer",
+   "post": "crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "row_contains": [
+     [
+      3,
+      "nessuno: premere F6"
+     ],
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 9,
+      "col": 71,
+      "data": "Pronta"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F12, F12 ends",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F12 on the header",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

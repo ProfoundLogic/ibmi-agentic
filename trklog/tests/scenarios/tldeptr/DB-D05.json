@@ -1,0 +1,74 @@
+{
+ "id": "DB-D05",
+ "title": "Detail of a trip with no shipments: (Nessuna spedizione sul viaggio.)",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 6.4 DETNONE",
+  "TLDEPTR-SPEC 6.2 row 22 blank",
+  "TLD0012",
+  "dictionary TLTRPL - Linehaul trip line"
+ ],
+ "setup": {
+  "sql": [
+   "DELETE FROM @@LIB@@.TLTRPL WHERE TDTRIP = 1000064"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "5 on 1000064",
+   "post": "4=5&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "DETAIL",
+    "rows": {
+     "15": " (Nessuna spedizione sul viaggio.)",
+     "16": "",
+     "22": ""
+    }
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=1&ccol=1&aid=245",
+   "expect": {
+    "screen": "DETAIL",
+    "msg": "Fine elenco: non ci sono altre pagine."
+   }
+  },
+  {
+   "label": "Enter",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRPL": [
+    0,
+    7
+   ]
+  }
+ }
+}

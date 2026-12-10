@@ -1,0 +1,261 @@
+{
+ "id": "DB-P04",
+ "title": "Tractor prompt on 1000062: title, booking window, pages, select; none at the origin: TLD0202",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 7.2 tractor prompt",
+  "TLD0202",
+  "dictionary Fleet free on the business date"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F4 on the tractor",
+   "post": "0=20%3A00&1=&2=&3=&crow=12&ccol=30&aid=52",
+   "expect": {
+    "screen": "TRACWIN",
+    "layers": 2,
+    "row_contains": [
+     [
+      3,
+      "Selezione trattore - sede MI1 Carpiano"
+     ],
+     [
+      4,
+      "Viaggio non ADR.  Impegni dal 04/12 00:00 al 06/12 00:00"
+     ],
+     [
+      5,
+      "Altro..."
+     ],
+     [
+      8,
+      "FY960XW  MAN TGX 18.510"
+     ],
+     [
+      9,
+      "1000059 04/12 19:00-05/12 07:05"
+     ],
+     [
+      10,
+      "FZ374XH  DAF XF 480"
+     ],
+     [
+      11,
+      "1000041 03/12 18:15-04/12 06:20"
+     ],
+     [
+      11,
+      "1000058 04/12 21:00-05/12 00:30"
+     ],
+     [
+      12,
+      "GB107SG  Mercedes-Benz Actros 1848"
+     ],
+     [
+      13,
+      "1000042 03/12 18:30-04/12 20:33"
+     ],
+     [
+      14,
+      "GD343ZP  Volvo FH 500"
+     ],
+     [
+      15,
+      "1000044 03/12 20:10-04/12 05:52"
+     ],
+     [
+      16,
+      "GD457VT  Scania R 450"
+     ],
+     [
+      17,
+      "1000040 03/12 22:00-04/12 01:30"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=8&ccol=5&aid=245",
+   "expect": {
+    "screen": "TRACWIN",
+    "row_contains": [
+     [
+      8,
+      "GD982TT  Volvo FH 500"
+     ],
+     [
+      9,
+      "1000043 03/12 22:20-04/12 02:18"
+     ],
+     [
+      10,
+      "GE531ZE  Renault Trucks T 480"
+     ],
+     [
+      11,
+      "libero"
+     ],
+     [
+      12,
+      "GE991EE  DAF XF 480"
+     ],
+     [
+      13,
+      "libero"
+     ],
+     [
+      14,
+      "GF643KN  Volvo FH 500"
+     ],
+     [
+      15,
+      "libero"
+     ],
+     [
+      16,
+      "GF927RR  Volvo FH 500"
+     ],
+     [
+      17,
+      "libero"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=8&ccol=5&aid=245",
+   "expect": {
+    "screen": "TRACWIN",
+    "row_contains": [
+     [
+      5,
+      "Fine"
+     ],
+     [
+      8,
+      "GG099ET  DAF XF 480"
+     ],
+     [
+      9,
+      "libero"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Page Up",
+   "post": "crow=8&ccol=5&aid=244",
+   "expect": {
+    "screen": "TRACWIN",
+    "row_contains": [
+     [
+      8,
+      "GD982TT  Volvo FH 500"
+     ],
+     [
+      9,
+      "1000043 03/12 22:20-04/12 02:18"
+     ],
+     [
+      10,
+      "GE531ZE  Renault Trucks T 480"
+     ],
+     [
+      11,
+      "libero"
+     ],
+     [
+      12,
+      "GE991EE  DAF XF 480"
+     ],
+     [
+      13,
+      "libero"
+     ],
+     [
+      14,
+      "GF643KN  Volvo FH 500"
+     ],
+     [
+      15,
+      "libero"
+     ],
+     [
+      16,
+      "GF927RR  Volvo FH 500"
+     ],
+     [
+      17,
+      "libero"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "1 on GE531ZE",
+   "post": "1=1&crow=10&ccol=5&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1,
+    "rows": {
+     "12": " Trattore . . . . . . . . .  GE531ZE   Renault Trucks T 480  ADR"
+    }
+   }
+  },
+  {
+   "label": "every MI1 tractor moves to TO1",
+   "sql": [
+    "UPDATE @@LIB@@.TLTRAC SET TCHOME = 'TO1' WHERE TCHOME = 'MI1'"
+   ]
+  },
+  {
+   "label": "F4 on the tractor",
+   "post": "0=20%3A00&1=GE531ZE&2=&3=&crow=12&ccol=30&aid=52",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Nessun trattore con sede MI1.",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

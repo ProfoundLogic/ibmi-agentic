@@ -1,0 +1,80 @@
+{
+ "id": "LB-P08",
+ "title": "Invalid option (TLL0020)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 4 other non-blank option",
+  "TLL0020 &1 option typed",
+  "1.3 cursor 8+PCSRR"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "7 on row 12",
+   "post": "3=7&crow=12&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzione 7 non valida: usare 1, 4 o 5.",
+    "cursor": [
+     12,
+     2
+    ],
+    "fields": [
+     {
+      "row": 12,
+      "col": 2,
+      "data": "7",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "x (lower case) on row 12",
+   "post": "3=x&crow=12&ccol=2&aid=241",
+   "expect": {
+    "msg_contains": "non valida: usare 1, 4 o 5.",
+    "cursor": [
+     12,
+     2
+    ],
+    "fields": [
+     {
+      "row": 12,
+      "col": 2,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

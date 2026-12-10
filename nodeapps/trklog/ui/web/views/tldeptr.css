@@ -1,0 +1,209 @@
+/*
+ * Departure Board (TLDEPTR) views: the parts the shared app.css does not
+ * have.  Loaded by views/tldeptr.js; every rule is scoped to .trk-app and
+ * uses the brand kit's tokens (trklog/brand/theme.css), so the reduced-motion
+ * switch (data-motion="reduce" / prefers-reduced-motion) stops every
+ * animation here as well.
+ */
+
+/* ------------------------------------------------------------ layout */
+.trk-app .trk-db { display: grid; gap: var(--arco-space-4); min-width: 0; }
+.trk-app .trk-db-top { display: grid; grid-template-columns: minmax(380px, 470px) minmax(0, 1fr); gap: var(--arco-space-4); align-items: start; }
+.trk-app .trk-db-top .trk-strip { margin: 0; align-items: start; }
+.trk-app .trk-db-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: var(--arco-space-4); align-items: start; }
+.trk-app .trk-db-main, .trk-app .trk-db-side { display: grid; gap: var(--arco-space-4); min-width: 0; }
+.trk-app .trk-db-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--arco-space-4); align-items: start; }
+.trk-app .trk-db-cols--3 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 1180px) {
+  .trk-app .trk-db-top, .trk-app .trk-db-grid, .trk-app .trk-db-cols, .trk-app .trk-db-cols--3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ------------------------------------------------------------ the departures board (night surface) */
+.trk-app .trk-departures { background: var(--arco-surface-page); border-color: transparent; }
+.trk-app .trk-departures .arco-card__title { text-transform: uppercase; letter-spacing: var(--arco-ls-caps); font-weight: var(--arco-fw-light); }
+.trk-app .trk-departures .arco-legend-opts { color: var(--arco-text-secondary); }
+.trk-app .trk-departures .arco-table { background: transparent; color: var(--arco-text-primary); }
+.trk-app .trk-departures .arco-table th { background: transparent; color: var(--arco-text-on-navy-muted); border-bottom: 1px solid rgba(255,255,255,.14); font-size: var(--arco-fs-xs); letter-spacing: var(--arco-ls-caps); text-transform: uppercase; }
+.trk-app .trk-departures .arco-table td { border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: middle; }
+.trk-app .trk-departures .arco-table tbody tr:hover td { background: var(--arco-surface-hover); }
+.trk-app .trk-departures .trk-table-foot { color: var(--arco-text-secondary); }
+.trk-app .trk-board-table td.trk-db-trip { font-variant-numeric: tabular-nums; color: var(--arco-text-on-navy-muted); font-size: var(--arco-fs-sm); }
+.trk-app .trk-board-table tr.is-c .trk-flap .arco-flap__c { color: var(--arco-sky); }
+
+.trk-app .trk-flap { font-size: var(--arco-fs-md); gap: 1px; }
+.trk-app .trk-flap .arco-flap__c { min-width: .74em; padding: 4px 1px 5px; }
+.trk-app .trk-flap--ok .arco-flap__c { color: var(--arco-ok-night); }
+.trk-app .trk-flap--muted .arco-flap__c { color: var(--arco-text-on-navy-muted); }
+.trk-app .trk-flap--blank .arco-flap__c { color: transparent; }
+.trk-app .trk-flap--sm { font-size: var(--arco-fs-sm); }
+.trk-app .trk-flap__c--space { background: transparent !important; box-shadow: none !important; }
+.trk-app .trk-flap__c--space::after { display: none; }
+
+/* the screen's 32-character overnight bar (BBAR) as cells */
+.trk-app .trk-minibar { display: grid; grid-template-columns: repeat(32, 1fr); gap: 1px; width: 168px; height: 12px; }
+.trk-app .trk-minibar i { display: block; border-radius: 1px; background: rgba(255,255,255,.08); }
+.trk-app .trk-minibar i.is-run { background: var(--arco-sky); }
+.trk-app .trk-minibar i.is-ban { background: var(--arco-danger-night); }
+.trk-app .trk-minibar i.is-edge { background: linear-gradient(90deg, transparent, var(--arco-sky)); }
+.trk-app .trk-minibar i.is-edge-r { background: linear-gradient(90deg, var(--arco-sky), transparent); }
+.trk-app .trk-minibar i.is-hour { box-shadow: inset 1px 0 0 rgba(255,255,255,.18); }
+.trk-app .trk-db-veh, .trk-app .trk-db-crew { display: grid; gap: 2px; font-size: var(--arco-fs-sm); font-variant-numeric: tabular-nums; }
+.trk-app .trk-db-veh span, .trk-app .trk-db-crew span { white-space: nowrap; }
+.trk-app .trk-db-veh .arco-icon, .trk-app .trk-db-crew .arco-icon { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; opacity: .75; }
+.trk-app .trk-db-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.trk-app .trk-db-eta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* row flip-in when a row's content changes (each character also flips, see tldeptr.js) */
+.trk-app .trk-board-table tr.is-new td { animation: trk-db-row-in var(--arco-dur-slow) var(--arco-ease-decelerate) both; }
+@keyframes trk-db-row-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* ------------------------------------------------------------ insight tiles */
+.trk-app .trk-insight--night { background: var(--arco-navy); color: var(--arco-white); border-color: transparent; }
+.trk-app .trk-insight--night .trk-insight__label, .trk-app .trk-insight--night .trk-insight__sub { color: var(--arco-text-on-navy-muted); }
+.trk-app .trk-insight--night .trk-insight__value { color: var(--arco-white); }
+.trk-app .trk-insight--night .arco-countdown { font-size: var(--arco-fs-lg); }
+.trk-app .trk-insight--night .arco-countdown.is-ticking { animation: trk-db-blink var(--arco-dur-pulse) steps(2, jump-none) infinite; }
+@keyframes trk-db-blink { 50% { opacity: .55; } }
+.trk-app .trk-statusbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--arco-surface-sunken); margin-top: 6px; }
+.trk-app .trk-statusbar span { display: block; height: 100%; }
+.trk-app .trk-statusbar .is-c { background: var(--arco-sky); }
+.trk-app .trk-statusbar .is-s { background: var(--arco-warning); }
+.trk-app .trk-statusbar .is-d { background: var(--arco-ok); }
+.trk-app .trk-statusbar .is-a { background: var(--arco-text-secondary); }
+.trk-app .trk-bandots { display: flex; gap: 2px; margin-top: 6px; }
+.trk-app .trk-bandots i { flex: 1; height: 8px; border-radius: 1px; background: var(--arco-surface-sunken); }
+.trk-app .trk-bandots i.is-ban { background: var(--arco-danger-fill); }
+
+/* ------------------------------------------------------------ overnight timeline */
+.trk-app .trk-tl { display: grid; gap: 6px; }
+.trk-app .trk-tl__row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--arco-space-2); align-items: center; }
+.trk-app .trk-tl__label { font-size: var(--arco-fs-sm); font-weight: var(--arco-fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trk-app .trk-tl__label small { display: block; font-weight: var(--arco-fw-regular); color: var(--arco-text-secondary); }
+.trk-app .trk-tl .arco-timeline { height: 28px; }
+.trk-app .trk-tl .arco-timeline__seg { top: 6px; height: 16px; transform-origin: left center; }
+.trk-app .trk-tl .arco-timeline__seg.is-growing { animation: trk-db-grow var(--arco-dur-slow) var(--arco-ease-emphasized) both; }
+@keyframes trk-db-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.trk-app .trk-tl .arco-timeline__seg.is-over { background: var(--arco-danger-fill); }
+.trk-app .trk-tl .arco-timeline__seg.is-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.trk-app .trk-tl .arco-timeline__seg.is-after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.trk-app .trk-tl .arco-timeline__seg--ferry { background: repeating-linear-gradient(90deg, var(--arco-sky) 0 6px, transparent 6px 9px); }
+.trk-app .trk-tl .arco-timeline__seg--d2 { background: var(--arco-cat-2, var(--arco-sky)); }
+.trk-app .trk-tl__scale { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--arco-space-2); }
+.trk-app .trk-tl__scale .arco-timeline__ticks { margin-top: 0; }
+.trk-app .trk-tl__head .arco-timeline { height: 22px; }
+.trk-app .trk-tl__banlabel { position: absolute; top: 3px; left: calc(var(--from) * 1% + 4px); font-size: 11px; font-weight: var(--arco-fw-semibold); color: var(--arco-danger-text); white-space: nowrap; pointer-events: none; }
+.trk-app .trk-legend-row { display: flex; flex-wrap: wrap; gap: var(--arco-space-3); font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); margin-top: var(--arco-space-2); }
+.trk-app .trk-legend-row i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.trk-app .trk-sw-run { background: var(--arco-tl-drive); }
+.trk-app .trk-sw-ban { background: repeating-linear-gradient(135deg, var(--arco-tl-ban-window) 0 3px, rgba(223,71,89,.28) 3px 4px); border: 1px solid var(--arco-tl-ban-window-stroke); }
+.trk-app .trk-sw-over { background: var(--arco-danger-fill); }
+.trk-app .trk-sw-now { background: var(--arco-tl-now); width: 3px !important; }
+.trk-app .trk-sw-break { background: var(--arco-tl-break); }
+.trk-app .trk-sw-d2 { background: var(--arco-cat-2, var(--arco-sky)); }
+
+/* ------------------------------------------------------------ 561/2006 rings */
+.trk-app .trk-rings { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--arco-space-2); }
+.trk-app .trk-ring__body { display: grid; gap: 1px; min-width: 0; }
+.trk-app .trk-ring { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--arco-space-2); align-items: center; padding: var(--arco-space-2); border-radius: var(--arco-radius-sm); background: var(--arco-surface-sunken); }
+.trk-app .trk-ring .arco-gauge { --arco-gauge-size: 62px; }
+.trk-app .trk-ring .arco-gauge::before { inset: 7px; }
+.trk-app .trk-ring .arco-gauge__value { font-size: 12px; }
+.trk-app .trk-ring--within .arco-gauge { --arco-gauge-color: var(--arco-ok); }
+.trk-app .trk-ring--ext .arco-gauge { --arco-gauge-color: var(--arco-warning); }
+.trk-app .trk-ring--over .arco-gauge, .trk-app .trk-ring--exhausted .arco-gauge { --arco-gauge-color: var(--arco-danger-fill); }
+.trk-app .trk-ring__who { font-weight: var(--arco-fw-semibold); font-size: var(--arco-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trk-app .trk-ring__who small, .trk-app .trk-ring__note { display: block; font-weight: var(--arco-fw-regular); font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); }
+.trk-app .trk-ring__nums { font-variant-numeric: tabular-nums; font-size: var(--arco-fs-sm); }
+.trk-app .trk-ring__crew { display: inline-flex; align-items: center; gap: 2px; font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); }
+.trk-app .trk-ring__crew .arco-icon { width: 13px; height: 13px; }
+/* the screen's numbers only (TLCTL not read): no limit, the gauge stays empty */
+.trk-app .trk-ring--pending .arco-gauge { opacity: .55; }
+.trk-app .trk-ring--big { grid-template-columns: auto minmax(0, 1fr); padding: var(--arco-space-3); }
+.trk-app .trk-ring--big .arco-gauge { --arco-gauge-size: 84px; }
+.trk-app .trk-ring--big .arco-gauge::before { inset: 9px; }
+.trk-app .trk-ring--big .arco-gauge__value { font-size: var(--arco-fs-sm); }
+
+/* ------------------------------------------------------------ schedule and detail */
+.trk-app .trk-facts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--arco-space-3); }
+.trk-app .trk-route-band { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--arco-space-3); align-items: center; padding: var(--arco-space-3); border-radius: var(--arco-radius-sm); background: var(--arco-navy); color: var(--arco-white); }
+.trk-app .trk-route-band strong { font-size: var(--arco-fs-lg); font-variant-numeric: tabular-nums; }
+.trk-app .trk-route-band small { display: block; color: var(--arco-text-on-navy-muted); font-size: var(--arco-fs-xs); text-transform: uppercase; letter-spacing: var(--arco-ls-caps); }
+.trk-app .trk-route-band__line { position: relative; height: 2px; background: rgba(255,255,255,.25); }
+.trk-app .trk-route-band__line::after { content: ""; position: absolute; left: 0; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--arco-sky); animation: trk-db-travel calc(var(--arco-dur-arc) * 2) linear infinite; }
+@keyframes trk-db-travel { from { left: 0; } to { left: calc(100% - 8px); } }
+.trk-app .trk-route-band__mid { text-align: center; font-size: var(--arco-fs-xs); color: var(--arco-text-on-navy-muted); }
+.trk-app .trk-route-band__right { text-align: right; }
+.trk-app .trk-stints { display: flex; flex-wrap: wrap; gap: 4px; }
+.trk-app .trk-stint { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: var(--arco-fs-xs); font-weight: var(--arco-fw-semibold); font-variant-numeric: tabular-nums; background: var(--arco-info-tint); color: var(--arco-info-text); }
+.trk-app .trk-stint--2 { background: var(--arco-haccp-tint); color: var(--arco-haccp-text); }
+.trk-app .trk-result-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--arco-space-3); }
+
+.trk-app .trk-est { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--arco-space-3); }
+.trk-app .trk-est__fig { display: grid; gap: 2px; padding: var(--arco-space-2) var(--arco-space-3); border-radius: var(--arco-radius-sm); background: var(--arco-surface-sunken); }
+.trk-app .trk-est__fig strong { font-size: var(--arco-fs-lg); font-variant-numeric: tabular-nums; }
+.trk-app .trk-est__fig .arco-label { font-size: var(--arco-fs-xs); }
+.trk-app .trk-est__tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px dashed currentColor; font-size: 11px; font-weight: var(--arco-fw-semibold); text-transform: uppercase; letter-spacing: var(--arco-ls-caps); color: var(--arco-text-secondary); vertical-align: 2px; }
+.trk-app .trk-est__note { margin: var(--arco-space-2) 0 0; font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); }
+.trk-app .trk-est__leaf { color: var(--arco-ok); }
+
+.trk-app .trk-promise { display: grid; gap: 4px; }
+.trk-app .trk-promise__row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 78px; gap: var(--arco-space-2); align-items: center; font-size: var(--arco-fs-sm); font-variant-numeric: tabular-nums; }
+.trk-app .trk-promise__track { position: relative; height: 14px; border-radius: 3px; background: var(--arco-surface-sunken); }
+.trk-app .trk-promise__eta { position: absolute; top: -3px; bottom: -3px; width: 2px; left: var(--eta); background: var(--arco-tl-now); }
+.trk-app .trk-promise__dot { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; left: var(--at); border-radius: 50%; background: var(--arco-ok); }
+.trk-app .trk-promise__row.is-late .trk-promise__dot { background: var(--arco-danger-fill); }
+.trk-app .trk-promise__row.is-late .trk-promise__margin { color: var(--arco-danger-text); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-promise__margin { text-align: right; }
+.trk-app .trk-promise__head { display: flex; flex-wrap: wrap; gap: var(--arco-space-3); align-items: baseline; margin-bottom: var(--arco-space-2); }
+.trk-app .trk-promise__big { font-size: var(--arco-fs-xl); font-weight: var(--arco-fw-bold); font-variant-numeric: tabular-nums; }
+.trk-app .trk-promise__big.is-late { color: var(--arco-danger-text); }
+.trk-app .trk-promise__big.is-ok { color: var(--arco-ok-text); }
+
+.trk-app .trk-banlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trk-app .trk-banlist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--arco-space-2); align-items: center; padding: 6px var(--arco-space-2); border-radius: var(--arco-radius-sm); background: var(--arco-surface-sunken); font-size: var(--arco-fs-sm); }
+.trk-app .trk-banlist li.is-hit { background: var(--arco-danger-tint); }
+.trk-app .trk-banlist time { font-variant-numeric: tabular-nums; font-weight: var(--arco-fw-semibold); white-space: nowrap; }
+
+.trk-app .trk-warn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--arco-space-3); align-items: center; padding: var(--arco-space-3); border-radius: var(--arco-radius-sm); background: var(--arco-warning-tint); color: var(--arco-text-primary); border-left: 4px solid var(--arco-warning); }
+.trk-app .trk-warn--ok { background: var(--arco-ok-tint); border-left-color: var(--arco-ok); }
+.trk-app .trk-warn strong { display: block; }
+.trk-app .trk-warn p { margin: 2px 0 0; font-size: var(--arco-fs-sm); }
+.trk-app .trk-warn.is-new { animation: trk-db-row-in var(--arco-dur-slow) var(--arco-ease-decelerate) both; }
+
+.trk-app .trk-capbars { display: grid; gap: var(--arco-space-2); }
+.trk-app .trk-capbar { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: var(--arco-space-2); align-items: center; font-size: var(--arco-fs-sm); font-variant-numeric: tabular-nums; }
+.trk-app .trk-capbar .arco-meter { margin: 0; }
+/* a capacity of zero: no percentage, a dashed rule where the meter would be */
+.trk-app .trk-capbar__none { display: block; height: 0; border-top: 2px dashed var(--arco-border, #c9cfdc); }
+
+/* ------------------------------------------------------------ windows */
+.trk-app .trk-win-sub { margin: 0 0 var(--arco-space-2); font-size: var(--arco-fs-sm); color: var(--arco-text-secondary); }
+.trk-app .trk-win-msg { margin-top: var(--arco-space-2); }
+.trk-app .trk-books { display: flex; flex-wrap: wrap; gap: 4px; }
+.trk-app .trk-book { display: inline-flex; gap: 4px; padding: 1px 6px; border-radius: 3px; font-size: var(--arco-fs-xs); font-variant-numeric: tabular-nums; background: var(--arco-warning-tint); color: var(--arco-warning-text); white-space: nowrap; }
+.trk-app .trk-book--free { background: var(--arco-ok-tint); color: var(--arco-ok-text); }
+.trk-app .trk-win-table td { vertical-align: middle; }
+.trk-app .trk-minmeter { display: grid; grid-template-columns: 34px 60px; gap: 4px; align-items: center; font-variant-numeric: tabular-nums; }
+.trk-app .trk-minmeter .arco-meter { margin: 0; height: 6px; }
+.trk-app .trk-dialog--xwide { width: min(980px, 100%); }
+.trk-app .trk-est__fig .trk-est__tag { justify-self: start; margin-left: 0; }
+.trk-db .trk-db-adr { display: flex; flex-wrap: wrap; align-items: end; gap: var(--arco-space-3, 12px) var(--arco-space-4, 16px); margin-top: var(--arco-space-2, 8px); }
+/* a redraw of the same screen (ctx.replay: the language switch) restarts nothing */
+.trk-app .trk-route-band.trk-still .trk-route-band__line::after { animation: none; left: calc(50% - 4px); }
+.trk-app .trk-map-card.trk-still .arco-map__arc,
+.trk-app .trk-map-card.trk-still .arco-map__arc--moving,
+.trk-app .trk-map-card.trk-still .arco-map__pulse,
+.trk-app .trk-map-card.trk-still .trk-map__arc,
+.trk-app .trk-strip.trk-still .trk-insight { animation: none; }
+
+/* a window drawn again for a language switch: it is already open, no entrance */
+.trk-app .trk-dialog.trk-db-still { animation: none; }
+
+/* ------------------------------------------------------------ taller frames
+   The board's rows per page are the program's; a taller frame gives each
+   row and each timeline lane more room instead (unchanged below 900 px). */
+.trk-app .trk-departures .arco-table td { padding-top: clamp(8px, calc((100vh - 900px) / 20 + 8px), 16px); padding-bottom: clamp(8px, calc((100vh - 900px) / 20 + 8px), 16px); }
+.trk-app .trk-tl { gap: clamp(6px, calc((100vh - 900px) / 30 + 6px), 14px); }
+.trk-app .trk-tl .arco-timeline { height: clamp(28px, calc((100vh - 900px) / 20 + 28px), 40px); }
+.trk-app .trk-tl .arco-timeline__seg { top: clamp(6px, calc((100vh - 900px) / 60 + 6px), 10px); height: clamp(16px, calc((100vh - 900px) / 30 + 16px), 20px); }
+.trk-app .trk-tl__head .arco-timeline { height: 22px; }

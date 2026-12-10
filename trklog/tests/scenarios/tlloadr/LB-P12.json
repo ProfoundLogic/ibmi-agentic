@@ -1,0 +1,157 @@
+{
+ "id": "LB-P12",
+ "title": "Express after the cut-off on today's departure (TLL0025); Booked (TLL0023)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.3 Express cut-off same day",
+  "3.2 status Cut-off in red",
+  "5.1 rule 5",
+  "TLL0025",
+  "TLL0023",
+  "dictionary EXPRESS_AFTER_CUTOFF 261200956-959",
+  "dictionary The line and its shipments: Express cut-off, same-day departure rejected"
+ ],
+ "archetypes": [
+  "MI1-CE1 cut-off 17:00, clock 18:30",
+  "EXPRESS_AFTER_CUTOFF 261200956-261200959"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-CE1",
+   "post": "0=MI1&2=MI1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "fields": [
+     {
+      "row": 19,
+      "col": 71,
+      "data": "Cut-off",
+      "cat": {
+       "colour": "red"
+      }
+     },
+     {
+      "row": 20,
+      "col": 71,
+      "data": "Cut-off",
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      19,
+      "261200956"
+     ],
+     [
+      20,
+      "261200957"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200956",
+   "post": "10=1&crow=19&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200956 Express: cut-off 17:00 passato per la partenza di oggi.",
+    "cursor": [
+     19,
+     2
+    ],
+    "fields": [
+     {
+      "row": 19,
+      "col": 2,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 3: 261201297 Booked",
+   "post": "10=&crow=9&ccol=2&aid=245",
+   "expect": {
+    "fields": [
+     {
+      "row": 9,
+      "col": 71,
+      "data": "Cut-off"
+     },
+     {
+      "row": 10,
+      "col": 71,
+      "data": "Cut-off"
+     },
+     {
+      "row": 11,
+      "col": 71,
+      "data": "Prenotata"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201297",
+   "post": "2=1&crow=11&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201297 prenotata: non è ancora pronta in filiale.",
+    "cursor": [
+     11,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

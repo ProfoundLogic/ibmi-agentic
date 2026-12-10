@@ -1,0 +1,137 @@
+{
+ "id": "LB-H14",
+ "title": "F4 elsewhere (TLL0011) blanks the derived fields; undefined keys refused",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2 keys: F4 on another field",
+  "2 F4 blanks SDOW, SLNDSC, SCUTOF, SSTDDP",
+  "1.1 keys not defined are refused",
+  "TLL0011"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 / BO1-RM1 fills descriptions",
+   "post": "0=MI1&2=BO1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La linea BO1-RM1 non parte dalla filiale MI1.",
+    "fields": [
+     {
+      "row": 6,
+      "col": 45,
+      "data": "venerdì"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Bologna - Roma"
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F4 on the date",
+   "post": "crow=6&ccol=35&aid=52",
+   "expect": {
+    "screen": "SELHDR",
+    "layers": 1,
+    "msg": "Richiesta (F4) non disponibile per questo campo.",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 6,
+      "col": 45,
+      "data": ""
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": ""
+     },
+     {
+      "row": 9,
+      "col": 33,
+      "data": ""
+     },
+     {
+      "row": 10,
+      "col": 33,
+      "data": ""
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": "Carpiano"
+     },
+     {
+      "row": 5,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 6,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F4 on a blank area",
+   "post": "crow=15&ccol=10&aid=52",
+   "expect": {
+    "msg": "Richiesta (F4) non disponibile per questo campo.",
+    "layers": 1,
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F6 is not a header key",
+   "post": "crow=5&ccol=33&aid=54",
+   "expect": {
+    "screen": "SELHDR",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F5 is not a header key",
+   "post": "crow=5&ccol=33&aid=53",
+   "expect": {
+    "screen": "SELHDR",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

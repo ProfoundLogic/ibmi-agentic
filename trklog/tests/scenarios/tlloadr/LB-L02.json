@@ -1,0 +1,114 @@
+{
+ "id": "LB-L02",
+ "title": "Stackable pallets pooled across shipments in the header",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.2 pooled stackable pallets",
+  "3.1 PPOSU",
+  "dictionary Loading a trailer: Pallet positions = sum(SHPLT-SHSTK) + ceil(sum(SHSTK)/2), pooled across shipments"
+ ],
+ "archetypes": [
+  "261201047 1/1, 261201050 1/1, 261201043 2/2, 261200557 1/0 (MI1-RM1)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201047 (1/1)",
+   "post": "7=1&crow=16&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      4,
+      "Pos. pallet   1 / 33"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201050 (1/1)",
+   "post": "10=1&crow=19&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      4,
+      "Pos. pallet   1 / 33"
+     ],
+     [
+      3,
+      "Spedizioni:   2"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201043 (2/2)",
+   "post": "3=1&crow=12&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      4,
+      "Pos. pallet   2 / 33"
+     ],
+     [
+      3,
+      "Spedizioni:   3"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557 (1/0)",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "row_contains": [
+     [
+      4,
+      "Pos. pallet   3 / 33"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

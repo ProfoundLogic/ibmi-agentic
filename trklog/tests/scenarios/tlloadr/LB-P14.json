@@ -1,0 +1,105 @@
+{
+ "id": "LB-P14",
+ "title": "Hub error wins over cut-off and over no-trailer (TLL0024)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 3.2 status order Hub err. before Cut-off",
+  "5.1 rule 4 before rules 5 and 6",
+  "TLL0024"
+ ],
+ "archetypes": [
+  "261200937 Express re-routed to TR1 (hub RM1)"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLSHIP SET SHDEST = 'TR1' WHERE SHSHIP = 261200937"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-CE1",
+   "post": "0=MI1&2=MI1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 1: 261200937 Hub err.",
+   "post": "crow=9&ccol=2&aid=241",
+   "expect": {
+    "fields": [
+     {
+      "row": 12,
+      "col": 71,
+      "data": "Hub err.",
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      12,
+      "261200937"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200937 (no trailer chosen)",
+   "post": "3=1&crow=12&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200937: la filiale TR1 non è servita dall'hub della linea.",
+    "cursor": [
+     12,
+     2
+    ],
+    "fields": [
+     {
+      "row": 12,
+      "col": 2,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

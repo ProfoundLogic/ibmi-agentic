@@ -1,0 +1,250 @@
+{
+ "id": "LB-X04",
+ "title": "Keys not defined on the header, detail, line and pairs windows are refused; one pair on row 19",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 1.1 a key not defined for the record is refused",
+  "2 SELHDR keys",
+  "4.2 SHPDSP keys",
+  "2.3 LINECTL keys",
+  "9.5 PAIRCTL keys",
+  "9.1 Carico in comune with one pair",
+  "10.1 TLL0045"
+ ],
+ "archetypes": [
+  "MI1-RM1 261200558 HACC, 261201045 made class 8"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F9 on the header",
+   "post": "crow=5&ccol=33&aid=57",
+   "expect": {
+    "screen": "SELHDR",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F10 on the header",
+   "post": "crow=5&ccol=33&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F11 on the header",
+   "post": "crow=5&ccol=33&aid=59",
+   "expect": {
+    "screen": "SELHDR",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "site MI1, F4 on SLINE",
+   "post": "0=MI1&crow=7&ccol=33&aid=52",
+   "expect": {
+    "screen": "LINEWIN"
+   }
+  },
+  {
+   "label": "F3 in the line window",
+   "post": "crow=7&ccol=22&aid=51",
+   "expect": {
+    "screen": "LINEWIN",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F5 in the line window",
+   "post": "crow=7&ccol=22&aid=53",
+   "expect": {
+    "screen": "LINEWIN",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "Pagina giu in the line window",
+   "post": "crow=7&ccol=22&aid=245",
+   "expect": {
+    "screen": "LINEWIN",
+    "row_contains": [
+     [
+      11,
+      "MI1-RM1"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "choose MI1-RM1",
+   "post": "4=1&crow=11&ccol=22&aid=241",
+   "expect": {
+    "screen": "SELHDR",
+    "fields": [
+     {
+      "row": 7,
+      "col": 33,
+      "data": "MI1-RM1"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter",
+   "post": "crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "5 on 261200557",
+   "post": "0=5&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SHPDSP"
+   }
+  },
+  {
+   "label": "F5 on the detail",
+   "post": "crow=1&ccol=1&aid=53",
+   "expect": {
+    "screen": "SHPDSP",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F11 on the detail",
+   "post": "crow=1&ccol=1&aid=59",
+   "expect": {
+    "screen": "SHPDSP",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "Enter",
+   "post": "crow=1&ccol=1&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE226AA",
+   "post": "3=1&crow=12&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200558 (HACC) and 261201045 (9)",
+   "post": "1=1&5=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "rows": {
+     "19": " Carico in comune    ammesso                         OK"
+    }
+   }
+  },
+  {
+   "label": "261201045 class 8",
+   "sql": [
+    "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '8' WHERE SHSHIP = 261201045"
+   ]
+  },
+  {
+   "label": "F10: confirm reads the change",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico non rispetta le regole: impossibile confermare.",
+    "rows": {
+     "19": " Carico in comune    HACC con 8 (HACCP)              Vietato"
+    }
+   }
+  },
+  {
+   "label": "F11",
+   "post": "crow=1&ccol=1&aid=59",
+   "expect": {
+    "screen": "PAIRWIN",
+    "row_contains": [
+     [
+      8,
+      "HACC      8         HACCP"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F3 in the pairs window",
+   "post": "crow=8&ccol=25&aid=51",
+   "expect": {
+    "screen": "PAIRWIN",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F5 in the pairs window",
+   "post": "crow=8&ccol=25&aid=53",
+   "expect": {
+    "screen": "PAIRWIN",
+    "error": "Function key not allowed."
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=8&ccol=25&aid=60",
+   "expect": {
+    "screen": "REVIEW",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

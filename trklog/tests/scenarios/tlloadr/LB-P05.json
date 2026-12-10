@@ -1,0 +1,54 @@
+{
+ "id": "LB-P05",
+ "title": "No free trailer at the origin (TLL0037)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 7 no free trailer",
+  "TLL0037",
+  "dictionary Loading a trailer: Trailer availability"
+ ],
+ "archetypes": [
+  "CT1 trailers moved to CE1 by setup",
+  "CT1 free trailers XA608GS, XD113EV moved to CE1 by setup"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLTRLR SET TVHOME = 'CE1' WHERE TVHOME = 'CT1'"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter CT1 CT1-CE1",
+   "post": "0=CT1&2=CT1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "POOL",
+    "layers": 1,
+    "msg": "Nessun semirimorchio libero presso la filiale CT1."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

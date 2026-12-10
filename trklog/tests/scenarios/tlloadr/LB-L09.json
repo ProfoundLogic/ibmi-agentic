@@ -1,0 +1,134 @@
+{
+ "id": "LB-L09",
+ "title": "Category 0 on an ADR trailer: Non esente, trip TPADR Y",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 9.1 VPTSE Non esente",
+  "15 Category 0 on an ADR trailer",
+  "10.2 TPADR",
+  "dictionary Loading a trailer: ADR vehicle required for category 0",
+  "dictionary archetype FI1-RM1 category 0"
+ ],
+ "archetypes": [
+  "FI1-RM1 261200867 category 0",
+  "XE129SB ADR",
+  "FI1 free trailer XE129SB SR ADR"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter FI1 FI1-RM1",
+   "post": "0=FI1&2=FI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE129SB",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200867",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "rows": {
+     "5": " Punti ADR      0 /  1.000  Veicolo ADR: Sì  Etichette: 6.2"
+    },
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      17,
+      "0      1.000        0   Non esente"
+     ],
+     [
+      18,
+      "Veicolo ADR richiesto      Sì         Sì            OK"
+     ],
+     [
+      20,
+      "Etichette: 6.2"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XE129SB."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPADR": "Y",
+     "TPADRP": 0,
+     "TPLINE": "FI1-RM1",
+     "TPTRLR": "XE129SB",
+     "TPHACC": "N"
+    }
+   }
+  ]
+ }
+}

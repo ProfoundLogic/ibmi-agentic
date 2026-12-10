@@ -1,0 +1,201 @@
+{
+ "id": "DB-S04",
+ "title": "Tractor and driver rules 4a-6c on 1000062, then a valid single crew",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.3 rules 4a-6c",
+  "TLD0104",
+  "TLD0105",
+  "TLD0106",
+  "TLD0107",
+  "TLD0108",
+  "TLD0109",
+  "TLD0110",
+  "TLD0121",
+  "TLDEPTR-SPEC 5.1 descriptions, upper case",
+  "TLDEPTR-SPEC 5.4 computation and stints",
+  "dictionary TLTRAC - Tractor unit",
+  "dictionary TLDRVR - Linehaul driver"
+ ],
+ "archetypes": [
+  "1000062 CONFIRMED"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "no tractor",
+   "post": "0=20%3A00&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Indicare il trattore (F4=Richies. per l'elenco).",
+    "cursor": [
+     12,
+     30
+    ]
+   }
+  },
+  {
+   "label": "ZZ99999",
+   "post": "0=20%3A00&1=ZZ99999&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Trattore ZZ99999 non trovato.",
+    "cursor": [
+     12,
+     30
+    ]
+   }
+  },
+  {
+   "label": "FZ678DD of BO1",
+   "post": "0=20%3A00&1=FZ678DD&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Trattore FZ678DD della sede BO1, non della sede origine MI1.",
+    "cursor": [
+     12,
+     30
+    ],
+    "rows": {
+     "12": " Trattore . . . . . . . . .  FZ678DD   Iveco S-Way 490  ADR"
+    }
+   }
+  },
+  {
+   "label": "ge991ee, no driver",
+   "post": "0=20%3A00&1=ge991ee&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Indicare l'autista 1 (F4=Richies. per l'elenco).",
+    "cursor": [
+     13,
+     30
+    ],
+    "rows": {
+     "12": " Trattore . . . . . . . . .  GE991EE   DAF XF 480  ADR"
+    }
+   }
+  },
+  {
+   "label": "D9999",
+   "post": "0=20%3A00&1=GE991EE&2=D9999&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D9999 non trovato.",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0051 of BO1",
+   "post": "0=20%3A00&1=GE991EE&2=D0051&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0051 della sede BO1, non della sede origine MI1.",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0009 twice",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=D0009&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "L'autista 2 deve essere diverso dall'autista 1 (D0009).",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "driver 2 D9998",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=D9998&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D9998 non trovato.",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "driver 2 D0053 of BO1",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=D0053&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0053 della sede BO1, non della sede origine MI1.",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "d0009 alone",
+   "post": "0=20%3A00&1=GE991EE&2=d0009&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :    45 min   Traghetto:     0 min   Durata:    582 min",
+     "18": "   Arrivo previsto . . . . : 05/12/2026 05:42 sabato",
+     "22": "   Turni: 270(1) 267(1)",
+     "20": "   Autista 1:   537       0       537    0/2          Entro il limite",
+     "13": " Autista 1  . . . . . . . .  D0009     Villa Fabio",
+     "24": " Programmazione valida: arrivo 05/12/2026 05:42. F10=Conferma per salvare."
+    },
+    "fields": [
+     {
+      "row": 21,
+      "col": 15,
+      "cat": {
+       "nondisplay": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

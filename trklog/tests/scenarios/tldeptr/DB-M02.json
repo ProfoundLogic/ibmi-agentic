@@ -1,0 +1,181 @@
+{
+ "id": "DB-M02",
+ "title": "Schedule screen with two messages: the roll keys page the messages from line 24 and from the fields",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 1.4 roll keys with the cursor on line 24",
+  "TLDEPTR-SPEC 13 MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND",
+  "IBM DDS: a message subfile is paged by the operating system (Example: A message subfile using DDS)",
+  "TLDEPTR-SPEC 13 SCHREC has no PAGEDOWN/PAGEUP",
+  "TLDEPTR-SPEC 5.2 keys",
+  "TLD0120",
+  "TLD0123",
+  "dictionary: not applicable (device behaviour: MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND, the message line is paged by the operating system; TLDEPTR-SPEC 13)"
+ ],
+ "archetypes": [
+  "1000061 CONFIRMED_LATE_PROMISE",
+  "D0005 307 min driven"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "22:00 GE531ZE D0005",
+   "post": "0=22%3A00&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    },
+    "cursor": [
+     11,
+     30
+    ]
+   }
+  },
+  {
+   "label": "Page Down on line 24: TLD0123",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "18": "   Arrivo previsto . . . . : 05/12/2026 01:58 sabato",
+     "20": "   Autista 1:   238     307       545    0/2          Con estensione 10 h",
+     "24": " Autista D0005 userà un'estensione 10 h (545 min; usate 0 di 2)."
+    },
+    "error": "",
+    "cursor": [
+     24,
+     2
+    ]
+   }
+  },
+  {
+   "label": "Page Down on line 24 again",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Autista D0005 userà un'estensione 10 h (545 min; usate 0 di 2)."
+    },
+    "error": "Roll up or down past the first or last record in file."
+   }
+  },
+  {
+   "label": "Page Up on line 24: the warning",
+   "post": "crow=24&ccol=2&aid=244",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    },
+    "error": "",
+    "cursor": [
+     24,
+     2
+    ]
+   }
+  },
+  {
+   "label": "Page Up on line 24 again",
+   "post": "crow=24&ccol=2&aid=244",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    },
+    "error": "Roll up or down past the first or last record in file."
+   }
+  },
+  {
+   "label": "Page Down on the departure field: still the messages",
+   "post": "crow=11&ccol=30&aid=245",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Autista D0005 userà un'estensione 10 h (545 min; usate 0 di 2)."
+    },
+    "error": "",
+    "cursor": [
+     11,
+     30
+    ],
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "22:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Page Up on the departure field",
+   "post": "crow=11&ccol=30&aid=244",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    },
+    "error": "",
+    "cursor": [
+     11,
+     30
+    ]
+   }
+  },
+  {
+   "label": "Enter: validated again, the warning again",
+   "post": "0=22%3A00&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :     0 min   Traghetto:     0 min   Durata:    238 min",
+     "18": "   Arrivo previsto . . . . : 05/12/2026 01:58 sabato",
+     "22": "   Turni: 238(1)",
+     "20": "   Autista 1:   238     307       545    0/2          Con estensione 10 h",
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    }
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

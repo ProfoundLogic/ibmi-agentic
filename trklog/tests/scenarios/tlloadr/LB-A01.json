@@ -1,0 +1,418 @@
+{
+ "id": "LB-A01",
+ "title": "F9 exact sequence on MI1-CE1, confirm writes trip 1000071",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 8 sort order and greedy fill (worked example)",
+  "10.2 writes TLTRIP/TLSHIP/TLTRPL/TLCTL",
+  "10.2 TDSEQ in draft order",
+  "TLL0035",
+  "TLL0012",
+  "dictionary Confirming a load",
+  "dictionary Loading a trailer: Confirming a load steps 1-4"
+ ],
+ "archetypes": [
+  "MI1-CE1 26 Ready, 6 Express after cut-off"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-CE1",
+   "post": "0=MI1&2=MI1-CE1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 14 spedizioni aggiunte, 6 escluse.",
+    "rows": {
+     "3": " Semirim.: XA189RN SR ADR                Cut-off Express: 17:00 Spedizioni:  14",
+     "4": " Pos. pallet  33 / 33  Peso kg    15.973 / 27.000  Vol. m3  54,74 /  88,0",
+     "5": " Punti ADR    677 /  1.000  Veicolo ADR: No  Etichette: HACC 2.1 2.2 3"
+    },
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      14,
+      "Posti pallet               33         33      100   OK"
+     ],
+     [
+      15,
+      "15.973     27.000       59   OK"
+     ],
+     [
+      16,
+      "54,74       88,0       62   OK"
+     ],
+     [
+      17,
+      "677      1.000       68   Esenzione"
+     ],
+     [
+      21,
+      "Spedizioni:  14"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 14 spedizioni sul semirimorchio XA189RN.",
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "data": "MI1"
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "data": "MI1-CE1"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Carpiano - Caserta"
+     }
+    ]
+   }
+  },
+  {
+   "label": "Enter: the loaded shipments are gone",
+   "post": "crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "row_contains": [
+     [
+      3,
+      "nessuno: premere F6"
+     ],
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "row_not_contains": [
+     [
+      0,
+      "261200940"
+     ],
+     [
+      0,
+      "261200942"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F6: XA189RN is no longer free",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "row_not_contains": [
+     [
+      0,
+      "XA189RN"
+     ]
+    ],
+    "row_contains": [
+     [
+      9,
+      "XE103MV"
+     ],
+     [
+      10,
+      "XE108JP"
+     ],
+     [
+      11,
+      "XE226AA"
+     ],
+     [
+      12,
+      "XG774WC"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=9&ccol=32&aid=60",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    14,
+    0
+   ],
+   "TLSHIP": [
+    14,
+    14
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPDATE": 20261204,
+     "TPLINE": "MI1-CE1",
+     "TPORIG": "MI1",
+     "TPDEST": "CE1",
+     "TPTRLR": "XA189RN",
+     "TPSTAT": "C",
+     "TPTRAC": "",
+     "TPDRV1": "",
+     "TPDEPT": 0,
+     "TPDRVM": 725,
+     "TPFRYM": 0,
+     "TPSHPS": 14,
+     "TPPLTP": 33,
+     "TPPLTS": 41,
+     "TPKG": 15973,
+     "TPM3": 54.74,
+     "TPADRP": 677,
+     "TPADR": "N",
+     "TPHACC": "Y",
+     "TPCRTD": 20261204,
+     "TPCRTT": 1830,
+     "TPCRTU": "@@USER@@",
+     "TPSCHD": 0
+    }
+   },
+   {
+    "table": "TLCTL",
+    "where": {
+     "_D": "+"
+    },
+    "values": {
+     "CTNXTRP": 1000072
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 1
+    },
+    "values": {
+     "TDSHIP": 261200940
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 2
+    },
+    "values": {
+     "TDSHIP": 261200948
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 3
+    },
+    "values": {
+     "TDSHIP": 261200950
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 4
+    },
+    "values": {
+     "TDSHIP": 261200951
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 5
+    },
+    "values": {
+     "TDSHIP": 261200945
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 6
+    },
+    "values": {
+     "TDSHIP": 261200938
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 7
+    },
+    "values": {
+     "TDSHIP": 261200954
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 8
+    },
+    "values": {
+     "TDSHIP": 261200935
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 9
+    },
+    "values": {
+     "TDSHIP": 261200941
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 10
+    },
+    "values": {
+     "TDSHIP": 261200939
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 11
+    },
+    "values": {
+     "TDSHIP": 261200953
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 12
+    },
+    "values": {
+     "TDSHIP": 261200934
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 13
+    },
+    "values": {
+     "TDSHIP": 261200955
+    }
+   },
+   {
+    "table": "TLTRPL",
+    "where": {
+     "_D": "+",
+     "TDTRIP": 1000071,
+     "TDSEQ": 14
+    },
+    "values": {
+     "TDSHIP": 261200942
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200940
+    },
+    "values": {
+     "SHSTAT": "L",
+     "SHTRIP": 1000071
+    }
+   }
+  ]
+ }
+}

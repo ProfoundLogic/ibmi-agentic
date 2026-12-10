@@ -1,0 +1,82 @@
+{
+ "id": "LB-L03",
+ "title": "Weight bound (TLL0028): BO1-RM1 on XE935TM after F9",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 8",
+  "15 Weight archetype",
+  "TLL0028",
+  "dictionary BO1-RM1 weight-bound",
+  "dictionary Loading a trailer: Fit kg <= TVKG",
+  "dictionary archetype BO1-RM1 weight-bound"
+ ],
+ "archetypes": [
+  "BO1-RM1 16 ceramics shipments, 32,957 kg",
+  "BO1 free trailer XE935TM SR 27.000 kg"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BO1 BO1-RM1",
+   "post": "0=BO1&2=BO1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE935TM",
+   "post": "2=1&crow=11&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Semirimorchio XE935TM scelto."
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 13 spedizioni aggiunte, 3 escluse.",
+    "rows": {
+     "4": " Pos. pallet  26 / 33  Peso kg    26.841 / 27.000  Vol. m3  20,87 /  88,0"
+    },
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200777",
+   "post": "10=1&crow=19&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200777: peso 28.868 kg oltre la portata di 27.000 kg.",
+    "cursor": [
+     19,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

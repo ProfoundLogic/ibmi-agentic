@@ -1,0 +1,65 @@
+{
+ "id": "DB-L04",
+ "title": "Save refused by a held driver (TLD0027): after the release nothing of 1000062 or D0009 has changed",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.7 step 2 driver lock",
+  "TLD0027",
+  "TLDEPTR-SPEC 11 A record lock not obtained",
+  "TLDEPTR-SPEC 12 another job holds D0005's driver record",
+  "dictionary: not applicable to the lock itself (record wait and rollback are TLDEPTR-SPEC 2 and 11)",
+  "dictionary Scheduling a trip: Daily driving limit"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000062",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "another job holds driver D0009",
+   "hold": {
+    "table": "TLDRVR",
+    "where": "DRDRVR = 'D0009'"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=20%3A00&1=GE991EE&2=D0009&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Viaggio 1000062 in uso da un altro lavoro: nessuna modifica, riprovare."
+   }
+  },
+  {
+   "label": "the other job ends",
+   "release": true
+  },
+  {
+   "label": "F3 on the schedule ends",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

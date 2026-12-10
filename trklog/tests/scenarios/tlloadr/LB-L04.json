@@ -1,0 +1,142 @@
+{
+ "id": "LB-L04",
+ "title": "Weight exactly at the limit is accepted (27.000 / 27.000)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 8 is kg > TVKG",
+  "8 F9 kg <= TVKG",
+  "TLL0028",
+  "dictionary Loading a trailer: Fit kg <= TVKG",
+  "dictionary archetype BO1-RM1 weight-bound"
+ ],
+ "archetypes": [
+  "261200777 weight set to 159 kg: 26,841 + 159 = 27,000"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLSHIP SET SHKG = 159 WHERE SHSHIP = 261200777"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter BO1 BO1-RM1",
+   "post": "0=BO1&2=BO1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE935TM",
+   "post": "2=1&crow=11&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 14 spedizioni aggiunte, 2 escluse.",
+    "row_contains": [
+     [
+      4,
+      "Peso kg    27.000 / 27.000"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 4,
+      "col": 32,
+      "cat": {
+       "colour": "green"
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261200779"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200779",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200779: peso 29.052 kg oltre la portata di 27.000 kg.",
+    "cursor": [
+     9,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review: kg 100% OK",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      15,
+      "27.000     27.000      100   OK"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

@@ -1,0 +1,196 @@
+{
+ "id": "LB-L13",
+ "title": "Trailer change over the limits (TLL0039): red header, review Superato, confirm refused",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 7 choosing a trailer is always accepted",
+  "3.1 indicators 71-73 red",
+  "9.1 review, 9.2 AT floor plan, 9.3 109%",
+  "10.1 TLL0045",
+  "TLL0039",
+  "dictionary Loading a trailer: Fit positions <= TVPLTS"
+ ],
+ "archetypes": [
+  "MI1 road train XE108JP (AT 36)",
+  "spec 9 review example",
+  "MI1 free trailers XE108JP AT 36, XE103MV SR 33 HACCP"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE108JP",
+   "post": "2=1&crow=11&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 23 spedizioni aggiunte, 22 escluse.",
+    "rows": {
+     "4": " Pos. pallet  36 / 36  Peso kg    20.529 / 24.000  Vol. m3  72,86 / 104,0"
+    },
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review on the road train",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "rows": {
+     "6": "         ------------------   ------------------",
+     "7": "         [N][N][N][N][N][N]   [N][S][S][S][S][S]",
+     "8": " Cabina  [N][N][N][N][N][N]   [S][S][S][S][S][S]  Coda",
+     "9": "         [N][N][N][N][N][N]   [S][S][S][S][S][S]",
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F12 back to the pool",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "POOL",
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:  23"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F6",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN"
+   }
+  },
+  {
+   "label": "choose XE103MV (SR 33)",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "Semirimorchio XE103MV scelto: il carico supera i limiti (F10=Riepilogo).",
+    "rows": {
+     "4": " Pos. pallet  36 / 33  Peso kg    20.529 / 24.500  Vol. m3  72,86 /  84,0"
+    },
+    "fields": [
+     {
+      "row": 4,
+      "col": 14,
+      "cat": {
+       "colour": "red"
+      }
+     },
+     {
+      "row": 4,
+      "col": 32,
+      "cat": {
+       "colour": "green"
+      }
+     },
+     {
+      "row": 4,
+      "col": 60,
+      "cat": {
+       "colour": "green"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "",
+    "rows": {
+     "3": " Semirim.: XE103MV Semirimorchio isoterm. 13,6 m   ADR: Sì  HACCP: Sì",
+     "6": "         ---------------------------------",
+     "7": "         [N][N][N][N][N][N][N][S][S][S][S]",
+     "8": " Cabina  [N][N][N][N][N][N][S][S][S][S][S]        Coda",
+     "9": "         [N][N][N][N][N][N][S][S][S][S][S]",
+     "11": " N=pallet singolo  S=pallet sovrapposti  .=posto libero  Oltre:   3 posti",
+     "14": " Posti pallet               36         33      109   Superato",
+     "15": " Peso kg                20.529     24.500       84   OK",
+     "16": " Volume m3               72,86       84,0       87   OK",
+     "17": " Punti ADR (1.1.3.6)       162      1.000       16   Esenzione",
+     "18": " Veicolo ADR richiesto      No         Sì            OK",
+     "19": " Carico in comune    ammesso                         OK",
+     "20": " Etichette: HACC 9",
+     "21": " Spedizioni:  23  Pallet:   53  Alimentare (HACCP): Sì",
+     "22": " Il carico non rispetta le regole: non può essere confermato.",
+     "23": " F3=Fine   F10=Conferma   F11=Coppie vietate   F12=Annulla"
+    },
+    "fields": [
+     {
+      "row": 14,
+      "col": 54,
+      "data": "Superato",
+      "cat": {
+       "colour": "red"
+      }
+     },
+     {
+      "row": 22,
+      "col": 2,
+      "cat": {
+       "colour": "red"
+      }
+     },
+     {
+      "row": 11,
+      "col": 58,
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F10 confirm refused",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico non rispetta le regole: impossibile confermare."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

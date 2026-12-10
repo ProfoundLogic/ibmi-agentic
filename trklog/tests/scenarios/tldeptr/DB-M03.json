@@ -1,0 +1,94 @@
+{
+ "id": "DB-M03",
+ "title": "One message on the board: nothing to page on line 24; Page Up in the list reaches the program",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 1.4 roll keys with the cursor on line 24",
+  "TLDEPTR-SPEC 13 MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND",
+  "IBM DDS: a message subfile is paged by the operating system (Example: A message subfile using DDS)",
+  "TLDEPTR-SPEC 3.6 Page Up on the first page",
+  "TLD0002",
+  "TLD0011",
+  "dictionary: not applicable (device behaviour: MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND, the message line is paged by the operating system; TLDEPTR-SPEC 13)"
+ ],
+ "archetypes": [
+  "TR1 Terni STORIG N"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "TR1",
+   "post": "0=TR1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " La sede TR1 non è un'origine di linea."
+    }
+   }
+  },
+  {
+   "label": "Page Down on line 24",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " La sede TR1 non è un'origine di linea."
+    },
+    "error": "Roll up or down past the first or last record in file.",
+    "cursor": [
+     24,
+     2
+    ],
+    "fields": [
+     {
+      "row": 2,
+      "col": 22,
+      "data": "TR1",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "Page Up on line 24",
+   "post": "crow=24&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " La sede TR1 non è un'origine di linea."
+    },
+    "error": "Roll up or down past the first or last record in file."
+   }
+  },
+  {
+   "label": "Page Up in the list",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "24": " Inizio elenco: non ci sono pagine precedenti."
+    },
+    "error": ""
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

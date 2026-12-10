@@ -1,0 +1,262 @@
+{
+ "id": "LB-R02",
+ "title": "Every prohibited pair: review row 19 and the F11 window",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.4 pair order",
+  "9.1 Carico in comune (one / several / too long)",
+  "9.5 PAIRS window",
+  "10.1 TLL0045",
+  "15 Several prohibited pairs",
+  "dictionary Loading a trailer: Mixed loading (TLADRX pairs)",
+  "dictionary TLADRX - prohibited mixed loading: both orders, rule A (7.5.2.1) and rule F (HACC)"
+ ],
+ "archetypes": [
+  "MI1-RM1 XE226AA draft 261200557, 261201045 (9), 261200558 (HACC), 261201057, 261201058"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XE226AA",
+   "post": "3=1&crow=12&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200557",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201045",
+   "post": "5=1&crow=14&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200558",
+   "post": "1=1&crow=10&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201057",
+   "post": "5=1&crow=14&ccol=2&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201058",
+   "post": "6=1&crow=15&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   5"
+     ],
+     [
+      5,
+      "Etichette: 9 HACC"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "rows": {
+     "19": " Carico in comune    ammesso                         OK"
+    }
+   }
+  },
+  {
+   "label": "261201057 class 6.1, 261201058 class 8",
+   "sql": [
+    "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '6.1' WHERE SHSHIP = 261201057",
+    "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '8' WHERE SHSHIP = 261201058"
+   ]
+  },
+  {
+   "label": "F10: two pairs",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico non rispetta le regole: impossibile confermare.",
+    "rows": {
+     "19": " Carico in comune    HACC+6.1, HACC+8                Vietato",
+     "20": " Etichette: 9 HACC 6.1 8",
+     "22": " Il carico non rispetta le regole: non può essere confermato."
+    },
+    "fields": [
+     {
+      "row": 19,
+      "col": 54,
+      "data": "Vietato",
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "261200557 class 1.4",
+   "sql": [
+    "UPDATE @@LIB@@.TLSHIP SET SHADRCL = '1.4' WHERE SHSHIP = 261200557"
+   ]
+  },
+  {
+   "label": "F10: five pairs, too long",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico non rispetta le regole: impossibile confermare.",
+    "rows": {
+     "19": " Carico in comune    1.4+9, 1.4+6.1, 1.4+8 (+2)      Vietato",
+     "20": " Etichette: 1.4 9 HACC 6.1 8"
+    }
+   }
+  },
+  {
+   "label": "F11 lists every pair",
+   "post": "crow=1&ccol=1&aid=59",
+   "expect": {
+    "screen": "PAIRWIN",
+    "layers": 2,
+    "inputs": 0,
+    "msg": "",
+    "row_contains": [
+     [
+      6,
+      "Invio o F12=Torna al riepilogo"
+     ],
+     [
+      7,
+      "Etich. A  Etich. B  Regola"
+     ],
+     [
+      8,
+      "1.4       9         ADR 7.5.2.1"
+     ],
+     [
+      9,
+      "1.4       6.1       ADR 7.5.2.1"
+     ],
+     [
+      10,
+      "1.4       8         ADR 7.5.2.1"
+     ],
+     [
+      11,
+      "HACC      6.1       HACCP"
+     ],
+     [
+      12,
+      "HACC      8         HACCP"
+     ]
+    ],
+    "row_not_contains": [
+     [
+      13,
+      "ADR"
+     ],
+     [
+      13,
+      "HACCP"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "Enter closes the window",
+   "post": "crow=8&ccol=25&aid=241",
+   "expect": {
+    "screen": "REVIEW",
+    "layers": 1,
+    "rows": {
+     "19": " Carico in comune    1.4+9, 1.4+6.1, 1.4+8 (+2)      Vietato"
+    }
+   }
+  },
+  {
+   "label": "F11 again",
+   "post": "crow=1&ccol=1&aid=59",
+   "expect": {
+    "screen": "PAIRWIN"
+   }
+  },
+  {
+   "label": "F12 closes the window",
+   "post": "crow=8&ccol=25&aid=60",
+   "expect": {
+    "screen": "REVIEW",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    3,
+    3
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

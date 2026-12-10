@@ -1,0 +1,71 @@
+{
+ "id": "DB-P03",
+ "title": "No valid quarter hour left on the business date: TLD0204",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 7.4 no time at all",
+  "TLD0204",
+  "TLDEPTR-SPEC 11 F4 on the departure with no valid quarter hour",
+  "dictionary Business clock",
+  "dictionary Scheduling a trip: Departure"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLCTL SET CTBUSTM = 2350 WHERE CTKEY = '1'"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F4 on the departure",
+   "post": "0=22%3A00&1=&2=&3=&crow=11&ccol=30&aid=52",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Nessuna ora di partenza possibile per il viaggio 1000061.",
+    "layers": 1
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLCTL": [
+    1,
+    1
+   ]
+  }
+ }
+}

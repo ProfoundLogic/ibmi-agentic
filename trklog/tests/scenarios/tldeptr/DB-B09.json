@@ -1,0 +1,138 @@
+{
+ "id": "DB-B09",
+ "title": "Header errors: ZZ9 + 32/12/2026, blank site, TR1; options typed with a header change are ignored",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.7 step 2 header checks",
+  "TLD0001",
+  "TLD0003",
+  "TLD0013",
+  "TLD0002",
+  "TLDEPTR-SPEC 1.5 redisplay as typed",
+  "TLDEPTR-SPEC 12 Header ZZ9 + 32/12/2026",
+  "dictionary Reference tables: STORIG"
+ ],
+ "archetypes": [
+  "TR1 Terni STORIG N"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "ZZ9 and 32/12/2026",
+   "post": "0=ZZ9&1=32%2F12%2F2026&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : ZZ9 Tutte le sedi              Vista: Tutti i viaggi",
+     "24": " Sede ZZ9 non trovata.                                                        +"
+    },
+    "cursor": [
+     2,
+     22
+    ],
+    "fields": [
+     {
+      "row": 2,
+      "col": 22,
+      "data": "ZZ9",
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 3,
+      "col": 22,
+      "data": "32/12/2026",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "blank site",
+   "post": "0=&1=04%2F12%2F2026&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Indicare una sede origine oppure * per tutte le sedi.",
+    "cursor": [
+     2,
+     22
+    ],
+    "fields": [
+     {
+      "row": 2,
+      "col": 22,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 3,
+      "col": 22,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "TR1",
+   "post": "0=TR1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "La sede TR1 non è un'origine di linea.",
+    "cursor": [
+     2,
+     22
+    ]
+   }
+  },
+  {
+   "label": "MI1 with option 4 typed on row 1",
+   "post": "0=MI1&2=4&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : MI1 Carpiano                   Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:         5",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000060 MI1-CT1 C XE208VD                                 Catania",
+     "10": " Confermato                                                          Traghetto",
+     "11": "    1000061 MI1-PD1 C XH453PB                           HACCP Padova",
+     "12": " Confermato",
+     "13": "    1000062 MI1-RM1 C XF373JC                           HACCP Roma",
+     "14": " Confermato",
+     "15": "    1000059 MI1-CE1 S XA334GJ  FY960XW  D0001 D0006     HACCP Caserta",
+     "16": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "17": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "18": " Programmato 21:00 05/12/2026 00:30 ..........=======...............",
+     "19": "",
+     "20": "",
+     "21": "                                                                           Fine",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": ""
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

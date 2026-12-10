@@ -1,0 +1,90 @@
+{
+ "id": "LB-L08",
+ "title": "Category 0 on a non-ADR trailer (TLL0032); F9 skips it",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 12",
+  "8 F9 ADR rule",
+  "TLL0032",
+  "dictionary FI1-RM1 category 0",
+  "dictionary Loading a trailer: ADR vehicle required for a category with AMNOEX = Y (category 0)",
+  "dictionary archetype FI1-RM1 category 0"
+ ],
+ "archetypes": [
+  "261200867 UN2814 class 6.2 category 0"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter FI1 FI1-RM1",
+   "post": "0=FI1&2=FI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XC119HY",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200867",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261200867: categoria ADR 0, il semirimorchio XC119HY non è ADR.",
+    "cursor": [
+     9,
+     2
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "0=&crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 5 spedizioni aggiunte, 1 escluse.",
+    "fields": [
+     {
+      "row": 9,
+      "col": 71,
+      "data": "Pronta"
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   5"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

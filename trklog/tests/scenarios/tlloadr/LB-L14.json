@@ -1,0 +1,198 @@
+{
+ "id": "LB-L14",
+ "title": "Volume exactly at the limit (88,00 / 88,0) is accepted, 88,01 gives TLL0029",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 5.1 rule 9 is m3 > TVM3",
+  "6 F5 re-reads the pool and draft",
+  "TLL0029",
+  "dictionary Loading a trailer: Fit m3 <= TVM3",
+  "dictionary archetype PD1-BO1 volume-bound"
+ ],
+ "archetypes": [
+  "PD1-BO1 29 sofa shipments",
+  "261201111 / 261201112 m3 changed under the open pool"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter PD1 PD1-BO1",
+   "post": "0=PD1&2=PD1-BO1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XD871XV",
+   "post": "1=1&crow=10&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F9",
+   "post": "crow=9&ccol=2&aid=57",
+   "expect": {
+    "msg": "Carico automatico: 23 spedizioni aggiunte, 6 escluse.",
+    "row_contains": [
+     [
+      4,
+      "Vol. m3  86,63 /  88,0"
+     ],
+     [
+      4,
+      "Pos. pallet  23 / 33"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "261201111 to 1,37 m3 and 261201112 to 0,01 m3",
+   "sql": [
+    "UPDATE @@LIB@@.TLSHIP SET SHM3 = 1.37 WHERE SHSHIP = 261201111",
+    "UPDATE @@LIB@@.TLSHIP SET SHM3 = 0.01 WHERE SHSHIP = 261201112"
+   ]
+  },
+  {
+   "label": "F5 re-reads the pool",
+   "post": "crow=9&ccol=2&aid=53",
+   "expect": {
+    "msg": "Elenco aggiornato.",
+    "row_contains": [
+     [
+      4,
+      "Vol. m3  86,63 /  88,0"
+     ],
+     [
+      13,
+      "261201111"
+     ],
+     [
+      13,
+      "1,37"
+     ],
+     [
+      14,
+      "261201112"
+     ],
+     [
+      14,
+      "0,01"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201111: 86,63 + 1,37 = 88,00",
+   "post": "4=1&crow=13&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "row_contains": [
+     [
+      4,
+      "Vol. m3  88,00 /  88,0"
+     ],
+     [
+      3,
+      "Spedizioni:  24"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 13,
+      "col": 71,
+      "data": "In carico"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201112: 88,01",
+   "post": "5=1&crow=14&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201112: volume 88,01 m3 oltre il massimo di 88,0 m3.",
+    "cursor": [
+     14,
+     2
+    ],
+    "fields": [
+     {
+      "row": 14,
+      "col": 2,
+      "data": "1",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:  24"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10 review: volume 100 % OK",
+   "post": "5=&crow=14&ccol=2&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      16,
+      "88,00       88,0      100   OK"
+     ]
+    ],
+    "rows": {
+     "22": " Nessuna violazione: premere F10 per confermare il carico."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLSHIP": [
+    2,
+    2
+   ],
+   "TLTRIP": [
+    0,
+    0
+   ],
+   "TLTRPL": [
+    0,
+    0
+   ],
+   "TLCTL": [
+    0,
+    0
+   ]
+  }
+ }
+}

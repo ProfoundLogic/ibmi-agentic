@@ -1,0 +1,350 @@
+/*
+ * Branded web UI of the trklog Node.js edition: layout and the pieces the
+ * brand kit (brand/theme.css) does not have.  Every rule is scoped to the
+ * .trk-app wrapper (which is also .arco-app), every colour and duration is
+ * an --arco-* token.  Sized for 1280 x 800 and a 1024-wide iframe.
+ *
+ * Height: the shell is exactly the window (in the launchers of options 14
+ * and 15, the iframe, which they size to the browser window): header on
+ * top, F-key bar at the bottom, and the main area takes the rest and
+ * scrolls what does not fit.  On taller frames the pool rows, the maps, the
+ * floor plan (and, in views/tldeptr.css, the board and its timeline) grow
+ * into the extra height; below 900 px nothing changes.  Presentation only:
+ * nothing here changes what is posted.
+ */
+html, body.trk-body { margin: 0; height: 100%; }
+body.trk-body { background: #F1F4F8; }
+
+.trk-app {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  height: 100vh; min-height: 420px; overflow: hidden;
+  background: var(--arco-surface-page); color: var(--arco-text-primary);
+  font-family: var(--arco-font-sans);
+}
+
+/* ---------------------------------------------------------------- header */
+.trk-app .trk-header { position: relative; gap: var(--arco-space-4); }
+.trk-app .trk-header .arco-header__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.trk-app .trk-header__spacer { flex: 1 1 auto; }
+.trk-app .trk-clock { display: inline-flex; align-items: center; gap: var(--arco-space-2); font-size: var(--arco-fs-sm); white-space: nowrap; }
+.trk-app .trk-clock[hidden] { display: none; }
+.trk-app .trk-clock__label { opacity: .85; }
+.trk-app .trk-clock__value { font-size: var(--arco-fs-md); }
+.trk-app .trk-motion[aria-pressed="true"] { text-decoration: line-through; }
+.trk-app .trk-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; pointer-events: none;
+}
+.trk-app[data-state="busy"] .trk-progress::after,
+.trk-app[data-state="starting"] .trk-progress::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--arco-sky);
+  animation: trk-progress calc(var(--arco-dur-slow) * 3) var(--arco-ease-standard) infinite;
+}
+.trk-app[data-motion="reduce"][data-state="busy"] .trk-progress::after,
+.trk-app[data-motion="reduce"][data-state="starting"] .trk-progress::after { animation: none; left: 0; width: 100%; opacity: .6; }
+@keyframes trk-progress { 0% { left: -30%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .trk-app[data-state="busy"] .trk-progress::after, .trk-app[data-state="starting"] .trk-progress::after { animation: none; left: 0; width: 100%; opacity: .6; }
+}
+
+/* ---------------------------------------------------------------- main */
+.trk-app .trk-main { overflow: auto; padding: var(--arco-space-4) var(--arco-space-5); outline: none; min-height: 0; }
+.trk-app .trk-view { max-width: 1400px; margin: 0 auto; }
+.trk-app[data-state="busy"] .trk-view { cursor: progress; }
+.trk-app .trk-screen { position: relative; }
+.trk-app .trk-layer { position: relative; }
+.trk-app .trk-layer.has-dialog > [data-screen] { filter: saturate(.6); opacity: .55; pointer-events: none; }
+
+/* ---------------------------------------------------------------- grids */
+.trk-app .trk-grid { display: grid; gap: var(--arco-space-4); align-items: start; }
+.trk-app .trk-grid--selhdr { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.trk-app .trk-grid--pool { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+.trk-app .trk-grid--review { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.trk-app .trk-grid--detail { grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); }
+.trk-app .trk-side { display: grid; gap: var(--arco-space-4); min-width: 0; }
+
+/* ---------------------------------------------------------------- cards */
+.trk-app .trk-card { min-width: 0; }
+.trk-app .trk-card .arco-card__head { flex-wrap: wrap; row-gap: var(--arco-space-1); }
+.trk-app .trk-card .arco-card__sub { white-space: normal; }
+.trk-app .trk-card__body { display: grid; gap: var(--arco-space-3); min-width: 0; }
+
+/* ---------------------------------------------------------------- insight strip */
+.trk-app .trk-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--arco-space-3); margin-bottom: var(--arco-space-4); }
+.trk-app .trk-insight {
+  display: flex; gap: var(--arco-space-3); align-items: flex-start; min-width: 0;
+  padding: var(--arco-space-3) var(--arco-space-4); border-radius: var(--arco-radius-md);
+  background: var(--arco-surface-card); border: 1px solid var(--arco-light2);
+  animation: trk-rise var(--arco-dur-slow) var(--arco-ease-emphasized) both;
+}
+.trk-app .trk-insight:nth-child(2) { animation-delay: calc(var(--arco-dur-fast) * .5); }
+.trk-app .trk-insight:nth-child(3) { animation-delay: var(--arco-dur-fast); }
+.trk-app .trk-insight:nth-child(4) { animation-delay: calc(var(--arco-dur-fast) * 1.5); }
+.trk-app .trk-insight:nth-child(5) { animation-delay: calc(var(--arco-dur-fast) * 2); }
+.trk-app .trk-insight__text { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.trk-app .trk-insight__label { font-size: var(--arco-fs-xs); text-transform: uppercase; letter-spacing: var(--arco-ls-caps); color: var(--arco-text-secondary); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-insight__value { font-size: var(--arco-fs-lg); color: var(--arco-text-heading); line-height: 1.15; overflow-wrap: anywhere; }
+.trk-app .trk-insight__sub { font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); overflow-wrap: anywhere; }
+.trk-app .trk-insight__outcome { font-size: var(--arco-fs-sm); color: var(--arco-text-primary); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-insight__meter { margin-top: var(--arco-space-1); }
+.trk-app .trk-insight--cutoff .arco-countdown { font-size: var(--arco-fs-lg); color: var(--arco-ok-text, var(--arco-text-heading)); }
+.trk-app .trk-insight--cutoff .arco-countdown.is-closing { color: var(--arco-warning-text, var(--arco-text-heading)); }
+.trk-app .trk-insight--cutoff .arco-countdown.is-closed { color: var(--arco-danger-text, var(--arco-text-heading)); }
+.trk-app .trk-insight--cutoff.is-closed { border-color: var(--arco-danger); }
+.trk-app .trk-insight--trailer.is-missing { border-style: dashed; border-color: var(--arco-warning); }
+.trk-app .trk-insight--outcome { grid-column: span 2; }
+.trk-app .trk-insight--outcome.is-bad { border-left: 4px solid var(--arco-danger); background: var(--arco-danger-tint); }
+.trk-app .trk-insight--outcome.is-good { border-left: 4px solid var(--arco-ok); background: var(--arco-ok-tint); }
+.trk-app .trk-insight--auto { border-left: 4px solid var(--arco-sky); }
+@keyframes trk-rise { 0% { transform: translateY(6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* ---------------------------------------------------------------- forms */
+.trk-app .trk-form { display: grid; gap: var(--arco-space-3); }
+.trk-app .trk-form__row { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: var(--arco-space-2) var(--arco-space-3); }
+.trk-app .trk-form__row .arco-hint { grid-column: 2; margin: 0; }
+.trk-app .trk-form__ctl { display: flex; align-items: center; flex-wrap: wrap; gap: var(--arco-space-2); min-width: 0; }
+.trk-app .trk-form__out { color: var(--arco-text-heading); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-form__facts { display: flex; flex-wrap: wrap; gap: var(--arco-space-5); padding-top: var(--arco-space-2); border-top: 1px solid var(--arco-light2); }
+.trk-app .trk-input { width: auto; font-family: var(--arco-font-mono, ui-monospace, monospace); }
+.trk-app .trk-input.is-error { border-color: var(--arco-danger); box-shadow: 0 0 0 2px var(--arco-danger-tint); }
+.trk-app .trk-ro { display: inline-block; min-width: 2ch; padding: 2px 6px; border-radius: var(--arco-radius-sm); background: var(--arco-surface-sunken); }
+.trk-app .trk-f4 { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- key/value */
+.trk-app .trk-kv { display: grid; gap: 2px; min-width: 0; }
+.trk-app .trk-kv__k { margin: 0; }
+.trk-app .trk-kv__v { color: var(--arco-text-heading); font-weight: var(--arco-fw-semibold); overflow-wrap: anywhere; }
+.trk-app .trk-kv__v.is-red { color: var(--arco-danger-text, var(--arco-danger)); }
+.trk-app .trk-facts { display: flex; flex-wrap: wrap; gap: var(--arco-space-3) var(--arco-space-5); }
+.trk-app .trk-facts--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+
+/* ---------------------------------------------------------------- tables */
+.trk-app .trk-table-wrap, .trk-app .trk-win-wrap { overflow-x: auto; }
+.trk-app .trk-pool-table td, .trk-app .trk-win-table td { white-space: nowrap; }
+.trk-app .trk-pool-table .trk-sender { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; }
+.trk-app .trk-pool-table tr.is-rejected td { background: var(--arco-danger-tint); }
+.trk-app .trk-pool-table tbody tr { cursor: pointer; }
+.trk-app .trk-opt { width: 2.6em; text-align: center; padding-left: 0; padding-right: 0; }
+.trk-app .trk-flags > span { display: inline-flex; gap: 2px; }
+.trk-app .trk-plate { font-size: 11px; }
+.trk-app .trk-table-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--arco-space-3); }
+.trk-app .trk-more { font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-pager, .trk-app .trk-dialog__keys { display: flex; gap: var(--arco-space-2); flex-wrap: wrap; justify-content: flex-end; }
+.trk-app .trk-opts { margin: 0; display: flex; flex-wrap: wrap; gap: var(--arco-space-1) var(--arco-space-4); font-size: var(--arco-fs-sm); }
+.trk-app .trk-pool-table { font-size: 13px; }
+.trk-app .trk-pool-table th, .trk-app .trk-pool-table td { padding: 4px 6px; }
+.trk-app .trk-pool-table .trk-opt, .trk-app .trk-win-table .trk-opt { height: 26px; min-height: 0; padding-top: 0; padding-bottom: 0; }
+.trk-app .trk-pool-table .arco-badge { padding: 1px 6px; font-size: 11px; }
+.trk-app .trk-pool-table .trk-plate { display: inline-flex; flex-direction: row; }
+.trk-app .trk-pool-table .trk-plate > span + span { border-top: 0; border-left: 2px solid var(--arco-adr-plate-border); }
+.trk-app .trk-empty--sm { padding: var(--arco-space-4); }
+.trk-app .trk-empty { display: grid; place-items: center; gap: var(--arco-space-2); padding: var(--arco-space-6, 32px) var(--arco-space-4); color: var(--arco-text-secondary); text-align: center; }
+.trk-app .trk-checks th[scope="row"] { font-weight: var(--arco-fw-semibold); text-align: left; white-space: nowrap; }
+.trk-app .trk-checks tr.is-rejected td, .trk-app .trk-checks tr.is-rejected th { background: var(--arco-danger-tint); }
+
+/* ---------------------------------------------------------------- gauges */
+.trk-app .trk-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--arco-space-3); }
+.trk-app .trk-gauge { display: flex; align-items: center; gap: var(--arco-space-3); min-width: 0; }
+.trk-app .trk-gauge__cap { display: grid; gap: 2px; min-width: 0; }
+.trk-app .trk-gauge__label { font-size: var(--arco-fs-xs); text-transform: uppercase; letter-spacing: var(--arco-ls-caps); color: var(--arco-text-secondary); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-gauge__nums { font-size: var(--arco-fs-sm); color: var(--arco-text-primary); white-space: nowrap; }
+.trk-app .trk-gauge__nums strong { color: var(--arco-text-heading); font-size: var(--arco-fs-md); }
+.trk-app .trk-gauge__note { display: inline-flex; align-items: center; gap: 4px; font-size: var(--arco-fs-xs); font-weight: var(--arco-fw-bold); }
+.trk-app .trk-gauge__note .arco-icon { width: 14px; height: 14px; }
+.trk-app .trk-gauge--danger .trk-gauge__note { color: var(--arco-danger-text, var(--arco-danger)); }
+.trk-app .trk-gauge--warning .trk-gauge__note { color: var(--arco-warning-text, var(--arco-text-heading)); }
+.trk-app .trk-gauge__pct { font-size: 13px; }
+.trk-app .trk-gauges .arco-gauge--sm { --arco-gauge-size: 64px; }
+.trk-app .trk-checks-card .trk-gauges { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.trk-app .trk-checks-card .trk-gauge { flex-direction: column; text-align: center; }
+.trk-app .trk-checks-card .trk-gauge__nums { white-space: normal; }
+
+.trk-app .trk-labels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--arco-space-2); }
+.trk-app .trk-labels .arco-label { margin: 0 var(--arco-space-1) 0 0; }
+
+/* ---------------------------------------------------------------- floor plan */
+.trk-app .trk-floor { display: flex; align-items: stretch; gap: 4px; }
+.trk-app .trk-floor__cab {
+  flex: none; width: 30px; display: grid; place-items: center; border-radius: 10px 4px 4px 10px;
+  background: var(--arco-navy); color: var(--arco-white);
+}
+.trk-app .trk-floor__cab .arco-icon { width: 18px; height: 18px; }
+.trk-app .trk-floor__body { flex: 1 1 0; min-width: 0; padding: 4px; gap: 3px; }
+.trk-app .trk-floor__coupling { flex: none; width: 10px; align-self: center; height: 6px; background: var(--arco-navy); border-radius: 2px; }
+.trk-app .trk-floor__pos { position: relative; overflow: hidden; }
+.trk-app .trk-floor__pos .arco-icon { position: relative; z-index: 1; }
+.trk-app .trk-floor__pos.is-stacked { box-shadow: inset 0 0 0 2px rgba(21, 27, 66, .35); }
+.trk-app .trk-floor__top { position: absolute; right: 2px; top: 2px; width: 32%; height: 38%; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .9); }
+.trk-app .trk-floor__top.is-half { opacity: .35; }
+.trk-app .trk-floor__pos.is-over { outline: 2px solid var(--arco-danger); outline-offset: -2px; }
+.trk-app .trk-floor__pos--none { visibility: hidden; }
+.trk-app .trk-floor__legend { font-size: var(--arco-fs-xs); }
+.trk-app .trk-floor__note { margin: 0; }
+.trk-app .trk-floor__over { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+.trk-app .trk-swatch--stacked { background: var(--arco-standard-fill); box-shadow: inset 0 0 0 2px rgba(21, 27, 66, .35); position: relative; }
+.trk-app .is-autofill .trk-floor__body { animation: trk-glow calc(var(--arco-dur-slow) * 3) var(--arco-ease-standard) 1; }
+@keyframes trk-glow { 0% { box-shadow: 0 0 0 0 var(--arco-sky); } 40% { box-shadow: 0 0 0 4px var(--arco-sky); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* ---------------------------------------------------------------- map */
+.trk-app .trk-map-holder { min-height: 120px; }
+.trk-app .trk-map__svg svg { max-height: clamp(460px, calc(100vh - 640px), 760px); }
+.trk-app .trk-map-card--compact .trk-map__svg svg { max-height: clamp(260px, calc(100vh - 760px), 480px); }
+/* the pool's selected line: both ends above the fold at 1280 x 800; on a
+   taller frame it grows as far as the side column still fits */
+.trk-app .trk-grid--pool .trk-map-card--compact .trk-map__svg svg { max-height: clamp(180px, calc(100vh - 840px), 240px); }
+.trk-app .trk-map__att { font-size: 10px; color: var(--arco-text-secondary); margin-top: 2px; }
+.trk-app .trk-map__arc { stroke: var(--arco-sky); stroke-width: 5; }
+.trk-app .trk-map__arc--ferry { stroke-dasharray: 2 9; stroke: var(--arco-map-hub); stroke-width: 4; }
+.trk-app .trk-map__arc-base { fill: none; stroke: var(--arco-sky); stroke-width: 5; stroke-linecap: round; opacity: .45; }
+.trk-app .trk-map__arc-under { fill: none; stroke: var(--arco-surface-card); stroke-width: 9; stroke-linecap: round; opacity: .8; }
+.trk-app .trk-map__mark { fill: none; stroke-width: 4; }
+.trk-app .trk-map__mark--orig { stroke: var(--arco-map-hub); }
+.trk-app .trk-map__mark--dest { stroke: var(--arco-sky); }
+.trk-app .trk-map__catch { fill: none; stroke: var(--arco-sky); stroke-width: 2; opacity: .55; }
+.trk-app .trk-map__port { fill: var(--arco-white); stroke: var(--arco-map-hub); stroke-width: 2; }
+.trk-app .trk-map__label { font-size: 26px; }
+.trk-app .trk-map__legend { font-size: var(--arco-fs-xs); }
+.trk-app .trk-swatch--hub { background: var(--arco-map-hub); border-radius: 50%; }
+.trk-app .trk-swatch--branch { background: var(--arco-map-branch); border-radius: 50%; }
+.trk-app .trk-swatch-line { display: inline-block; width: 22px; height: 0; border-top: 4px solid var(--arco-sky); vertical-align: middle; margin-right: 4px; }
+.trk-app .trk-swatch-line--ferry { border-top: 4px dotted var(--arco-map-hub); }
+
+/* ---------------------------------------------------------------- detail */
+.trk-app .trk-detail__sec { display: grid; gap: var(--arco-space-2); }
+.trk-app .trk-detail__title { margin: 0; font-size: var(--arco-fs-sm); color: var(--arco-text-secondary); text-transform: uppercase; letter-spacing: var(--arco-ls-caps); }
+.trk-app .trk-detail__status { display: flex; flex-wrap: wrap; gap: var(--arco-space-2); }
+.trk-app .trk-adr { display: inline-flex; align-items: center; gap: var(--arco-space-2); flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- dialogs (5250 windows) */
+.trk-app .trk-dialog-backdrop {
+  position: absolute; inset: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start;
+  padding-top: var(--arco-space-5); background: rgba(21, 27, 66, .18);
+}
+.trk-app .trk-dialog {
+  width: min(560px, 100%); max-height: calc(100vh - 220px); display: grid; grid-template-rows: auto minmax(0, 1fr);
+  box-shadow: var(--arco-shadow-lg, 0 12px 40px rgba(21, 27, 66, .28));
+  animation: trk-dialog var(--arco-dur-slow) var(--arco-ease-emphasized) both;
+}
+.trk-app .trk-dialog--wide { width: min(780px, 100%); }
+.trk-app .trk-dialog__body { display: grid; gap: var(--arco-space-3); overflow: auto; min-height: 0; }
+.trk-app .trk-dialog__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--arco-space-3); }
+.trk-app .trk-days { display: inline-flex; gap: 2px; }
+.trk-app .trk-day { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 10px; font-weight: var(--arco-fw-bold); background: var(--arco-surface-sunken); color: var(--arco-text-secondary); }
+.trk-app .trk-day.is-on { background: var(--arco-navy); color: var(--arco-white); }
+.trk-app .trk-pairs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--arco-space-2); }
+.trk-app .trk-pair { display: flex; align-items: center; gap: var(--arco-space-3); padding: var(--arco-space-2) var(--arco-space-3); border-radius: var(--arco-radius-md); background: var(--arco-danger-tint); }
+.trk-app .trk-pair__ban { color: var(--arco-danger-text, var(--arco-danger)); display: inline-flex; }
+.trk-app .trk-pair__rule { margin-left: auto; font-weight: var(--arco-fw-semibold); color: var(--arco-text-heading); }
+@keyframes trk-dialog { 0% { transform: translateY(-8px) scale(.98); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* ---------------------------------------------------------------- generic screen (components.screen) */
+/* the 5250 grid: one column per character, one row per line; the theme's
+   Genie guard (.arco-app.arco-app div, 0,2,1) is outranked at (0,3,0) */
+.trk-app .trk-g-card.trk-g-card { overflow-x: auto; }
+.trk-app.trk-app .trk-g {
+  display: grid; grid-template-columns: repeat(var(--w, 80), 1ch); grid-template-rows: repeat(var(--h, 24), 1.55em);
+  font-family: var(--arco-font-mono); font-size: 14px; line-height: 1.55em; white-space: pre; width: max-content;
+  color: var(--arco-text-primary); position: relative;
+}
+.trk-app.trk-app .trk-g.is-under { opacity: .55; filter: saturate(.6); }
+.trk-app .trk-g__f { overflow: hidden; white-space: pre; }
+.trk-app .trk-g__f.is-white { color: var(--arco-text-heading); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-g__f.is-red { color: var(--arco-danger-text); font-weight: var(--arco-fw-semibold); }
+.trk-app .trk-g__f.is-turquoise { color: var(--arco-info-text); }
+.trk-app .trk-g__f.is-yellow { color: var(--arco-warning-text); }
+.trk-app .trk-g__f.is-pink { color: var(--arco-adr-text); }
+.trk-app .trk-g__f.is-blue { color: var(--arco-sky-ink); }
+.trk-app .trk-g__f.is-ri { background: var(--arco-navy); color: var(--arco-text-on-navy); border-radius: 2px; }
+.trk-app .trk-g__f.is-red.is-ri { background: var(--arco-danger-fill); color: var(--arco-danger-on); }
+.trk-app .trk-g__f.is-ul { text-decoration: underline; text-decoration-color: var(--arco-border); }
+.trk-app .trk-g__f.is-cursor { outline: 2px solid var(--arco-sky); outline-offset: -1px; }
+.trk-app.trk-app .trk-g__input {
+  font: inherit; letter-spacing: 0; text-indent: 0; height: 1.45em; min-height: 0; padding: 0; margin: 0; width: 100%; box-sizing: border-box;
+  border: 0; border-bottom: 2px solid var(--arco-input-border); border-radius: 0; background: var(--arco-surface-field); color: var(--arco-text-strong);
+}
+.trk-app.trk-app .trk-g__input:focus { outline: none; border-bottom-color: var(--arco-sky); background: var(--arco-sky-tint); }
+.trk-app .trk-dialog--generic { width: auto; max-width: calc(100vw - 48px); }
+
+/* ---------------------------------------------------------------- message line and footer */
+.trk-app .trk-msgline { padding: 0 var(--arco-space-5); }
+.trk-app .trk-msg { margin: 0 auto var(--arco-space-2); max-width: 1400px; }
+.trk-app .trk-msg[hidden] { display: none; }
+.trk-app .trk-msg.is-new { animation: trk-rise var(--arco-dur-slow) var(--arco-ease-emphasized) both; }
+.trk-app .trk-msg__text { min-width: 0; overflow-wrap: anywhere; }
+.trk-app .trk-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--arco-space-3);
+  padding: var(--arco-space-2) var(--arco-space-5); border-top: 1px solid var(--arco-light2); background: var(--arco-surface-card);
+}
+.trk-app .trk-fkeys { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.trk-app .trk-status { display: flex; gap: var(--arco-space-3); font-size: var(--arco-fs-xs); color: var(--arco-text-secondary); white-space: nowrap; }
+.trk-app .trk-status__item:empty { display: none; }
+.trk-app .trk-status__cursor { font-variant-numeric: tabular-nums; font-family: var(--arco-font-mono, ui-monospace, monospace); }
+.trk-app .is-cursor { box-shadow: inset 0 -3px 0 var(--arco-sky); }
+.trk-app .trk-ended { max-width: 520px; margin: var(--arco-space-6, 40px) auto; display: grid; gap: var(--arco-space-3); justify-items: start; }
+.trk-app .trk-other { margin-top: var(--arco-space-4); display: flex; flex-wrap: wrap; gap: var(--arco-space-3); }
+
+/* ---------------------------------------------------------------- narrower (1024-wide iframe) */
+@media (max-width: 1180px) {
+  .trk-app .trk-main { padding: var(--arco-space-3); }
+  .trk-app .trk-grid--pool { grid-template-columns: minmax(0, 1fr) 244px; }
+  /* in a 1024-wide frame the selected line comes first in the side column, above the fold */
+  .trk-app .trk-grid--pool .trk-side > .trk-map-card { order: -1; }
+  .trk-app .trk-strip { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .trk-app .trk-insight .arco-chip-icon { display: none; }
+  .trk-app .trk-pool-table th, .trk-app .trk-pool-table td { padding-left: 4px; padding-right: 4px; }
+  .trk-app .trk-pool-table { font-size: 12px; }
+  .trk-app .trk-pool-table .trk-sender { max-width: 9ch; }
+  .trk-app .trk-pool-table .trk-opt { width: 30px; }
+  .trk-app .trk-pool-table .arco-badge { padding: 1px 4px; gap: 2px; }
+  .trk-app .trk-card { padding: var(--arco-space-3); }
+  .trk-app .trk-gauges { grid-template-columns: minmax(0, 1fr); gap: var(--arco-space-2); }
+  .trk-app .trk-checks-card .trk-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trk-app .trk-clock__label { display: none; }
+  .trk-app .trk-status { display: none; }
+  .trk-app .trk-header .arco-header__sub { display: none; }
+}
+@media (max-width: 900px) {
+  .trk-app .trk-grid--selhdr, .trk-app .trk-grid--pool, .trk-app .trk-grid--review, .trk-app .trk-grid--detail { grid-template-columns: minmax(0, 1fr); }
+  .trk-app .trk-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trk-app .trk-insight--outcome { grid-column: auto; }
+}
+
+/* ---------------------------------------------------------------- density (1280 x 800 shows the whole 12-row pool) */
+.trk-app .trk-strip { gap: var(--arco-space-2); margin-bottom: var(--arco-space-3); }
+.trk-app .trk-insight { padding: var(--arco-space-2) var(--arco-space-3); gap: var(--arco-space-2); align-items: center; }
+.trk-app .trk-insight .arco-chip-icon { width: 34px; height: 34px; }
+.trk-app .trk-insight .arco-chip-icon .arco-icon { width: 18px; height: 18px; }
+.trk-app .trk-insight__value { font-size: var(--arco-fs-md); }
+.trk-app .trk-insight--cutoff .arco-countdown { font-size: var(--arco-fs-md); }
+.trk-app .trk-insight__sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trk-app .trk-card .arco-card__head { margin-bottom: var(--arco-space-2); }
+.trk-app .trk-card .arco-card__head .arco-chip-icon { width: 34px; height: 34px; }
+.trk-app .trk-card .arco-card__head .arco-chip-icon .arco-icon { width: 18px; height: 18px; }
+.trk-app .trk-pool-card .trk-card__body, .trk-app .trk-side .trk-card__body { gap: var(--arco-space-2); }
+.trk-app .trk-pool-table th, .trk-app .trk-pool-table td { padding-top: 3px; padding-bottom: 3px; }
+/* a taller frame spreads the program's 12 pool rows (3 px at 900 px and below, 10 px at 1,070 px and above) */
+.trk-app .trk-pool-table td { padding-top: clamp(3px, calc((100vh - 900px) / 24), 10px); padding-bottom: clamp(3px, calc((100vh - 900px) / 24), 10px); }
+@media (min-height: 1200px) {
+  .trk-app .trk-floor .arco-floor__pos { aspect-ratio: 1.15 / 1; }
+}
+.trk-app .trk-pool-table .trk-opt { height: 22px; }
+.trk-app .trk-fkeys { gap: 6px; }
+.trk-app .trk-fkeys .arco-btn--sm { padding: 4px 8px; gap: 6px; }
+.trk-app .trk-footer { padding-top: 6px; padding-bottom: 6px; }
+.trk-app .trk-facts--grid { gap: var(--arco-space-2) var(--arco-space-4); }
+.trk-app .trk-detail-card .trk-card__body { gap: var(--arco-space-2); }
+.trk-app .trk-card { padding: var(--arco-space-3) var(--arco-space-4); gap: var(--arco-space-2); }
+.trk-app .trk-dialog { padding: var(--arco-space-4) var(--arco-space-5); }
+
+/* ---------------------------------------------------------------- keys locked until the screen is current */
+.trk-app[data-state="busy"] .trk-key, .trk-app[data-state="reconnecting"] .trk-key, .trk-app[data-state="starting"] .trk-key { cursor: progress; }
+.trk-app[data-state="reconnecting"] .trk-view { opacity: .7; }
+.trk-app[data-state="reconnecting"] .trk-progress::after { animation: none; left: 0; width: 100%; opacity: .6; background: var(--arco-warning); }
+
+/* ---------------------------------------------------------------- one-line F-key bar at 1280 */
+.trk-app .trk-status { flex-direction: column; align-items: flex-end; gap: 0; line-height: 1.35; }
+.trk-app .trk-fkeys { gap: 4px; }
+.trk-app .trk-fkeys .arco-btn--sm { padding: 4px 7px; gap: 5px; }
+
+/* ---------------------------------------------------------------- the program's message line is a screen position */
+.trk-app .trk-msg[data-r] { cursor: pointer; }
+.trk-app .trk-msg.is-cursor { box-shadow: inset 0 -3px 0 var(--arco-sky); }

@@ -1,0 +1,77 @@
+{
+ "id": "LB-H04",
+ "title": "Site not in TLSITE (TLL0002); validation stops at the first error",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.1 check 2",
+  "2.1 first error stops validation, one field in reverse image",
+  "TLL0002"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "site ZZ9, bad date, line blank",
+   "post": "0=ZZ9&1=XX&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La filiale ZZ9 non esiste.",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "data": "ZZ9",
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 6,
+      "col": 33,
+      "data": "XX",
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": ""
+     },
+     {
+      "row": 6,
+      "col": 45,
+      "data": ""
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

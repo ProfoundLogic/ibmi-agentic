@@ -1,0 +1,106 @@
+{
+ "id": "DB-E04",
+ "title": "Double crew on the ADR trip 1000056: D0055 first, D0060 second needs an extension; saved, D0060 at 1",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.4 crew 2 shares",
+  "TLDEPTR-SPEC 5.3 rule 12 driver 2",
+  "TLD0121",
+  "TLD0123",
+  "TLD0020",
+  "TLDEPTR-SPEC 5.7 step 6 DREXTUS + 1 for driver 2",
+  "TLDEPTR-SPEC 12 1000056 GD491LC + D0060 + D0055, F10",
+  "dictionary Scheduling a trip: Double crew",
+  "dictionary Scheduling a trip: ADR",
+  "dictionary Scheduling a trip: Daily driving limit"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000056",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "GD491LC D0055 D0060",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0060&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :     0 min   Traghetto:     0 min   Durata:    114 min",
+     "18": "   Arrivo previsto . . . . : 04/12/2026 21:54 venerdì",
+     "22": "   Turni: 57(1) 57(2)",
+     "20": "   Autista 1:    57       0        57    0/2          Entro il limite",
+     "21": "   Autista 2:    57     495       552    0/2          Con estensione 10 h",
+     "24": " Programmazione valida: arrivo 04/12/2026 21:54. F10=Conferma per salvare.    +"
+    }
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0060&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000056 programmato: parte 04/12/2026 20:00 arriva 04/12/2026 21:54."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLDRVR": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLDRVR",
+    "where": {
+     "_D": "+",
+     "DRDRVR": "D0060"
+    },
+    "values": {
+     "DREXTUS": 1,
+     "DRDRVMN": 495
+    }
+   },
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000056
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPTRAC": "GD491LC",
+     "TPDRV1": "D0055",
+     "TPDRV2": "D0060",
+     "TPDEPT": 2000,
+     "TPBRKM": 0,
+     "TPETAD": 20261204,
+     "TPETAT": 2154,
+     "TPSCHU": "@@USER@@"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,252 @@
+{
+ "id": "LB-P10",
+ "title": "Options survive paging; a rejection on another page moves the page; Held and Booked",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 3.5 options stored by READC survive paging",
+  "4.1 page of the rejected row",
+  "5.1 rules 2 and 3",
+  "TLL0022",
+  "TLL0023",
+  "dictionary HELD_NOT_LOADABLE",
+  "dictionary Loading a trailer: Held (H) and Booked (B) shown but not loadable"
+ ],
+ "archetypes": [
+  "261201085 Held",
+  "261201305 Booked",
+  "HELD_NOT_LOADABLE 261201085, 261201086"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-RM1",
+   "post": "0=MI1&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XA189RN",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on row 9 (261200557)",
+   "post": "0=1&crow=9&ccol=2&aid=245",
+   "expect": {
+    "msg": "",
+    "row_contains": [
+     [
+      9,
+      "261201052"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 3",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261201064"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 4",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261201076"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 4, 1 on 261201085 (Held, row 18)",
+   "post": "9=1&crow=18&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201085 bloccata: non può essere caricata.",
+    "cursor": [
+     18,
+     2
+    ],
+    "fields": [
+     {
+      "row": 18,
+      "col": 2,
+      "data": "1",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "row_contains": [
+     [
+      9,
+      "261201076"
+     ],
+     [
+      3,
+      "Spedizioni:   1"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261201305 (Booked, row 20), blank row 18",
+   "post": "9=&11=1&crow=20&ccol=2&aid=241",
+   "expect": {
+    "msg": "Spedizione 261201305 prenotata: non è ancora pronta in filiale.",
+    "cursor": [
+     20,
+     2
+    ],
+    "fields": [
+     {
+      "row": 20,
+      "col": 2,
+      "data": "1",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "blank row 20, back to page 3",
+   "post": "11=&crow=9&ccol=2&aid=244",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261201064"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 2",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261201052"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 1: 261200557 in the draft",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "fields": [
+     {
+      "row": 9,
+      "col": 71,
+      "data": "In carico"
+     },
+     {
+      "row": 9,
+      "col": 2,
+      "data": ""
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "4 on row 9, page down and back",
+   "post": "0=4&crow=9&ccol=2&aid=245",
+   "expect": {
+    "row_contains": [
+     [
+      9,
+      "261201052"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "page 1 again: the 4 is still there",
+   "post": "crow=9&ccol=2&aid=244",
+   "expect": {
+    "fields": [
+     {
+      "row": 9,
+      "col": 2,
+      "data": "4"
+     }
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "Enter: removed",
+   "post": "crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 0 spedizioni aggiunte, 1 tolte dal carico.",
+    "fields": [
+     {
+      "row": 9,
+      "col": 71,
+      "data": "Pronta"
+     },
+     {
+      "row": 9,
+      "col": 2,
+      "data": ""
+     }
+    ],
+    "row_contains": [
+     [
+      3,
+      "Spedizioni:   0"
+     ]
+    ],
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

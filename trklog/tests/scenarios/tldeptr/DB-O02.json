@@ -1,0 +1,245 @@
+{
+ "id": "DB-O02",
+ "title": "Option 9 before 7 refused, 7 then 9 arrive, then 7 and 4 refused on an arrived trip",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 4.3 option 9",
+  "TLDEPTR-SPEC 3.8 status checks",
+  "TLD0009",
+  "TLD0022",
+  "TLD0023",
+  "TLD0007",
+  "TLD0006",
+  "dictionary Status life cycles"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "9 on 1000057 (S)",
+   "post": "3=9&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 in stato S: può arrivare solo un viaggio partito (D)."
+   }
+  },
+  {
+   "label": "7 on 1000057",
+   "post": "3=7&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 partito: 13 spedizioni in viaggio."
+   }
+  },
+  {
+   "label": "9 on 1000057",
+   "post": "3=9&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 04/12/2026 venerdì             Viaggi:        11",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "10": " Confermato",
+     "11": "    1000057 BO1-RM1 A XE074TE  FZ678DD  D0051                 Roma",
+     "12": " Arrivato    20:30 05/12/2026 03:29 .........==============.........",
+     "13": "    1000060 MI1-CT1 C XE208VD                                 Catania",
+     "14": " Confermato                                                          Traghetto",
+     "15": "    1000061 MI1-PD1 C XH453PB                           HACCP Padova",
+     "16": " Confermato",
+     "17": "    1000062 MI1-RM1 C XF373JC                           HACCP Roma",
+     "18": " Confermato",
+     "19": "    1000059 MI1-CE1 S XA334GJ  FY960XW  D0001 D0006     HACCP Caserta",
+     "20": " Programmato 19:00 05/12/2026 07:05 ......=========================.",
+     "21": "                                                                       Altro...",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": " Viaggio 1000057 arrivato all'hub: 13 spedizioni arrivate."
+    }
+   }
+  },
+  {
+   "label": "7 on 1000057 (A)",
+   "post": "3=7&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 in stato A: può partire solo un viaggio programmato (S)."
+   }
+  },
+  {
+   "label": "4 on 1000057 (A)",
+   "post": "3=4&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000057 in stato A: si annulla solo un viaggio programmato (S)."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLSHIP": [
+    13,
+    13
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000057
+    },
+    "values": {
+     "TPSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200754
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200755
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200756
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200757
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200758
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200759
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200760
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200761
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200762
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200763
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200764
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200765
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   },
+   {
+    "table": "TLSHIP",
+    "where": {
+     "_D": "+",
+     "SHSHIP": 261200766
+    },
+    "values": {
+     "SHSTAT": "A"
+    }
+   }
+  ]
+ }
+}

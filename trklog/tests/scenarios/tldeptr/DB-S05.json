@@ -1,0 +1,148 @@
+{
+ "id": "DB-S05",
+ "title": "Double crew: rule 7 on 1000067, then D0010 + D0008 saved; option 7 refused for Saturday",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.3 rule 7",
+  "TLD0111",
+  "TLDEPTR-SPEC 5.1 (obbligatorio: doppio equipaggio)",
+  "TLDEPTR-SPEC 5.4 crew 2 stints",
+  "TLD0121",
+  "TLD0020",
+  "TLDEPTR-SPEC 5.7 save",
+  "TLD0008",
+  "TLDEPTR-SPEC 12 1000067 D0010 + D0008 at 18:00",
+  "dictionary Scheduling a trip: Double crew"
+ ],
+ "archetypes": [
+  "1000067 SATURDAY_LATE_DEPARTURE_SUNDAY_BAN"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F8 Saturday",
+   "post": "crow=1&ccol=1&aid=56",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000067",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "14": " Autista 2  . . . . . . . .            (obbligatorio: doppio equipaggio)"
+    }
+   }
+  },
+  {
+   "label": "D0010 alone",
+   "post": "0=18%3A00&1=GE531ZE&2=D0010&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Linea MI1-CE1, 725 min di guida (oltre 600): serve il doppio equipaggio.",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "D0010 + D0008",
+   "post": "0=18%3A00&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :     0 min   Traghetto:     0 min   Durata:    725 min",
+     "18": "   Arrivo previsto . . . . : 06/12/2026 06:05 domenica",
+     "22": "   Turni: 182(1) 181(2) 181(1) 181(2)",
+     "20": "   Autista 1:   363       0       363    0/2          Entro il limite",
+     "21": "   Autista 2:   362       0       362    0/2          Entro il limite",
+     "24": " Programmazione valida: arrivo 06/12/2026 06:05. F10=Conferma per salvare."
+    }
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=18%3A00&1=GE531ZE&2=D0010&3=D0008&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "2": " Sede origine  . . : *   Tutte le sedi              Vista: Tutti i viaggi",
+     "3": " Data partenza . . : 05/12/2026 sabato              Viaggi:         2",
+     "1": " TLDEPTR                     Quadro partenze linee             04/12/2026 18:30",
+     "6": "   9=Arrivato              Divieti: nessuno",
+     "9": "    1000067 MI1-CE1 S XG292GR  GE531ZE  D0010 D0008           Caserta",
+     "10": " Programmato 18:00 06/12/2026 06:05 ....=========================...",
+     "11": "    1000068 TO1-CT1 C XF357KE                           HACCP Catania",
+     "12": " Confermato                                                          Traghetto",
+     "13": "",
+     "14": "",
+     "15": "",
+     "16": "",
+     "17": "",
+     "18": "",
+     "19": "",
+     "20": "",
+     "21": "                                                                           Fine",
+     "23": " F11=Da programmare      F12=Annulla",
+     "24": " Viaggio 1000067 programmato: parte 05/12/2026 18:00 arriva 06/12/2026 06:05."
+    }
+   }
+  },
+  {
+   "label": "7 on 1000067",
+   "post": "2=7&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000067 del 05/12/2026: parte solo se datato entro il 04/12/2026."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000067
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPTRAC": "GE531ZE",
+     "TPDRV1": "D0010",
+     "TPDRV2": "D0008",
+     "TPDEPT": 1800,
+     "TPETAD": 20261206,
+     "TPETAT": 605,
+     "TPBRKM": 0,
+     "TPDRVM": 725,
+     "TPFRYM": 0,
+     "TPSCHD": 20261204,
+     "TPSCHT": 1830,
+     "TPSCHU": "@@USER@@"
+    }
+   }
+  ]
+ }
+}

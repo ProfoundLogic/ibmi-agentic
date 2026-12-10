@@ -1,0 +1,147 @@
+{
+ "id": "DB-M01",
+ "title": "Two header messages: Page Down/Up on line 24 page the messages, in the list they page the trips",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 1.4 roll keys with the cursor on line 24",
+  "TLDEPTR-SPEC 13 MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND",
+  "IBM DDS: a message subfile is paged by the operating system (Example: A message subfile using DDS)",
+  "TLDEPTR-SPEC 3.6 Page Down",
+  "TLDEPTR-SPEC 13 BRDCTL PAGEDOWN(25) PAGEUP(26)",
+  "TLD0001",
+  "TLD0003",
+  "dictionary: not applicable (device behaviour: MSGCTL SFLSIZ(0002) SFLPAG(0001) SFLEND, the message line is paged by the operating system; TLDEPTR-SPEC 13)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "ZZ9 and 32/12/2026",
+   "post": "0=ZZ9&1=32%2F12%2F2026&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Sede ZZ9 non trovata.                                                        +"
+    },
+    "cursor": [
+     2,
+     22
+    ]
+   }
+  },
+  {
+   "label": "Page Down on line 24: second message",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "9": "    1000056 BO1-FI1 C XC974BF                       ADR HACCP Firenze",
+     "24": " Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099)."
+    },
+    "error": "",
+    "cursor": [
+     24,
+     2
+    ],
+    "fields": [
+     {
+      "row": 2,
+      "col": 22,
+      "data": "ZZ9",
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 3,
+      "col": 22,
+      "data": "32/12/2026",
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "Page Down on line 24 again: no more messages",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Data non valida: usare GG/MM/AAAA o GGMMAAAA (anni 2000-2099)."
+    },
+    "error": "Roll up or down past the first or last record in file.",
+    "cursor": [
+     24,
+     2
+    ]
+   }
+  },
+  {
+   "label": "Page Up on line 24: first message",
+   "post": "crow=24&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Sede ZZ9 non trovata.                                                        +"
+    },
+    "error": "",
+    "cursor": [
+     24,
+     2
+    ]
+   }
+  },
+  {
+   "label": "Page Up on line 24 again",
+   "post": "crow=24&ccol=2&aid=244",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Sede ZZ9 non trovata.                                                        +"
+    },
+    "error": "Roll up or down past the first or last record in file."
+   }
+  },
+  {
+   "label": "Page Down in the list: the program pages the trips",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "9": "    1000058 MI1-BO1 S XD743FZ  FZ374XH  D0002           HACCP Bologna",
+     "10": " Programmato 21:00 05/12/2026 00:30 ..........=======...............",
+     "11": "    1000063 RM1-CA1 C XE684LT                           HACCP Cagliari",
+     "12": " Confermato                                                          Traghetto",
+     "13": "    1000064 TO1-MI1 C XD301TG                                 Carpiano",
+     "14": " Confermato",
+     "15": "    1000065 TO1-RM1 S XB879KD  GC306WC  D0033 D0035     HACCP Roma",
+     "16": " Programmato 20:00 05/12/2026 06:16 ........=====================...",
+     "17": "    1000066 VR1-CE1 S XC669PS  FX059YM  D0040 D0041     HACCP Caserta",
+     "18": " Programmato 19:15 05/12/2026 05:59 ......======================....",
+     "19": "",
+     "20": "",
+     "21": "                                                                           Fine",
+     "24": ""
+    },
+    "error": ""
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

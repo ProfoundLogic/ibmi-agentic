@@ -1,0 +1,504 @@
+     A* ------------------------------------------------------------
+     A* TLLOADD - Linehaul Load Builder (program TLLOADR)
+     A* Arco Spedizioni linehaul demo. Screens in Italian, 24 x 80.
+     A* Behavioural contract: trklog/docs/TLLOADR-SPEC.md
+     A* Indicators: 03 F3, 04 F4, 05 F5, 06 F6, 09 F9, 10 F10,
+     A*   11 F11, 12 F12, 25 Pagina giu, 26 Pagina su, 31-33 header field
+     A*   errors, 40/41 message subfile, 50-56 pool subfile,
+     A*   61-68 prompt windows, 71-79 and 81-83 load review,
+     A*   80 no trailer chosen (pool header), 84/85 pairs window.
+     A* ------------------------------------------------------------
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      INDARA
+     A                                      PRINT
+     A*
+     A* SELHDR - selection header: origin, departure date, line
+     A          R SELHDR                    OVERLAY
+     A                                      CA03(03 'Fine')
+     A                                      CF04(04 'Richiesta')
+     A                                      CA12(12 'Annulla')
+     A                                      RTNCSRLOC(*RECNAME &CSRRCD &CSRFLD)
+     A            CSRRCD        10A  H
+     A            CSRFLD        10A  H
+     A                                  1  2'TLLOADR'
+     A                                      COLOR(BLU)
+     A                                  1 26'Costruzione carico di linea'
+     A                                      DSPATR(HI)
+     A            SCLOCK        16A  O  1 64
+     A                                  3  2'Immettere i valori e premere Invio-
+     A                                      .'
+     A                                      COLOR(BLU)
+     A                                  5  4'Filiale di origine . . . . .'
+     A            SSITE          3A  B  5 33
+     A  31                                  DSPATR(RI PC)
+     A            SSITENM       25A  O  5 38
+     A                                  6  4'Data di partenza . . . . . .'
+     A            SDEPDT        10A  B  6 33
+     A  32                                  DSPATR(RI PC)
+     A            SDOW          10A  O  6 45
+     A                                  6 57'(GG/MM/AAAA)'
+     A                                      COLOR(BLU)
+     A                                  7  4'Linea  . . . . . . . . . . .'
+     A            SLINE          7A  B  7 33
+     A  33                                  DSPATR(RI PC)
+     A            SLNDSC        30A  O  7 42
+     A                                  9  4'Cut-off Express  . . . . . :'
+     A            SCUTOF         5A  O  9 33
+     A                                 10  4'Partenza standard  . . . . :'
+     A            SSTDDP         5A  O 10 33
+     A                                 23  2'F3=Fine   F4=Richies.   F12=Annull-
+     A                                      a'
+     A                                      COLOR(BLU)
+     A*
+     A* SITESFL/SITECTL - F4 window: origin sites (STORIG = Y)
+     A          R SITESFL                   SFL
+     A            WSOPT          1A  B  4  2
+     A            WSSITE         3A  O  4  5
+     A            WSNAME        25A  O  4 10
+     A          R SITECTL                   SFLCTL(SITESFL)
+     A                                      SFLSIZ(0050)
+     A                                      SFLPAG(0012)
+     A                                      WINDOW(3 38 17 36)
+     A                                      OVERLAY
+     A                                      CA12(12 'Annulla')
+     A  61                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  62                                  SFLCLR
+     A  68                                  SFLEND
+     A                                  1  2'Filiali di origine'
+     A                                      DSPATR(HI)
+     A                                  2  2'1=Scegli   F12=Annulla'
+     A                                      COLOR(BLU)
+     A                                  3  2'Op Fil  Nome'
+     A                                      DSPATR(HI)
+     A*
+     A* LINESFL/LINECTL - F4 window: lines of the origin site
+     A          R LINESFL                   SFL
+     A            WLOPT          1A  B  4  2
+     A            WLLINE         7A  O  4  5
+     A            WLHUB          3A  O  4 13
+     A            WLHUBN        15A  O  4 17
+     A            WLCUT          5A  O  4 33
+     A            WLSTD          5A  O  4 39
+     A            WLDAYS         7A  O  4 45
+     A            WLRDY          3Y 0O  4 53
+     A                                      EDTCDE(3)
+     A          R LINECTL                   SFLCTL(LINESFL)
+     A                                      SFLSIZ(0050)
+     A                                      SFLPAG(0012)
+     A                                      WINDOW(3 20 17 57)
+     A                                      OVERLAY
+     A                                      CA12(12 'Annulla')
+     A  63                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  64                                  SFLCLR
+     A  68                                  SFLEND
+     A            WLTITL        50A  O  1  2
+     A                                      DSPATR(HI)
+     A                                  2  2'1=Scegli   F12=Annulla'
+     A                                      COLOR(BLU)
+     A                                  3  2'Op Linea   Hub Nome hub        Cut-
+     A                                      -o Part. LMMGVSD Pr.'
+     A                                      DSPATR(HI)
+     A*
+     A* POOLSFL/POOLCTL - shipment pool of the line and the draft load
+     A* Page-at-a-time subfile: the program pages (ROLLUP/ROLLDOWN).
+     A          R POOLSFL                   SFL
+     A            SIDX           3S 0H
+     A            SOPT           1A  B  9  2
+     A  55                                  DSPATR(RI PC)
+     A            SSHIP          9Y 0O  9  4
+     A  53                                  DSPATR(HI)
+     A            SSNDR          9A  O  9 14
+     A            SDEST          3A  O  9 24
+     A            SSVC           3A  O  9 28
+     A            SPLT           2Y 0O  9 32
+     A                                      EDTCDE(3)
+     A            SSTK           2Y 0O  9 35
+     A                                      EDTCDE(3)
+     A            SKG            5Y 0O  9 38
+     A                                      EDTWRD('  . 0 ')
+     A            SM3            5Y 2O  9 45
+     A                                      EDTWRD(' 0 ,  ')
+     A            SCL            4A  O  9 52
+     A            SUN            4A  O  9 57
+     A            SFLG           2A  O  9 62
+     A            SPROM          5A  O  9 65
+     A            SSTATO         9A  O  9 71
+     A  53                                  DSPATR(HI)
+     A  54                                  COLOR(RED)
+     A          R POOLCTL                   SFLCTL(POOLSFL)
+     A                                      SFLSIZ(0012)
+     A                                      SFLPAG(0012)
+     A                                      OVERLAY
+     A                                      CA03(03 'Fine')
+     A                                      CA05(05 'Aggiorna')
+     A                                      CF06(06 'Scegli semirimorchio')
+     A                                      CF09(09 'Carico automatico')
+     A                                      CF10(10 'Riepilogo')
+     A                                      CA12(12 'Annulla')
+     A                                      ROLLUP(25)
+     A                                      ROLLDOWN(26)
+     A  50                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  51                                  SFLCLR
+     A            PCSRR          4S 0H
+     A                                      SFLRCDNBR(CURSOR)
+     A                                  1  2'TLLOADR'
+     A                                      COLOR(BLU)
+     A                                  1 26'Costruzione carico di linea'
+     A                                      DSPATR(HI)
+     A            PCLOCK        16A  O  1 64
+     A                                  2  2'Linea:'
+     A            PLINE          7A  O  2  9
+     A                                      DSPATR(HI)
+     A            PLNDSC        30A  O  2 17
+     A                                  2 48'Partenza:'
+     A            PDEPDT        10A  O  2 58
+     A                                      DSPATR(HI)
+     A            PDOW          10A  O  2 69
+     A                                  3  2'Semirim.:'
+     A            PTRL           7A  O  3 12
+     A                                      DSPATR(HI)
+     A N80        PTRLD         21A  O  3 20
+     A  80                              3 20MSGCON(19 TLL0067 TLLOADM)
+     A                                  3 42'Cut-off Express:'
+     A            PCUTOF         5A  O  3 59
+     A                                  3 65'Spedizioni:'
+     A            PNSHP          3Y 0O  3 77
+     A                                      EDTCDE(3)
+     A                                  4  2'Pos. pallet'
+     A            PPOSU          3Y 0O  4 14
+     A                                      EDTCDE(3)
+     A  71                                  COLOR(RED)
+     A                                  4 18'/'
+     A            PPOSM          2Y 0O  4 20
+     A                                      EDTCDE(3)
+     A                                  4 24'Peso kg'
+     A            PKGU           7Y 0O  4 32
+     A                                      EDTWRD(' .   . 0 ')
+     A  72                                  COLOR(RED)
+     A                                  4 42'/'
+     A            PKGM           5Y 0O  4 44
+     A                                      EDTWRD('  . 0 ')
+     A                                  4 52'Vol. m3'
+     A            PM3U           5Y 2O  4 60
+     A                                      EDTWRD(' 0 ,  ')
+     A  73                                  COLOR(RED)
+     A                                  4 67'/'
+     A            PM3M           4Y 1O  4 69
+     A                                      EDTWRD(' 0 , ')
+     A                                  5  2'Punti ADR'
+     A            PPTS           5Y 0O  5 12
+     A                                      EDTWRD('  . 0 ')
+     A                                  5 19'/'
+     A            PPTSM          5Y 0O  5 21
+     A                                      EDTWRD('  . 0 ')
+     A                                  5 29'Veicolo ADR:'
+     A            PADRQ          2A  O  5 42
+     A  74                                  COLOR(RED)
+     A                                  5 46'Etichette:'
+     A            PLBL          23A  O  5 57
+     A                                  6  2'Immettere le opzioni e premere Inv-
+     A                                      io.'
+     A                                      COLOR(BLU)
+     A                                  7  2'1=Aggiungi al carico   4=Togli dal-
+     A                                       carico   5=Visualizza spedizione'
+     A                                      COLOR(BLU)
+     A                                  8  2'O Spediz.   Mittente  Dst Svc Pl S-
+     A                                      v     Kg     m3 ADR  ONU  HV Cons. -
+     A                                      Stato'
+     A                                      DSPATR(HI)
+     A*
+     A* POOLFTR - page position and function keys under the pool
+     A          R POOLFTR                   OVERLAY
+     A            PMORE          8A  O 21 72
+     A                                 23  2'F3=Fine  F5=Aggiorna  F6=Semirim. -
+     A                                       F9=Carico auto  F10=Riepilogo  F12-
+     A                                      =Annulla'
+     A                                      COLOR(BLU)
+     A*
+     A* NOROWS - empty pool: owns lines 9-20 so no old rows stay
+     A          R NOROWS                    OVERLAY
+     A                                 10  4MSGCON(35 TLL0060 TLLOADM)
+     A                                      DSPATR(HI)
+     A                                 20 79' '
+     A*
+     A* TRLSFL/TRLCTL - F6 window: free trailers at the origin
+     A          R TRLSFL                    SFL
+     A            WTOPT          1A  B  4  2
+     A            WTPLATE        7A  O  4  5
+     A            WTTYPE         2A  O  4 13
+     A            WTPLTS         2Y 0O  4 17
+     A                                      EDTCDE(3)
+     A            WTKG           5Y 0O  4 21
+     A                                      EDTWRD('  . 0 ')
+     A            WTM3           4Y 1O  4 28
+     A                                      EDTWRD(' 0 , ')
+     A            WTADR          2A  O  4 35
+     A            WTHACC         2A  O  4 40
+     A          R TRLCTL                    SFLCTL(TRLSFL)
+     A                                      SFLSIZ(0050)
+     A                                      SFLPAG(0012)
+     A                                      WINDOW(5 30 16 44)
+     A                                      OVERLAY
+     A                                      CA12(12 'Annulla')
+     A  65                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  66                                  SFLCLR
+     A  68                                  SFLEND
+     A            WTTITL        40A  O  1  2
+     A                                      DSPATR(HI)
+     A                                  2  2'1=Scegli   F12=Annulla'
+     A                                      COLOR(BLU)
+     A                                  3  2'Op Targa   Tp Pos  Kg     m3    AD-
+     A                                      R  HACCP'
+     A                                      DSPATR(HI)
+     A*
+     A* SHPDSP - option 5: display one shipment
+     A          R SHPDSP                    OVERLAY
+     A                                      CA03(03 'Fine')
+     A                                      CA12(12 'Annulla')
+     A                                  1  2'TLLOADR'
+     A                                      COLOR(BLU)
+     A                                  1 26'Visualizza spedizione'
+     A                                      DSPATR(HI)
+     A            XCLOCK        16A  O  1 64
+     A                                  3  2'Spedizione . . . . . . :'
+     A            XSHIP          9Y 0O  3 27
+     A                                      DSPATR(HI)
+     A                                  3 42'Stato  . . . . . . :'
+     A            XSTAT          1A  O  3 63
+     A            XSTATD        12A  O  3 65
+     A                                  4  2'Mittente . . . . . . . :'
+     A            XSNDR         30A  O  4 27
+     A                                  5  2'Destinatario . . . . . :'
+     A            XCNEE         30A  O  5 27
+     A                                  6  2'Città destinatario . . :'
+     A            XCCITY        30A  O  6 27
+     A                                  7  2'Merce  . . . . . . . . :'
+     A            XDESC         30A  O  7 27
+     A                                  8  2'Origine  . . . . . . . :'
+     A            XORIG          3A  O  8 27
+     A            XORIGN        25A  O  8 31
+     A                                  9  2'Filiale di destino . . :'
+     A            XDEST          3A  O  9 27
+     A            XDESTN        25A  O  9 31
+     A                                 10  2'Hub di instradamento . :'
+     A            XHUB           3A  O 10 27
+     A            XHUBN         25A  O 10 31
+     A                                 11  2'Servizio . . . . . . . :'
+     A            XSVC           3A  O 11 27
+     A            XSVCD         10A  O 11 31
+     A                                 12  2'Colli  . . . . . . . . :'
+     A            XCOLLI         4Y 0O 12 27
+     A                                      EDTCDE(3)
+     A                                 12 42'Peso kg  . . . . . :'
+     A            XKG            7Y 0O 12 63
+     A                                      EDTWRD(' .   . 0 ')
+     A                                 13  2'Pallet . . . . . . . . :'
+     A            XPLT           3Y 0O 13 27
+     A                                      EDTCDE(3)
+     A                                 13 42'Volume m3  . . . . :'
+     A            XM3            5Y 2O 13 63
+     A                                      EDTWRD(' 0 ,  ')
+     A                                 14  2'Pallet sovrapponibili  :'
+     A            XSTK           3Y 0O 14 27
+     A                                      EDTCDE(3)
+     A                                 14 42'Alimentare (HACCP) :'
+     A            XHACC          2A  O 14 63
+     A                                 15  2'Classe ADR . . . . . . :'
+     A            XCL            4A  O 15 27
+     A            XCLD          40A  O 15 32
+     A                                 16  2'Numero ONU . . . . . . :'
+     A            XUN            4A  O 16 27
+     A                                 16 42'Vino (Linea Verde) :'
+     A            XWINE          2A  O 16 63
+     A                                 17  2'Categoria trasporto  . :'
+     A            XTCAT          1A  O 17 27
+     A                                 17 42'Quantità ADR . . . :'
+     A            XADRQ          5Y 0O 17 63
+     A                                      EDTWRD('  . 0 ')
+     A                                 18  2'Punti ADR  . . . . . . :'
+     A            XPTS           7Y 0O 18 27
+     A                                      EDTWRD(' .   . 0 ')
+     A                                 18 42'Viaggio  . . . . . :'
+     A            XTRIP          7Y 0O 18 63
+     A                                      EDTCDE(3)
+     A                                 19  2'Data pronta  . . . . . :'
+     A            XRDY          10A  O 19 27
+     A                                 19 42'Consegna promessa  :'
+     A            XPROM         10A  O 19 63
+     A                                 20  2'Caricabile . . . . . . :'
+     A            XLOAD          2A  O 20 27
+     A                                      DSPATR(HI)
+     A            XRSN           9A  O 20 31
+     A                                      COLOR(RED)
+     A                                 20 42'Nel carico . . . . :'
+     A            XINDR          2A  O 20 63
+     A                                      DSPATR(HI)
+     A                                 22  2'Premere Invio per continuare.'
+     A                                      COLOR(BLU)
+     A                                 23  2'F3=Fine   F12=Annulla'
+     A                                      COLOR(BLU)
+     A*
+     A* REVIEW - F10 load review: floor plan, totals vs limits, rules
+     A          R REVIEW                    OVERLAY
+     A                                      CA03(03 'Fine')
+     A                                      CF10(10 'Conferma')
+     A                                      CF11(11 'Coppie vietate')
+     A                                      CA12(12 'Annulla')
+     A                                  1  2'TLLOADR'
+     A                                      COLOR(BLU)
+     A                                  1 26'Riepilogo carico'
+     A                                      DSPATR(HI)
+     A            VCLOCK        16A  O  1 64
+     A                                  2  2'Linea:'
+     A            VLINE          7A  O  2  9
+     A                                      DSPATR(HI)
+     A            VLNDSC        30A  O  2 17
+     A                                  2 48'Partenza:'
+     A            VDEPDT        10A  O  2 58
+     A                                      DSPATR(HI)
+     A            VDOW          10A  O  2 69
+     A                                  3  2'Semirim.:'
+     A            VTRL           7A  O  3 12
+     A                                      DSPATR(HI)
+     A            VTRLD         30A  O  3 20
+     A                                  3 52'ADR:'
+     A            VTADR          2A  O  3 57
+     A                                  3 61'HACCP:'
+     A            VTHACC         2A  O  3 68
+     A                                  5  2'Piano di carico (visto da sopra, c-
+     A                                      abina a sinistra)'
+     A                                      DSPATR(HI)
+     A            VBRD1         39A  O  6 10
+     A            VLAN1         39A  O  7 10
+     A                                  8  2'Cabina'
+     A            VLAN2         39A  O  8 10
+     A                                  8 51'Coda'
+     A            VLAN3         39A  O  9 10
+     A            VBRD2         39A  O 10 10
+     A                                 11  2'N=pallet singolo  S=pallet sovrapp-
+     A                                      osti  .=posto libero'
+     A                                      COLOR(BLU)
+     A  71                             11 58'Oltre:'
+     A                                      COLOR(RED)
+     A  71        VEXC           3Y 0O 11 65
+     A                                      EDTCDE(3)
+     A                                      COLOR(RED)
+     A  71                             11 69'posti'
+     A                                      COLOR(RED)
+     A                                 13  2'Controllo             Carico     L-
+     A                                      imite   Satur.%   Esito'
+     A                                      DSPATR(HI)
+     A                                 14  2'Posti pallet'
+     A            VPOSU          3Y 0O 14 28
+     A                                      EDTCDE(3)
+     A            VPOSM          2Y 0O 14 40
+     A                                      EDTCDE(3)
+     A            VPOSP          4Y 0O 14 47
+     A                                      EDTCDE(3)
+     A            VPOSE         10A  O 14 54
+     A  71                                  COLOR(RED)
+     A                                 15  2'Peso kg'
+     A            VKGU           7Y 0O 15 22
+     A                                      EDTWRD(' .   . 0 ')
+     A            VKGM           5Y 0O 15 36
+     A                                      EDTWRD('  . 0 ')
+     A            VKGP           4Y 0O 15 47
+     A                                      EDTCDE(3)
+     A            VKGE          10A  O 15 54
+     A  72                                  COLOR(RED)
+     A                                 16  2'Volume m3'
+     A            VM3U           5Y 2O 16 25
+     A                                      EDTWRD(' 0 ,  ')
+     A            VM3M           4Y 1O 16 37
+     A                                      EDTWRD(' 0 , ')
+     A            VM3P           4Y 0O 16 47
+     A                                      EDTCDE(3)
+     A            VM3E          10A  O 16 54
+     A  73                                  COLOR(RED)
+     A                                 17  2'Punti ADR (1.1.3.6)'
+     A            VPTS           7Y 0O 17 22
+     A                                      EDTWRD(' .   . 0 ')
+     A            VPTSM          5Y 0O 17 36
+     A                                      EDTWRD('  . 0 ')
+     A            VPTSP          4Y 0O 17 47
+     A                                      EDTCDE(3)
+     A            VPTSE         10A  O 17 54
+     A                                 18  2'Veicolo ADR richiesto'
+     A            VADRR          2A  O 18 29
+     A            VTADR2         2A  O 18 40
+     A            VADRE         10A  O 18 54
+     A  74                                  COLOR(RED)
+     A                                 19  2'Carico in comune'
+     A            VMIX          30A  O 19 22
+     A            VMIXE         10A  O 19 54
+     A  75                                  COLOR(RED)
+     A                                 20  2'Etichette:'
+     A            VLBL          60A  O 20 13
+     A                                 21  2'Spedizioni:'
+     A            VNSHP          3Y 0O 21 14
+     A                                      EDTCDE(3)
+     A                                 21 19'Pallet:'
+     A            VPLTS          4Y 0O 21 27
+     A                                      EDTCDE(3)
+     A                                 21 33'Alimentare (HACCP):'
+     A            VHACC          2A  O 21 53
+     A  78                             22  2MSGCON(57 TLL0061 TLLOADM)
+     A                                      DSPATR(HI)
+     A  79                             22  2MSGCON(60 TLL0062 TLLOADM)
+     A                                      COLOR(RED)
+     A  77                             22  2MSGCON(61 TLL0063 TLLOADM)
+     A                                      COLOR(RED)
+     A  81                             22  2MSGCON(63 TLL0064 TLLOADM)
+     A                                      COLOR(RED)
+     A  82                             22  2MSGCON(61 TLL0065 TLLOADM)
+     A                                      COLOR(RED)
+     A  83                             22  2MSGCON(66 TLL0066 TLLOADM)
+     A                                      COLOR(RED)
+     A                                 23  2'F3=Fine   F10=Conferma   F11=Coppi-
+     A                                      e vietate   F12=Annulla'
+     A                                      COLOR(BLU)
+     A*
+     A* PAIRSFL/PAIRCTL - F11 window: every prohibited pair of the load
+     A          R PAIRSFL                   SFL
+     A            WPL1           4A  O  4  2
+     A            WPL2           4A  O  4 12
+     A            WPRUL         11A  O  4 22
+     A          R PAIRCTL                   SFLCTL(PAIRSFL)
+     A                                      SFLSIZ(0050)
+     A                                      SFLPAG(0012)
+     A                                      WINDOW(4 22 17 36)
+     A                                      OVERLAY
+     A                                      CA12(12 'Annulla')
+     A  84                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  85                                  SFLCLR
+     A  68                                  SFLEND
+     A                                  1  2'Coppie vietate nel carico'
+     A                                      DSPATR(HI)
+     A                                  2  2'Invio o F12=Torna al riepilogo'
+     A                                      COLOR(BLU)
+     A                                  3  2'Etich. A  Etich. B  Regola'
+     A                                      DSPATR(HI)
+     A*
+     A* MSGSFL/MSGCTL - program message queue on line 24
+     A          R MSGSFL                    SFL
+     A                                      SFLMSGRCD(24)
+     A            MSGKEY
+     A                                      SFLMSGKEY
+     A            MSGPGMQ
+     A                                      SFLPGMQ(10)
+     A          R MSGCTL                    SFLCTL(MSGSFL)
+     A                                      OVERLAY
+     A N41 40                               SFLDSP
+     A  41                                  SFLCLR
+     A N41 40                               SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A*
+     A* MSGCLR - blank line 24 when there is no message to show
+     A          R MSGCLR                    OVERLAY
+     A            MSGBLK        78A  O 24  2

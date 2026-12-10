@@ -1,0 +1,85 @@
+{
+ "id": "DB-E06",
+ "title": "Option 4 on the saved 1000056 gives D0060's extension back: TLD0026 names D0060, count 0",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 4.1 step 3 give-back, driver 2 share TPDRVM DIV 2",
+  "TLD0021",
+  "TLD0026",
+  "TLDEPTR-SPEC 4.1 step 5 TLD0026 per driver given back",
+  "TLDEPTR-SPEC 3.2 list order after the save",
+  "dictionary Scheduling a trip: Unschedule",
+  "dictionary Scheduling a trip: Daily driving limit",
+  "dictionary Scheduling a trip: Double crew"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000056",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "GD491LC D0055 D0060",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0060&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "17": "   Pause . . . :     0 min   Traghetto:     0 min   Durata:    114 min",
+     "18": "   Arrivo previsto . . . . : 04/12/2026 21:54 venerdì",
+     "22": "   Turni: 57(1) 57(2)",
+     "20": "   Autista 1:    57       0        57    0/2          Entro il limite",
+     "21": "   Autista 2:    57     495       552    0/2          Con estensione 10 h",
+     "24": " Programmazione valida: arrivo 04/12/2026 21:54. F10=Conferma per salvare.    +"
+    }
+   }
+  },
+  {
+   "label": "F10",
+   "post": "0=20%3A00&1=GD491LC&2=D0055&3=D0060&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000056 programmato: parte 04/12/2026 20:00 arriva 04/12/2026 21:54."
+   }
+  },
+  {
+   "label": "4 on 1000056",
+   "post": "2=4&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Viaggio 1000056: programmazione annullata, torna confermato (C).             +"
+    }
+   }
+  },
+  {
+   "label": "Page Down on line 24: D0060's extension given back",
+   "post": "crow=24&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD",
+    "rows": {
+     "24": " Autista D0060: restituita l'estensione 10 h (viaggio 1000056), usate 0 di 2."
+    },
+    "error": ""
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

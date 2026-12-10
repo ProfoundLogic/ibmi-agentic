@@ -1,0 +1,65 @@
+{
+ "id": "LB-F04",
+ "title": "F5 when the line was deleted: back to the header (TLL0008)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 6 step 3",
+  "TLL0008"
+ ],
+ "archetypes": [
+  "MI1-PD1 deleted while the pool is open"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter MI1 MI1-PD1",
+   "post": "0=MI1&2=MI1-PD1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "delete line MI1-PD1",
+   "sql": [
+    "DELETE FROM @@LIB@@.TLLINE WHERE LNLINE = 'MI1-PD1'"
+   ]
+  },
+  {
+   "label": "F5",
+   "post": "crow=9&ccol=2&aid=53",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "La linea MI1-PD1 non esiste.",
+    "cursor": [
+     7,
+     33
+    ],
+    "fields": [
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

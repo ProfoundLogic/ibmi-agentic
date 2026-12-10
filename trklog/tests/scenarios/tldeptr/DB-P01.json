@@ -1,0 +1,184 @@
+{
+ "id": "DB-P01",
+ "title": "Departure-time prompt on 1000061: 12 quarter hours, standard departure, wrong option, F12, select 22:15",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 7.4 departure-time prompt",
+  "TLD0201",
+  "TLDEPTR-SPEC 5.2 F4 clears the result",
+  "TLDEPTR-SPEC 12 F4 on the departure, 1000061",
+  "dictionary Scheduling a trip: Departure",
+  "dictionary TLLINE - Linehaul line"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "F4 on the departure",
+   "post": "0=22%3A00&1=&2=&3=&crow=11&ccol=30&aid=52",
+   "expect": {
+    "screen": "TIMEWIN",
+    "layers": 2,
+    "row_contains": [
+     [
+      3,
+      "Selezione ora di partenza - viaggio 1000061"
+     ],
+     [
+      4,
+      "Durata 238 min, 1 autista  Cut-off 21:00"
+     ],
+     [
+      5,
+      "Fine"
+     ],
+     [
+      7,
+      "21:00  05/12/2026 00:58"
+     ],
+     [
+      8,
+      "21:15  05/12/2026 01:13"
+     ],
+     [
+      9,
+      "21:30  05/12/2026 01:28"
+     ],
+     [
+      10,
+      "21:45  05/12/2026 01:43"
+     ],
+     [
+      11,
+      "22:00  05/12/2026 01:58  Partenza standard"
+     ],
+     [
+      12,
+      "22:15  05/12/2026 02:13"
+     ],
+     [
+      13,
+      "22:30  05/12/2026 02:28"
+     ],
+     [
+      14,
+      "22:45  05/12/2026 02:43"
+     ],
+     [
+      15,
+      "23:00  05/12/2026 02:58"
+     ],
+     [
+      16,
+      "23:15  05/12/2026 03:13"
+     ],
+     [
+      17,
+      "23:30  05/12/2026 03:28"
+     ],
+     [
+      18,
+      "23:45  05/12/2026 03:43"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "x on 21:00",
+   "post": "0=x&crow=7&ccol=14&aid=241",
+   "expect": {
+    "screen": "TIMEWIN",
+    "row_contains": [
+     [
+      0,
+      "Opzione non valida: usare 1=Seleziona."
+     ],
+     [
+      7,
+      "21:00  05/12/2026 00:58"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F12 keeps 22:00",
+   "post": "crow=7&ccol=14&aid=60",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1,
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "22:00"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F4 again",
+   "post": "0=22%3A00&1=&2=&3=&crow=11&ccol=30&aid=52",
+   "expect": {
+    "screen": "TIMEWIN"
+   }
+  },
+  {
+   "label": "1 on 22:15",
+   "post": "5=1&crow=12&ccol=14&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "layers": 1,
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "22:15"
+     },
+     {
+      "row": 17,
+      "col": 61,
+      "cat": {
+       "nondisplay": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

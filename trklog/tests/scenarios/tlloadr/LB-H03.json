@@ -1,0 +1,131 @@
+{
+ "id": "LB-H03",
+ "title": "Site blank (TLL0001); lower-case codes folded; line blank (TLL0007)",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.1 checks 1 and 7",
+  "1.3 cursor/RI after an error",
+  "14 lower case folded by the program",
+  "TLL0001",
+  "TLL0007"
+ ],
+ "archetypes": [],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter, nothing typed",
+   "post": "crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Immettere la filiale di origine.",
+    "cursor": [
+     5,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 6,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "label": "site mi1 (lower case), line blank",
+   "post": "0=mi1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "Immettere la linea.",
+    "cursor": [
+     7,
+     33
+    ],
+    "fields": [
+     {
+      "row": 5,
+      "col": 33,
+      "data": "MI1",
+      "cat": {
+       "reverse": false
+      }
+     },
+     {
+      "row": 5,
+      "col": 38,
+      "data": "Carpiano"
+     },
+     {
+      "row": 6,
+      "col": 45,
+      "data": "venerdì"
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 6,
+      "col": 33,
+      "cat": {
+       "reverse": false
+      }
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "line mi1-rm1 (lower case)",
+   "post": "2=mi1-rm1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "",
+    "row_contains": [
+     [
+      2,
+      "Linea: MI1-RM1 Carpiano - Roma"
+     ],
+     [
+      2,
+      "Partenza: 04/12/2026 venerdì"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

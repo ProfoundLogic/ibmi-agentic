@@ -1,0 +1,102 @@
+{
+ "id": "LB-H11",
+ "title": "Line not running on the weekday (TLL0010); Saturday line opens",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 2.1 check 10 and the weekday formula",
+  "TLL0010 &2 weekday",
+  "dictionary TLLINE.LNDAYS; four lines run on Saturday"
+ ],
+ "archetypes": [
+  "MI1-RM1 LNDAYS YYYYYYN",
+  "MI1-AL1 LNDAYS YYYYYNN"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "MI1-RM1 on Sunday 06/12/2026",
+   "post": "0=MI1&1=06%2F12%2F2026&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La linea MI1-RM1 non parte di domenica.",
+    "cursor": [
+     7,
+     33
+    ],
+    "fields": [
+     {
+      "row": 6,
+      "col": 45,
+      "data": "domenica"
+     },
+     {
+      "row": 7,
+      "col": 33,
+      "cat": {
+       "reverse": true
+      }
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Carpiano - Roma"
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "MI1-AL1 on Saturday 05/12/2026",
+   "post": "0=MI1&1=05%2F12%2F2026&2=MI1-AL1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "msg": "La linea MI1-AL1 non parte di sabato.",
+    "cursor": [
+     7,
+     33
+    ],
+    "fields": [
+     {
+      "row": 6,
+      "col": 45,
+      "data": "sabato"
+     },
+     {
+      "row": 7,
+      "col": 42,
+      "data": "Carpiano - Tortona"
+     }
+    ],
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "MI1-RM1 on Saturday",
+   "post": "0=MI1&1=05%2F12%2F2026&2=MI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL",
+    "msg": "",
+    "row_contains": [
+     [
+      2,
+      "Partenza: 05/12/2026 sabato"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}

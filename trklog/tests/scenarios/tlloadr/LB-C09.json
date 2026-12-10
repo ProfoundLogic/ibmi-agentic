@@ -1,0 +1,174 @@
+{
+ "id": "LB-C09",
+ "title": "Trailer flag removed then restored: TLL0045, TLL0049, confirmed",
+ "program": "TLLOADR",
+ "covers": [
+  "TLLOADR-SPEC 10.1 a refused confirm is never final",
+  "9.1 row 18 Non ADR",
+  "TLL0045",
+  "TLL0049",
+  "TLL0012"
+ ],
+ "archetypes": [
+  "XC119HY made ADR by setup",
+  "261200867 category 0"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLTRLR SET TVADR = 'Y' WHERE TVPLATE = 'XC119HY'"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLLOADR",
+   "start": true,
+   "expect": {
+    "screen": "SELHDR"
+   }
+  },
+  {
+   "label": "Enter FI1 FI1-RM1",
+   "post": "0=FI1&2=FI1-RM1&crow=5&ccol=33&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F6 trailer window",
+   "post": "crow=9&ccol=2&aid=54",
+   "expect": {
+    "screen": "TRLWIN",
+    "layers": 2
+   }
+  },
+  {
+   "label": "1 on XC119HY",
+   "post": "0=1&crow=9&ccol=32&aid=241",
+   "expect": {
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "1 on 261200867 (category 0)",
+   "post": "0=1&crow=9&ccol=2&aid=241",
+   "expect": {
+    "msg": "Opzioni eseguite: 1 spedizioni aggiunte, 0 tolte dal carico.",
+    "screen": "POOL"
+   }
+  },
+  {
+   "label": "F10",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "row_contains": [
+     [
+      18,
+      "Sì         Sì            OK"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "XC119HY not ADR",
+   "sql": [
+    "UPDATE @@LIB@@.TLTRLR SET TVADR = 'N' WHERE TVPLATE = 'XC119HY'"
+   ]
+  },
+  {
+   "label": "F10: rule broken",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico non rispetta le regole: impossibile confermare.",
+    "row_contains": [
+     [
+      18,
+      "Sì         No            Non ADR"
+     ]
+    ],
+    "fields": [
+     {
+      "row": 18,
+      "col": 54,
+      "data": "Non ADR",
+      "cat": {
+       "colour": "red"
+      }
+     }
+    ],
+    "rows": {
+     "22": " Il carico non rispetta le regole: non può essere confermato."
+    }
+   }
+  },
+  {
+   "label": "XC119HY ADR again",
+   "sql": [
+    "UPDATE @@LIB@@.TLTRLR SET TVADR = 'Y' WHERE TVPLATE = 'XC119HY'"
+   ]
+  },
+  {
+   "label": "F10: changed",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "REVIEW",
+    "msg": "Il carico è cambiato nel frattempo: controllare e premere di nuovo F10.",
+    "row_contains": [
+     [
+      18,
+      "Sì         Sì            OK"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "F10 confirm",
+   "post": "crow=1&ccol=1&aid=58",
+   "expect": {
+    "screen": "SELHDR",
+    "msg": "Viaggio 1000071 confermato: 1 spedizioni sul semirimorchio XC119HY."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    0
+   ],
+   "TLTRPL": [
+    1,
+    0
+   ],
+   "TLSHIP": [
+    1,
+    1
+   ],
+   "TLCTL": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000071
+    },
+    "values": {
+     "TPADR": "Y",
+     "TPTRLR": "XC119HY"
+    }
+   }
+  ]
+ }
+}

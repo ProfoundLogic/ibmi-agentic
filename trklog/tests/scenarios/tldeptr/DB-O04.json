@@ -1,0 +1,108 @@
+{
+ "id": "DB-O04",
+ "title": "Thursday departed trip 1000037: options 2, 4, 7 refused, 9 arrives",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 3.8 status checks",
+  "TLDEPTR-SPEC 4.3 option 9 (no date check)",
+  "TLD0005",
+  "TLD0006",
+  "TLD0007",
+  "TLD0023",
+  "dictionary Status life cycles",
+  "dictionary Scheduling a trip: Arrive"
+ ],
+ "archetypes": [
+  "1000037 CT1-MI1 Departed Thursday"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F7",
+   "post": "crow=1&ccol=1&aid=55",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "Page Down",
+   "post": "crow=9&ccol=2&aid=245",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000037",
+   "post": "4=2&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000037 in stato D: si programma solo un viaggio confermato (C)."
+   }
+  },
+  {
+   "label": "4 on 1000037",
+   "post": "4=4&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000037 in stato D: si annulla solo un viaggio programmato (S)."
+   }
+  },
+  {
+   "label": "7 on 1000037",
+   "post": "4=7&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000037 in stato D: può partire solo un viaggio programmato (S)."
+   }
+  },
+  {
+   "label": "9 on 1000037",
+   "post": "4=9&crow=13&ccol=2&aid=241",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000037 arrivato all'hub: 13 spedizioni arrivate.",
+    "rows": {
+     "9": "    1000028 BG1-RM1 A XA066XD  GA774JG  D0022 D0023     HACCP Roma",
+     "10": " Arrivato    20:30 04/12/2026 05:39 .........===================...."
+    }
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLSHIP": [
+    13,
+    13
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000037
+    },
+    "values": {
+     "TPSTAT": "A"
+    }
+   }
+  ]
+ }
+}

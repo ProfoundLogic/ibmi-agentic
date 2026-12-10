@@ -1,0 +1,498 @@
+     A* ------------------------------------------------------------
+     A* TLDEPTD - Quadro partenze (Departure Schedule Board)
+     A* Display file of program TLDEPTR. Italian screens, 24 x 80.
+     A* Contract: trklog/docs/TLDEPTR-SPEC.md (every row/column below
+     A* is documented there).
+     A* ------------------------------------------------------------
+     A                                      DSPSIZ(24 80 *DS3)
+     A                                      PRINT
+     A*
+     A* CLRSCR - written without OVERLAY to clear the screen (and any
+     A* window) before a full screen is drawn.
+     A          R CLRSCR
+     A            CLRFIL         1A  O  1 79
+     A*
+     A* Message subfile (program message queue of TLDEPTR) on line 24
+     A          R MSGSFL                    SFL
+     A                                      SFLMSGRCD(24)
+     A            MSGKEY                    SFLMSGKEY
+     A            MSPGMQ                    SFLPGMQ(10)
+     A          R MSGCTL                    SFLCTL(MSGSFL)
+     A                                      OVERLAY
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A                                      SFLINZ
+     A N98                                  SFLEND
+     A                                      SFLSIZ(0002)
+     A                                      SFLPAG(0001)
+     A            MSPGMQ                    SFLPGMQ(10)
+     A* MSGCLR - blanks line 24 when there is no message
+     A          R MSGCLR                    OVERLAY
+     A            MSGBLK        78A  O 24  2
+     A*
+     A* Board: BRDSFL (2 lines per trip, 6 trips per page, rows 9-20),
+     A* BRDCTL (rows 1-8), BRDFTR (rows 21-23), BRDNONE (empty list)
+     A          R BRDSFL                    SFL
+     A  34                                  SFLNXTCHG
+     A            BOPT           1A  B  9  2
+     A  33                                  DSPATR(RI)
+     A  35                                  DSPATR(PC)
+     A            BTRP           7S 0O  9  5
+     A            BLIN           7A  O  9 13
+     A            BSTA           1A  O  9 21
+     A            BTRL           7A  O  9 23
+     A            BTRC           7A  O  9 32
+     A            BDR1           5A  O  9 41
+     A            BDR2           5A  O  9 47
+     A            BADR           3A  O  9 53COLOR(RED)
+     A            BHAC           5A  O  9 57COLOR(PNK)
+     A            BHUB          17A  O  9 63
+     A            BSTL          11A  O 10  2COLOR(BLU)
+     A            BDEP           5A  O 10 14
+     A            BETA          16A  O 10 20
+     A            BBAR          32A  O 10 37COLOR(YLW)
+     A            BFRY           9A  O 10 70COLOR(TRQ)
+     A          R BRDCTL                    SFLCTL(BRDSFL)
+     A                                      SFLSIZ(0006)
+     A                                      SFLPAG(0006)
+     A                                      OVERLAY
+     A                                      CA03(03)
+     A                                      CF04(04)
+     A                                      CA05(05)
+     A                                      CA07(07)
+     A                                      CA08(08)
+     A                                      CA11(11)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      RTNCSRLOC(*RECNAME &HRCD &HFLD)
+     A  21                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  22                                  SFLCLR
+     A            HRCD          10A  H
+     A            HFLD          10A  H
+     A                                  1  2'TLDEPTR'
+     A                                      COLOR(BLU)
+     A                                  1 30'Quadro partenze linee'
+     A                                      DSPATR(HI)
+     A            HBDAT         10A  O  1 64COLOR(BLU)
+     A            HBTIM          5A  O  1 75COLOR(BLU)
+     A                                  2  2'Sede origine  . . :'
+     A            HSITE          3A  B  2 22
+     A  31                                  DSPATR(RI)
+     A  31                                  DSPATR(PC)
+     A            HSNAM         25A  O  2 26
+     A                                  2 53'Vista:'
+     A            HVIEW         20A  O  2 60COLOR(WHT)
+     A                                  3  2'Data partenza . . :'
+     A            HDAT          10A  B  3 22
+     A  32                                  DSPATR(RI)
+     A  32                                  DSPATR(PC)
+     A            HWDAY          9A  O  3 33
+     A                                  3 53'Viaggi:'
+     A            HCNT           7Y 0O  3 61EDTWRD(' .   . 0 ')
+     A                                  4  2'Immettere le opzioni e premere Inv-
+     A                                      io.'
+     A                                      COLOR(BLU)
+     A                                  5  4'2=Programma  4=Annulla programmazi-
+     A                                      one  5=Dettaglio viaggio  7=Partito'
+     A                                      COLOR(BLU)
+     A                                  6  4'9=Arrivato'
+     A                                      COLOR(BLU)
+     A                                  6 28'Divieti:'
+     A            HBAN          32A  O  6 37COLOR(RED)
+     A                                  7  2'Op Viaggio Linea   S Semirim. Trat-
+     A                                      tore Aut.1 Aut.2 ADR HACCP Hub dest-
+     A                                      inazione'
+     A                                      DSPATR(HI)
+     A                                  8  2'Stato       Part. Arrivo previsto -
+     A                                       16  18  20  22  00  02  04  06   N-
+     A                                      ote'
+     A                                      DSPATR(HI)
+     A          R BRDFTR                    OVERLAY
+     A            HMORE          8A  O 21 72
+     A                                 22  2'F3=Fine  F4=Richies.  F5=Aggiorna -
+     A                                       F7=Giorno prec.  F8=Giorno succ.'
+     A                                      COLOR(BLU)
+     A            HF11          22A  O 23  2COLOR(BLU)
+     A                                 23 26'F12=Annulla'
+     A                                      COLOR(BLU)
+     A          R BRDNONE                   OVERLAY
+     A                                  9  4'(Nessun viaggio da visualizzare pe-
+     A                                      r la sede, la data e la vista scelt-
+     A                                      e.)'
+     A            NONFIL         1A  O 20 79
+     A*
+     A* SCHREC - Programmazione viaggio (option 2), full screen
+     A          R SCHREC                    OVERLAY
+     A                                      CA03(03)
+     A                                      CF04(04)
+     A                                      CF10(10)
+     A                                      CA12(12)
+     A                                      RTNCSRLOC(*RECNAME &SCRCD &SCFLD)
+     A            SCRCD         10A  H
+     A            SCFLD         10A  H
+     A                                  1  2'TLDEPTR'
+     A                                      COLOR(BLU)
+     A                                  1 30'Programmazione viaggio'
+     A                                      DSPATR(HI)
+     A            HBDAT         10A  O  1 64COLOR(BLU)
+     A            HBTIM          5A  O  1 75COLOR(BLU)
+     A                                  3  2'Viaggio . . . . . :'
+     A            SCTRIP         7S 0O  3 22DSPATR(HI)
+     A                                  3 34'Stato:'
+     A            SCSTA          1A  O  3 41
+     A            SCSTL         11A  O  3 43
+     A                                  4  2'Linea . . . . . . :'
+     A            SCLINE         7A  O  4 22
+     A            SCLDS         40A  O  4 30
+     A                                  5  2'Data partenza . . :'
+     A            SCDATE        10A  O  5 22
+     A            SCWDAY         9A  O  5 33
+     A                                  5 45'ADR richiesto:'
+     A            SCADR          2A  O  5 60
+     A                                  5 64'HACCP:'
+     A            SCHAC          2A  O  5 71
+     A                                  6  2'Distanza / guida  :'
+     A            SCKM           5Y 0O  6 22EDTWRD('  . 0 ')
+     A                                  6 29'km'
+     A            SCDRVM         5Y 0O  6 32EDTWRD('  . 0 ')
+     A                                  6 39'min di guida'
+     A                                  7  2'Cut-off . . . . . :'
+     A            SCCUT          5A  O  7 22
+     A                                  7 30'Partenza standard:'
+     A            SCSTD          5A  O  7 49
+     A                                  8  2'Traghetto . . . . :'
+     A            SCFRT         45A  O  8 22
+     A                                  9  2'Semirimorchio . . :'
+     A            SCTRLR         7A  O  9 22
+     A            SCSHPS         3Y 0O  9 30EDTCDE(3)
+     A                                  9 34'sped.'
+     A            SCPLTP         3Y 0O  9 40EDTCDE(3)
+     A                                  9 44'pos.'
+     A            SCKG           7Y 0O  9 49EDTWRD(' .   . 0 ')
+     A                                  9 59'kg'
+     A            SCADRP         5Y 0O  9 62EDTWRD('  . 0 ')
+     A                                  9 69'punti ADR'
+     A                                 11  2'Partenza (HH:MM) . . . . .'
+     A            SCDEP          5A  B 11 30
+     A  41                                  DSPATR(RI)
+     A  41                                  DSPATR(PC)
+     A                                 12  2'Trattore . . . . . . . . .'
+     A            SCTRAC         7A  B 12 30
+     A  42                                  DSPATR(RI)
+     A  42                                  DSPATR(PC)
+     A            SCTRN         38A  O 12 40
+     A                                 13  2'Autista 1  . . . . . . . .'
+     A            SCDR1          5A  B 13 30
+     A  43                                  DSPATR(RI)
+     A  43                                  DSPATR(PC)
+     A            SCD1N         38A  O 13 40
+     A                                 14  2'Autista 2  . . . . . . . .'
+     A            SCDR2          5A  B 14 30
+     A  44                                  DSPATR(RI)
+     A  44                                  DSPATR(PC)
+     A            SCD2N         38A  O 14 40
+     A                                 16  2'Esito del calcolo (Invio)'
+     A                                      DSPATR(HI)
+     A                                 17  4'Pause . . . :'
+     A            SCBRK          4Y 0O 17 18EDTWRD(' . 0 ')
+     A N60                                  DSPATR(ND)
+     A                                 17 24'min   Traghetto:'
+     A            SCFRY          4Y 0O 17 41EDTWRD(' . 0 ')
+     A N60                                  DSPATR(ND)
+     A                                 17 47'min   Durata:'
+     A            SCDUR          5Y 0O 17 61EDTWRD('  . 0 ')
+     A N60                                  DSPATR(ND)
+     A                                 17 68'min'
+     A                                 18  4'Arrivo previsto . . . . :'
+     A            SCETD         10A  O 18 30DSPATR(HI)
+     A            SCETT          5A  O 18 41DSPATR(HI)
+     A            SCEWD          9A  O 18 47
+     A                                 19 16'Quota   Già oggi  Totale  Est.sett-
+     A                                      .    Esito'
+     A                                      DSPATR(HI)
+     A                                 20  4'Autista 1:'
+     A            R1SH           4Y 0O 20 15EDTWRD(' . 0 ')
+     A N61                                  DSPATR(ND)
+     A            R1DM           4Y 0O 20 23EDTWRD(' . 0 ')
+     A N61                                  DSPATR(ND)
+     A            R1TT           4Y 0O 20 33EDTWRD(' . 0 ')
+     A N61                                  DSPATR(ND)
+     A            R1EX           3A  O 20 42
+     A            R1ES          20A  O 20 55
+     A                                 21  4'Autista 2:'
+     A            R2SH           4Y 0O 21 15EDTWRD(' . 0 ')
+     A N62                                  DSPATR(ND)
+     A            R2DM           4Y 0O 21 23EDTWRD(' . 0 ')
+     A N62                                  DSPATR(ND)
+     A            R2TT           4Y 0O 21 33EDTWRD(' . 0 ')
+     A N62                                  DSPATR(ND)
+     A            R2EX           3A  O 21 42
+     A            R2ES          20A  O 21 55
+     A                                 22  4'Turni:'
+     A            SCSTN         66A  O 22 11
+     A                                 23  2'F3=Fine  F4=Richies.  F10=Conferma-
+     A                                        F12=Annulla'
+     A                                      COLOR(BLU)
+     A*
+     A* Trip detail (option 5): DETSFL (rows 15-21), DETCTL (rows 1-14),
+     A* DETFTR (rows 22-23), DETNONE (no shipments)
+     A          R DETSFL                    SFL
+     A            DSSHIP         9S 0O 15  2
+     A            DSCNE         18A  O 15 12
+     A            DSCIT         13A  O 15 31
+     A            DSDST          3A  O 15 45
+     A            DSSVC          3A  O 15 49
+     A            DSPLT          3Y 0O 15 53EDTCDE(3)
+     A            DSKG           7Y 0O 15 57EDTWRD(' .   . 0 ')
+     A            DSPRM         10A  O 15 67
+     A            DSLAT          2A  O 15 78COLOR(RED)
+     A          R DETCTL                    SFLCTL(DETSFL)
+     A                                      SFLSIZ(0007)
+     A                                      SFLPAG(0007)
+     A                                      OVERLAY
+     A                                      CA03(03)
+     A                                      CA09(09)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A  23                                  SFLDSP
+     A                                      SFLDSPCTL
+     A  24                                  SFLCLR
+     A                                  1  2'TLDEPTR'
+     A                                      COLOR(BLU)
+     A                                  1 30'Dettaglio viaggio'
+     A                                      DSPATR(HI)
+     A            HBDAT         10A  O  1 64COLOR(BLU)
+     A            HBTIM          5A  O  1 75COLOR(BLU)
+     A                                  2  2'Viaggio:'
+     A            DTTRIP         7S 0O  2 12DSPATR(HI)
+     A                                  2 21'Data:'
+     A            DTDATE        10A  O  2 27
+     A            DTWDAY         9A  O  2 38
+     A                                  2 49'Stato:'
+     A            DTSTA          1A  O  2 56
+     A            DTSTL         11A  O  2 58
+     A                                  3  2'Linea:'
+     A            DTLINE         7A  O  3 12
+     A            DTLDS         40A  O  3 21
+     A                                  3 63'Cut-off'
+     A            DTCUT          5A  O  3 71
+     A                                  4  2'Distanza:'
+     A            DTKM           5Y 0O  4 12EDTWRD('  . 0 ')
+     A                                  4 19'km  Guida:'
+     A            DTDRVM         5Y 0O  4 30EDTWRD('  . 0 ')
+     A                                  4 37'min  Pause:'
+     A            DTBRK          4Y 0O  4 49EDTWRD(' . 0 ')
+     A                                  4 55'min  Traghetto:'
+     A            DTFRYM         4Y 0O  4 71EDTWRD(' . 0 ')
+     A                                  4 77'min'
+     A                                  5  2'Traghetto:'
+     A            DTFRT         30A  O  5 13
+     A                                  5 46'Partenza standard:'
+     A            DTSTD          5A  O  5 65
+     A                                  6  2'Partenza:'
+     A            DTDPD         10A  O  6 12DSPATR(HI)
+     A            DTDPT          5A  O  6 23DSPATR(HI)
+     A                                  6 30'Arrivo previsto:'
+     A            DTETD         10A  O  6 47DSPATR(HI)
+     A            DTETT          5A  O  6 58DSPATR(HI)
+     A            DTPRJ         14A  O  6 65COLOR(BLU)
+     A                                  7  2'Trattore:'
+     A            DTTRAC         7A  O  7 12
+     A            DTTRMK        25A  O  7 20
+     A            DTTRAD         3A  O  7 46COLOR(RED)
+     A                                  8  2'Autista 1:'
+     A            DTDR1          5A  O  8 13
+     A            DTD1N         28A  O  8 19
+     A                                  8 49'Quota'
+     A            DTSH1          4Y 0O  8 55EDTWRD(' . 0 ')
+     A N63                                  DSPATR(ND)
+     A                                  8 61'Tot.giorno'
+     A            DTTT1          4Y 0O  8 72EDTWRD(' . 0 ')
+     A N63                                  DSPATR(ND)
+     A                                  9  2'Autista 2:'
+     A            DTDR2          5A  O  9 13
+     A            DTD2N         28A  O  9 19
+     A                                  9 49'Quota'
+     A            DTSH2          4Y 0O  9 55EDTWRD(' . 0 ')
+     A N64                                  DSPATR(ND)
+     A                                  9 61'Tot.giorno'
+     A            DTTT2          4Y 0O  9 72EDTWRD(' . 0 ')
+     A N64                                  DSPATR(ND)
+     A                                 10  2'Semirim.:'
+     A            DTTRLR         7A  O 10 12
+     A            DTTVT          2A  O 10 20
+     A            DTTVP          2Y 0O 10 24EDTCDE(3)
+     A                                 10 27'pos.'
+     A            DTTVK          5Y 0O 10 32EDTWRD('  . 0 ')
+     A                                 10 39'kg'
+     A            DTTVM          4Y 1O 10 42EDTWRD(' 0 , ')
+     A                                 10 48'm3'
+     A            DTTVA          3A  O 10 52COLOR(RED)
+     A            DTTVH          5A  O 10 56COLOR(PNK)
+     A                                 11  2'Carico:'
+     A            DTSHPS         3Y 0O 11 10EDTCDE(3)
+     A                                 11 14'sped.'
+     A            DTPLTP         3Y 0O 11 20EDTCDE(3)
+     A                                 11 24'pos.'
+     A            DTKG           7Y 0O 11 29EDTWRD(' .   . 0 ')
+     A                                 11 39'kg'
+     A            DTM3           5Y 2O 11 42EDTWRD(' 0 ,  ')
+     A                                 11 49'm3'
+     A            DTADRP         5Y 0O 11 52EDTWRD('  . 0 ')
+     A                                 11 59'pt ADR'
+     A            DTFLG         13A  O 11 66COLOR(RED)
+     A                                 12  2'Divieti:'
+     A            DTBAN1        68A  O 12 11
+     A            DTBANX         8A  O 13  2COLOR(BLU)
+     A            DTBAN2        68A  O 13 11
+     A                                 14  2'Spediz.   Destinatario       Città-
+     A                                               Dst Svc Pal        Kg Prom-
+     A                                      essa Rit.'
+     A                                      DSPATR(HI)
+     A          R DETFTR                    OVERLAY
+     A            DTMORE         8A  O 22 72
+     A                                 23  2'F3=Fine  F9=Divieti  F12=Annulla'
+     A                                      COLOR(BLU)
+     A          R DETNONE                   OVERLAY
+     A                                 15  2'(Nessuna spedizione sul viaggio.)'
+     A            DNOFIL         1A  O 21 79
+     A*
+     A* Prompt windows (F4). The window message line (last line) is
+     A* reserved for SFLMSGID.
+     A* STPSFL/STPCTL - Selezione sede origine
+     A          R STPSFL                    SFL
+     A            PSOPT          1A  B  4  2
+     A            PSSITE         3A  O  4  5
+     A            PSNAME        25A  O  4 10
+     A          R STPCTL                    SFLCTL(STPSFL)
+     A                                      SFLSIZ(0010)
+     A                                      SFLPAG(0010)
+     A                                      WINDOW(4 20 14 40)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A  28                                  SFLCLR
+     A  51                                  SFLMSGID(TLD0201 *LIBL/TLDEPTM 51)
+     A                                  1  2'Selezione sede origine'
+     A                                      DSPATR(HI)
+     A                                  2  2'1=Seleziona   F12=Annulla'
+     A                                      COLOR(BLU)
+     A                                  3  2'Op Sede Nome'
+     A                                      DSPATR(HI)
+     A            PSMORE         8A  O  3 31
+     A* TRPSFL/TRPCTL - Selezione trattore (2 lines per tractor)
+     A          R TRPSFL                    SFL
+     A            PTOPT          1A  B  6  2
+     A            PTPLT          7A  O  6  5
+     A            PTMAK         25A  O  6 14
+     A            PTADR          2A  O  6 41
+     A            PTBK1         31A  O  7  5COLOR(YLW)
+     A            PTBK2         31A  O  7 37COLOR(YLW)
+     A            PTBKN          3A  O  7 69COLOR(YLW)
+     A          R TRPCTL                    SFLCTL(TRPSFL)
+     A                                      SFLSIZ(0005)
+     A                                      SFLPAG(0005)
+     A                                      WINDOW(2 3 16 72)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A  28                                  SFLCLR
+     A  51                                  SFLMSGID(TLD0201 *LIBL/TLDEPTM 51)
+     A            PTTIT         60A  O  1  2DSPATR(HI)
+     A            PTSUB         70A  O  2  2
+     A                                  3  2'1=Seleziona   F12=Annulla'
+     A                                      COLOR(BLU)
+     A            PTMORE         8A  O  3 62
+     A                                  4  2'Op Trattore Marca e modello       -
+     A                                           ADR'
+     A                                      DSPATR(HI)
+     A                                  5  5'Impegni (viaggi S/D/A nella finest-
+     A                                      ra indicata sopra)'
+     A                                      DSPATR(HI)
+     A* DRPSFL/DRPCTL - Selezione autista (2 lines per driver)
+     A          R DRPSFL                    SFL
+     A            PDOPT          1A  B  6  2
+     A            PDDRV          5A  O  6  5
+     A            PDNAM         24A  O  6 11
+     A            PDADR          2A  O  6 36
+     A            PDEXP         10A  O  6 39
+     A            PDEXS          7A  O  6 50COLOR(RED)
+     A            PDMIN          3Y 0O  6 58EDTCDE(3)
+     A            PDEXT          3A  O  6 64
+     A            PDBK1         31A  O  7  5COLOR(YLW)
+     A            PDBK2         31A  O  7 37COLOR(YLW)
+     A            PDBKN          3A  O  7 69COLOR(YLW)
+     A          R DRPCTL                    SFLCTL(DRPSFL)
+     A                                      SFLSIZ(0005)
+     A                                      SFLPAG(0005)
+     A                                      WINDOW(2 3 16 72)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A  28                                  SFLCLR
+     A  51                                  SFLMSGID(TLD0201 *LIBL/TLDEPTM 51)
+     A            PDTIT         60A  O  1  2DSPATR(HI)
+     A            PDSUB         70A  O  2  2
+     A                                  3  2'1=Seleziona   F12=Annulla'
+     A                                      COLOR(BLU)
+     A            PDMORE         8A  O  3 62
+     A                                  4  2'Op Aut.  Cognome e nome           -
+     A                                      ADR Scadenza          Min  Est.'
+     A                                      DSPATR(HI)
+     A                                  5  5'Impegni (viaggi S/D/A nella finest-
+     A                                      ra indicata sopra) oggi sett.'
+     A                                      DSPATR(HI)
+     A* TMPSFL/TMPCTL - Selezione ora di partenza (F4 on SCDEP)
+     A          R TMPSFL                    SFL
+     A            PMOPT          1A  B  5  2
+     A            PMTIM          5A  O  5  5
+     A            PMETA         16A  O  5 12
+     A            PMNOTE        26A  O  5 30COLOR(YLW)
+     A          R TMPCTL                    SFLCTL(TMPSFL)
+     A                                      SFLSIZ(0012)
+     A                                      SFLPAG(0012)
+     A                                      WINDOW(2 12 17 56)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A  28                                  SFLCLR
+     A  51                                  SFLMSGID(TLD0201 *LIBL/TLDEPTM 51)
+     A            PMTIT         54A  O  1  2DSPATR(HI)
+     A            PMSUB         54A  O  2  2
+     A                                  3  2'1=Seleziona   F12=Annulla'
+     A                                      COLOR(BLU)
+     A            PMMORE         8A  O  3 47
+     A                                  4  2'Op Ora    Arrivo previsto   Note'
+     A                                      DSPATR(HI)
+     A* BNPSFL/BNPCTL - Divieti del viaggio (F9 on the trip detail)
+     A          R BNPSFL                    SFL
+     A            BNLIN         68A  O  5  2
+     A          R BNPCTL                    SFLCTL(BNPSFL)
+     A                                      SFLSIZ(0010)
+     A                                      SFLPAG(0010)
+     A                                      WINDOW(2 3 15 72)
+     A                                      CA12(12)
+     A                                      PAGEDOWN(25)
+     A                                      PAGEUP(26)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A  28                                  SFLCLR
+     A            BNTIT         60A  O  1  2DSPATR(HI)
+     A            BNSUB         68A  O  2  2
+     A                                  3  2'F12=Annulla'
+     A                                      COLOR(BLU)
+     A            BNMORE         8A  O  3 62
+     A                                  4  2'Data       Fascia      Descrizione-
+     A                                                               Viaggio'
+     A                                      DSPATR(HI)

@@ -1,0 +1,125 @@
+{
+ "id": "DB-S12",
+ "title": "Late warning: Enter shows it, a changed departure shows it again on F10, the second F10 saves",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.6 the warning and F10",
+  "TLD0120",
+  "TLD0123",
+  "TLD0020",
+  "dictionary Business rules: Late promise",
+  "dictionary 1000061 CONFIRMED_LATE_PROMISE"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "22:00 Enter",
+   "post": "0=22%3A00&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    }
+   }
+  },
+  {
+   "label": "22:15 F10: warning again",
+   "post": "0=22%3A15&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "24": " Ritardo: 1 sped. (prima 261200535 promessa 04/12/2026). F10=Conferma.        +"
+    },
+    "fields": [
+     {
+      "row": 11,
+      "col": 30,
+      "data": "22:15"
+     }
+    ]
+   }
+  },
+  {
+   "label": "F10 saves",
+   "post": "0=22%3A15&1=GE531ZE&2=D0005&3=&crow=11&ccol=30&aid=58",
+   "expect": {
+    "screen": "BOARD",
+    "msg": "Viaggio 1000061 programmato: parte 04/12/2026 22:15 arriva 05/12/2026 02:13."
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ],
+   "TLDRVR": [
+    1,
+    1
+   ]
+  },
+  "rows": [
+   {
+    "table": "TLDRVR",
+    "where": {
+     "_D": "+",
+     "DRDRVR": "D0005"
+    },
+    "values": {
+     "DREXTUS": 1,
+     "DRDRVMN": 307
+    }
+   },
+   {
+    "table": "TLTRIP",
+    "where": {
+     "_D": "+",
+     "TPTRIP": 1000061
+    },
+    "values": {
+     "TPSTAT": "S",
+     "TPDEPT": 2215,
+     "TPETAD": 20261205,
+     "TPETAT": 213,
+     "TPTRAC": "GE531ZE",
+     "TPDRV1": "D0005",
+     "TPDRV2": "",
+     "TPBRKM": 0,
+     "TPDRVM": 238,
+     "TPFRYM": 0,
+     "TPSCHD": 20261204,
+     "TPSCHT": 1830,
+     "TPSCHU": "@@USER@@"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,110 @@
+{
+ "id": "DB-S09",
+ "title": "Touching intervals do not overlap: 1000060 arriving 05/12 19:48 when 1000067 leaves at 19:48",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.5 half-open intervals",
+  "TLDEPTR-SPEC 11 Trip ending exactly when another starts",
+  "TLD0117",
+  "TLD0118",
+  "TLDEPTR-SPEC 12 1000067 saved Saturday 19:48 ... then 1000060",
+  "dictionary Scheduling a trip: No overlapping bookings"
+ ],
+ "setup": {
+  "sql": [
+   "UPDATE @@LIB@@.TLTRIP SET TPSTAT = 'S', TPTRAC = 'GE531ZE', TPDRV1 = 'D0010', TPDRV2 = 'D0008', TPDEPT = 1948, TPETAD = 20261206, TPETAT = 753 WHERE TPTRIP = 1000067"
+  ]
+ },
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000060",
+   "post": "2=2&crow=9&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "18:30 GE531ZE D0009 D0014",
+   "post": "0=18%3A30&1=GE531ZE&2=D0009&3=D0014&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "rows": {
+     "18": "   Arrivo previsto . . . . : 05/12/2026 19:48 sabato",
+     "24": " Programmazione valida: arrivo 05/12/2026 19:48. F10=Conferma per salvare."
+    }
+   }
+  },
+  {
+   "label": "18:31",
+   "post": "0=18%3A31&1=GE531ZE&2=D0009&3=D0014&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Trattore GE531ZE già impegnato: viaggio 1000067 (05/12 19:48 - 06/12 07:53).",
+    "cursor": [
+     12,
+     30
+    ]
+   }
+  },
+  {
+   "label": "18:31 D0010 as driver 1",
+   "post": "0=18%3A31&1=GE991EE&2=D0010&3=D0014&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0010 già impegnato: viaggio 1000067 (05/12 19:48 - 06/12 07:53).",
+    "cursor": [
+     13,
+     30
+    ]
+   }
+  },
+  {
+   "label": "18:31 D0008 as driver 2",
+   "post": "0=18%3A31&1=GE991EE&2=D0014&3=D0008&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Autista D0008 già impegnato: viaggio 1000067 (05/12 19:48 - 06/12 07:53).",
+    "cursor": [
+     14,
+     30
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "counts": {
+   "TLTRIP": [
+    1,
+    1
+   ]
+  }
+ }
+}

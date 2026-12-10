@@ -1,0 +1,62 @@
+{
+ "id": "DB-S03",
+ "title": "Departure with a letter in a digit position: 2A:00 refused",
+ "program": "TLDEPTR",
+ "covers": [
+  "TLDEPTR-SPEC 5.3 rule 1 numeric",
+  "TLD0101",
+  "dictionary: not applicable (device behaviour: input format of SCHREC SCDEP 5A (TLDEPTR-SPEC 5.3 rule 1); the dictionary has no rule for typed times)"
+ ],
+ "steps": [
+  {
+   "label": "CALL TLDEPTR",
+   "start": true,
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "site MI1",
+   "post": "0=MI1&crow=2&ccol=22&aid=241",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "2 on 1000061",
+   "post": "3=2&crow=11&ccol=2&aid=241",
+   "expect": {
+    "screen": "SCHED"
+   }
+  },
+  {
+   "label": "2A:00",
+   "post": "0=2A%3A00&1=&2=&3=&crow=11&ccol=30&aid=241",
+   "expect": {
+    "screen": "SCHED",
+    "msg": "Ora di partenza non valida: usare HH:MM o HHMM (00:00-23:59).",
+    "cursor": [
+     11,
+     30
+    ]
+   }
+  },
+  {
+   "label": "F12",
+   "post": "crow=1&ccol=1&aid=60",
+   "expect": {
+    "screen": "BOARD"
+   }
+  },
+  {
+   "label": "F3",
+   "post": "crow=1&ccol=1&aid=51",
+   "expect": {
+    "ended": true
+   }
+  }
+ ],
+ "db": {
+  "unchanged": true
+ }
+}
